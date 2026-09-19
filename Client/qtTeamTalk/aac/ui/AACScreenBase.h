@@ -32,6 +32,7 @@ signals:
 protected:
     // Global key handling (F‑keys, Escape, scanning/dwell gating)
     void keyPressEvent(QKeyEvent* e) override;
+    bool event(QEvent* ev) override;
 
     AACAccessibilityManager* m_aac = nullptr;
     QString m_title;

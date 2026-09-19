@@ -12,6 +12,8 @@
 PredictiveStrip::PredictiveStrip(QWidget* parent)
     : QWidget(parent)
 {
+setFocusPolicy(Qt::NoFocus);
+
     m_layout = new QHBoxLayout(this);
     m_layout->setContentsMargins(0, 0, 0, 0);
     m_layout->setSpacing(4);
@@ -91,8 +93,17 @@ void PredictiveStrip::debouncedUpdate()
         return;
 
     const std::string prefix = m_pendingContext.toStdString();
-auto suggestions = engine->Predict(prefix, m_maxSuggestions);
-    updateButtons(suggestions);
+auto words    = engine->Predict(prefix, m_maxSuggestions);
+auto phrases  = engine->phraseSuggestions(prefix, m_maxSuggestions);
+
+// Merge phrases first (AAC users prefer multi‑word suggestions)
+std::vector<std::string> combined;
+combined.reserve(words.size() + phrases.size());
+
+combined.insert(combined.end(), phrases.begin(), phrases.end());
+combined.insert(combined.end(), words.begin(), words.end());
+
+updateButtons(combined);
 }
 
 void PredictiveStrip::updateButtons(const std::vector<std::string>& suggestions)
@@ -176,6 +187,13 @@ btn->setMaximumWidth(btnWidth);
             }
 
             applyConfidenceStyling(btn, conf, sem);
+
+connect(btn, &AACKeyButton::focused,
+        this, [this, word]() {
+            if (m_mgr && m_mgr->speechEngine()) {
+                m_mgr->speechEngine()->speak(word, SpeechPriority::Preview);
+            }
+        });
 
             connect(btn, &QPushButton::clicked,
                     this, [this, word]() {

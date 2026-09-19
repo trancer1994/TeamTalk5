@@ -92,6 +92,8 @@ signals:
     void groupEntered(const QString& groupName);
     void itemEntered(AACKeyButton* btn);
     void itemActivated(AACKeyButton* btn);
+void dwellProgressChanged(QWidget* target, float progress);
+    void motorPlanVisualize(const QVector<QPair<int,int>>& path);
 
 private:
     AACAccessibilityManager* m_accessibility = nullptr;
@@ -99,6 +101,7 @@ private:
     // Qt timers wrap core clock
     QTimer m_dwellTimer;
     QTimer m_scanStepTimer;
+QElapsedTimer m_dwellElapsed;
 
     //
     // Embedded AAC core (Qt‑free)
@@ -215,6 +218,7 @@ private:
         struct ProfileHistoryEntry {
             Profile profile;
             int totalActivations = 0;
+QVector<QPair<int,int>> navigationHistory;
             QDateTime timestamp;
         };
 
@@ -340,6 +344,7 @@ private:
             int urgency    = 0;
             int politeness = 0;
             int intensity  = 0;
+int pulseStrength = 0;
         };
 
         enum class Profile {
@@ -386,6 +391,31 @@ private:
         int headAccumX = 0;
         int headAccumY = 0;
 
+// --- Enhanced scanning state (AAC advanced modes) ---
+int bounceDirection = +1;     // Scan Bounce Memory
+int loopCount = 0;            // Scan Loop Count
+bool dwellDuringScanEnabled = false;  // Dwell‑During‑Scan Mode
+    AACNode* dwellOriginNode = nullptr;
+
+struct SemanticSpeedProfile {
+    int coreWordBoostMs      = -100;
+    int actionVerbSlowMs     = +150;
+    int groupSlowMs          = +200;
+    int navigationBoostMs    = -150;
+    int predictionBoostMs    = -120;
+    int minMs                = 100;
+    int maxMs                = 2000;
+};
+
+SemanticSpeedProfile semanticSpeed;   // Semantic‑Aware Scan Speed
+
+int previewBaseMs = 0;      // default preview delay
+int previewEmotionSlowMs = 120;
+int previewUrgencyFastMs = 150;
+int previewControlFastMs = 200;
+int previewPredictionFastMs = 150;
+int previewPolitenessSlowMs = 80;
+
         QHash<SemanticGroup, QVector<QPair<int,int>>> motorPlans;
 
         bool simulationActive = false;
@@ -404,6 +434,10 @@ private:
         std::function<void(SemanticGroup)> onGroupEntered;
         std::function<void(AACNode*)> onItemEntered;
         std::function<void(AACNode*)> onItemActivated;
+std::function<void(const QString&)> onPredictionPreview;
+std::function<void(const QString&)> onSemanticPreview;
+std::function<void(const QString&)> onMotorPlanConfirm;
+std::function<void(const QVector<QPair<int,int>>&)> onMotorPlanVisualize;
 
         //
         // Core methods
@@ -430,6 +464,19 @@ private:
 
         SemanticGroup mostUsedGroup() const;
         AACNode* mostUrgentItem() const;
+QString groupNameFor(SemanticGroup g) const {
+    switch (g) {
+    case SemanticGroup::Emotion:  return "Emotion";
+    case SemanticGroup::Need:     return "Need";
+    case SemanticGroup::Social:   return "Social";
+    case SemanticGroup::Question: return "Question";
+    case SemanticGroup::Control:  return "Control";
+    case SemanticGroup::Letter:   return "Letter";
+    case SemanticGroup::Number:   return "Number";
+    case SemanticGroup::Symbol:   return "Symbol";
+    }
+    return "Unknown";
+}
         void jumpToSemanticGroup(SemanticGroup group);
         void jumpToMostUsedGroup();
         void jumpToEmergencyItem();
@@ -443,8 +490,92 @@ private:
         void handleEyeTrackingMove(int dx, int dy);
         void handleHeadTrackingMove(int dx, int dy);
         void handleGesture(const QString& gestureId);
-
+void handleSip();
+void handlePuff();
+void handleSipHold();
+void handlePuffHold();
         void learnMotorPlanForGroup(SemanticGroup group);
+QVector<QPair<int,int>> optimizeMotorPlan(const QVector<QPair<int,int>>& rawPath)
+{
+    QVector<QPair<int,int>> path;
+    if (rawPath.isEmpty())
+        return path;
+
+    // 1) Remove consecutive duplicates
+    QPair<int,int> last = rawPath.first();
+    path.append(last);
+    for (int i = 1; i < rawPath.size(); ++i) {
+        const auto& p = rawPath[i];
+        if (p != last) {
+            path.append(p);
+            last = p;
+        }
+    }
+
+    // 2) Remove simple backtracking (A -> B -> A)
+    QVector<QPair<int,int>> cleaned;
+    for (int i = 0; i < path.size(); ++i) {
+        if (cleaned.size() >= 2) {
+            const auto& a = cleaned[cleaned.size() - 2];
+            const auto& b = cleaned[cleaned.size() - 1];
+            const auto& c = path[i];
+            if (a == c) {
+                // drop b (backtrack)
+                cleaned.removeLast();
+                continue;
+            }
+        }
+        cleaned.append(path[i]);
+    }
+
+    return cleaned;
+}
+QVector<QPair<int,int>> smoothMotorPlan(const QVector<QPair<int,int>>& path)
+{
+    if (path.size() <= 2)
+        return path;
+
+    QVector<QPair<int,int>> smoothed;
+
+    // Always keep the first point
+    smoothed.append(path.first());
+
+    for (int i = 1; i < path.size() - 1; ++i) {
+        const auto& prev = path[i - 1];
+        const auto& curr = path[i];
+        const auto& next = path[i + 1];
+
+        int dr1 = curr.first  - prev.first;
+        int dc1 = curr.second - prev.second;
+        int dr2 = next.first  - curr.first;
+        int dc2 = next.second - curr.second;
+
+        bool sameDirection = (dr1 == dr2 && dc1 == dc2);
+
+        // If direction is stable, skip the middle point
+        if (sameDirection)
+            continue;
+
+        // Otherwise keep the point (turning point)
+        smoothed.append(curr);
+    }
+
+    // Always keep the last point
+    smoothed.append(path.last());
+
+    // Final cleanup: remove duplicates
+    QVector<QPair<int,int>> cleaned;
+    QPair<int,int> last = smoothed.first();
+    cleaned.append(last);
+    for (int i = 1; i < smoothed.size(); ++i) {
+        if (smoothed[i] != last) {
+            cleaned.append(smoothed[i]);
+            last = smoothed[i];
+        }
+    }
+
+    return cleaned;
+}
         void executeMotorPlan(SemanticGroup group);
 
         void startSimulation();

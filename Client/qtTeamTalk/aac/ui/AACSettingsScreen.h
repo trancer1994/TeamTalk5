@@ -4,12 +4,12 @@
 
 class QVBoxLayout;
 class QHBoxLayout;
-class QComboBox;
-class QSlider;
+class AACComboBox;
+class AACSlider;
 class QLabel;
 class AACAccessibilityManager;
 class AACToggle;
-class AACButton;
+class AACKeyButton;
 
 class AACSettingsScreen : public AACScreenBase
 {
@@ -23,6 +23,7 @@ signals:
     void transmitModeChanged(int modeIndex);
     void backRequested();
     void speechSettingsRequested();
+    void sipPuffSettingsRequested();
 
 private slots:
     void onModesChanged(const AACModeFlags& modes);
@@ -64,19 +65,19 @@ private:
     AACToggle* m_ultraMinimal   = nullptr;
 
     // Access timing controls (indented)
-    QSlider*   m_dwellTime      = nullptr;
-    QSlider*   m_scanningSpeed  = nullptr;
-    QSlider*   m_touchHoldDelay = nullptr;
+    AACSlider*   m_dwellTime      = nullptr;
+    AACSlider*   m_scanningSpeed  = nullptr;
+    AACSlider*   m_touchHoldDelay = nullptr;
 
     // One‑hand side selector
-    QComboBox* m_oneHandSide    = nullptr;
+    AACComboBox* m_oneHandSide    = nullptr;
 
     //
     // FEEDBACK
     //
     AACToggle* m_auditory       = nullptr;
     AACToggle* m_haptics        = nullptr;
-    QComboBox* m_highlightStyle = nullptr;
+    AACComboBox* m_highlightStyle = nullptr;
 
     //
     // PREDICTION
@@ -88,7 +89,7 @@ private:
     //
     // LAYOUT
     //
-    QComboBox* m_gridSize       = nullptr;
+    AACComboBox* m_gridSize       = nullptr;
 
     //
     // Communication
@@ -96,8 +97,9 @@ private:
 
 AACToggle* m_autoReconnect = nullptr;
 AACToggle* m_speakIncoming = nullptr;
-QComboBox* m_transmitMode = nullptr;
+AACComboBox* m_transmitMode = nullptr;
     //
+AACComboBox* m_sipPuffTransport;
     // ACCESS TEST AREA
     //
     QVector<AACButton*> m_testButtons;
@@ -105,21 +107,36 @@ QComboBox* m_transmitMode = nullptr;
     //
     // PRESETS
     //
-    AACButton* m_presetTouch          = nullptr;
-    AACButton* m_presetEyeGaze        = nullptr;
-    AACButton* m_presetSwitch         = nullptr;
-    AACButton* m_presetCognitiveLow   = nullptr;
-    AACButton* m_presetRecommended    = nullptr;
+    AACKeyButton* m_presetTouch          = nullptr;
+    AACKeyButton* m_presetEyeGaze        = nullptr;
+    AACKeyButton* m_presetSwitch         = nullptr;
+    AACKeyButton* m_presetCognitiveLow   = nullptr;
+    AACKeyButton* m_presetRecommended    = nullptr;
 
     //
     // NAVIGATION
     //
-    AACButton* m_resetButton          = nullptr;
-    AACButton* m_speechSettingsButton = nullptr;
-    AACButton* m_backButton           = nullptr;
+    AACKeyButton* m_resetButton          = nullptr;
+    AACKeyButton* m_speechSettingsButton = nullptr;
+    AACKeyButton* m_backButton           = nullptr;
 
     //
     // INTERACTIVE LIST
     //
     QVector<QWidget*> m_interactive;
+
+// --- Advanced Access ---
+AACSlider*   m_autoScanSpeed      = nullptr;
+AACSlider*   m_stepScanSpeed      = nullptr;
+
+AACSlider*   m_sipThreshold       = nullptr;
+AACSlider*   m_puffThreshold      = nullptr;
+AACSlider*   m_sipPuffSensitivity = nullptr;
+
+AACComboBox* m_sipPuffHold        = nullptr;
+AACKeyButton* m_sipPuffCalibrate  = nullptr;
+
+AACComboBox* m_dualSwitchAssign   = nullptr;
+
+AACKeyButton* m_sipPuffSettingsButton = nullptr;
 };

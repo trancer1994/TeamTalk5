@@ -25,7 +25,6 @@ public:
 setFocusPolicy(Qt::NoFocus);
 setAccessibleName(username);
 setAccessibleDescription(tr("User %1 with volume controls and speaking indicator").arg(username));
-setAccessibleRole(QAccessible::ListItem);
 
         QHBoxLayout* lay = new QHBoxLayout(this);
         lay->setContentsMargins(4, 2, 4, 2);
@@ -153,7 +152,6 @@ public:
         m_layout->setSpacing(8);
 setAccessibleName(tr("User list"));
 setAccessibleDescription(tr("People currently in the channel"));
-setAccessibleRole(QAccessible::List);
 setFocusPolicy(Qt::NoFocus);
     }
 void UserListWidget::setUsers(const QList<QString>& usernames,
@@ -250,7 +248,6 @@ if (e->key() == Qt::Key_F4 && (e->modifiers() & Qt::ShiftModifier)) {
     // ⭐ F6: Jump to message log (blind‑friendly, AAC‑safe)
     if (e->key() == Qt::Key_F6) {
         if (m_messageLog) {
-            m_messageLog->setFocus();
 
             // Announce BEFORE resetting
             if (m_aac && m_aac->speechEngine() && !m_aac->modes().fatigueMode) {
@@ -287,7 +284,6 @@ if (e->key() == Qt::Key_F7) {
     if (m_historyContainer->isVisible()) {
         // Close
         m_historyContainer->setVisible(false);
-        this->setFocus();
 
         if (m_aac && m_aac->speechEngine() && !m_aac->modes().fatigueMode)
             m_aac->speechEngine()->speakNotification(tr("Closed history"));
@@ -295,7 +291,6 @@ if (e->key() == Qt::Key_F7) {
         // Open
         m_historyContainer->setVisible(true);
         m_historyContainer->raise();
-        m_historyViewer->setFocus();
 
         if (m_aac && m_aac->speechEngine() && !m_aac->modes().fatigueMode)
             m_aac->speechEngine()->speakNotification(tr("Conversation history"));
@@ -395,7 +390,6 @@ m_aacMain = new AACMainScreen(m_aac, this);
 m_historyContainer = new QWidget(this);
 m_historyContainer->setVisible(false);
 m_historyContainer->setAccessibleName(tr("Conversation history screen"));
-m_historyContainer->setAccessibleRole(QAccessible::Pane);
 m_historyContainer->setStyleSheet("background-color: #202020;"); // visually distinct
 
 QVBoxLayout* histLay = new QVBoxLayout(m_historyContainer);
@@ -420,13 +414,12 @@ histLay->addWidget(m_closeHistoryButton);
 connect(m_closeHistoryButton, &AACKeyButton::keyActivated,
         this, [this](const QString&) {
             m_historyContainer->setVisible(false);
-            this->setFocus();
+            this->setFocusPolicy(Qt::NoFocus);
         });
 
 // Actual viewer
 m_historyViewer = new AACMessageHistoryViewer(m_aac->history(), m_historyContainer);
 m_historyViewer->setAccessibleName(tr("Conversation history viewer"));
-m_historyViewer->setAccessibleRole(QAccessible::List);
 histLay->addWidget(m_historyViewer);
 
 // Add to root layout
@@ -435,7 +428,6 @@ m_rootLayout->addWidget(m_historyContainer);
 m_messageLog = new QListWidget(this);
 m_messageLog->setAccessibleName(tr("Message log"));
 m_messageLog->setFocusPolicy(Qt::NoFocus);
-m_messageLog->setAccessibleRole(QAccessible::List);
 m_messageLog->setObjectName("messageLog");
 m_messageLog->setSelectionMode(QAbstractItemView::NoSelection);
 m_messageLog->setVerticalScrollMode(QAbstractItemView::ScrollPerPixel);
@@ -512,6 +504,7 @@ m_leaveButton->setDeepWell(true);
             this, [this](const QString&) { onLeaveClicked(); });
 
     m_volDownButton   = new AACKeyButton(tr("Quieter"), m_aac, this);
+m_volDownButton->setAccessibleRole(QAccessible::Button);
     controls->addWidget(m_volDownButton);
     connect(m_volDownButton, &AACKeyButton::keyActivated,
             this, [this](const QString&) {
@@ -524,6 +517,7 @@ m_leaveButton->setDeepWell(true);
             });
 
     m_volUpButton     = new AACKeyButton(tr("Louder"), m_aac, this);
+m_volUpButton->setAccessibleRole(QAccessible::Button);
     controls->addWidget(m_volUpButton);
     connect(m_volUpButton, &AACKeyButton::keyActivated,
             this, [this](const QString&) {
@@ -536,6 +530,7 @@ m_leaveButton->setDeepWell(true);
             });
 
     m_setNormalButton = new AACKeyButton(tr("Set as normal"), m_aac, this);
+m_setNormalButton->setAccessibleRole(QAccessible::Button);
     controls->addWidget(m_setNormalButton);
     connect(m_setNormalButton, &AACKeyButton::keyActivated,
             this, [this](const QString&) {
@@ -560,7 +555,7 @@ connect(m_historyButton, &AACKeyButton::keyActivated,
 
             m_historyContainer->setVisible(true);
             m_historyContainer->raise();
-            m_historyViewer->setFocus();
+            m_historyViewer->setFocusPolicy(Qt::NoFocus);
 
             if (m_aac && m_aac->speechEngine() && !m_aac->modes().fatigueMode)
                 m_aac->speechEngine()->speakNotification(tr("Conversation history"));

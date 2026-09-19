@@ -10,6 +10,8 @@
 
 class AACTextBar;
 class PredictiveStrip;
+class AACKeyButton;
+class AACMessageHistoryViewerQtAdapter;
 
 class AACMainScreen : public AACScreenBase
 {
@@ -62,7 +64,7 @@ AACKeyButton* m_sendChannelBtn = nullptr;
 AACKeyButton* m_sendPrivateBtn = nullptr;
 AACKeyButton* m_speakBtn = nullptr;
 AACKeyButton* m_historyButton = nullptr;
-AACMessageHistoryViewer* m_historyViewer = nullptr;
+AACMessageHistoryViewerQtAdapter* m_historyViewer = nullptr;
 
 QLabel* m_semanticLabel = nullptr;
 QLabel* m_cursorSemanticLabel = nullptr;

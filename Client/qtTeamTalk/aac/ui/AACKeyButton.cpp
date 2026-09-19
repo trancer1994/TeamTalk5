@@ -13,7 +13,7 @@ AACKeyButton::AACKeyButton(const QString& text,
     , m_aac(aac)
     , m_keyText(text)
 {
-    setFocusPolicy(Qt::StrongFocus);
+    setFocusPolicy(Qt::NoFocus);
 
     // --- Long‑press timer ---
     m_longPressTimer = new QTimer(this);
@@ -51,28 +51,6 @@ void AACKeyButton::setDwellProgress(float p)
 {
     m_dwellProgress = qBound(0.0f, p, 1.0f);
     update();
-}
-
-void AACKeyButton::focusInEvent(QFocusEvent* e)
-{
-    QPushButton::focusInEvent(e);
-
-    if (!m_aac)
-        return;
-
-    const AACModeFlags modes = m_aac->modes();
-
-    // Do not speak during scanning or dwell
-    if (modes.scanning || modes.dwell)
-        return;
-
-    // Metadata help
-    if (modes.helpMode && m_aac->registry()) {
-        AACElementMetadata md = m_aac->registry()->metadata(this);
-        if (!md.helpText.isEmpty() && m_aac->speechEngine()) {
-            m_aac->speechEngine()->speakNotification(md.helpText);
-        }
-    }
 }
 void AACKeyButton::enterEvent(QEnterEvent* event)
 {
@@ -174,6 +152,11 @@ if (m_deepWell) {
     QPushButton::mouseReleaseEvent(e);
 }
 
+void AACKeyButton::focusInEvent(QFocusEvent* e)
+{
+    emit focused();
+    QPushButton::focusInEvent(e);
+}
 void AACKeyButton::paintEvent(QPaintEvent* event)
 {
     QPushButton::paintEvent(event);

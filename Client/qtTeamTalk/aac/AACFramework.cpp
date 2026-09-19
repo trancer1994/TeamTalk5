@@ -1,8 +1,14 @@
 #include "AACFramework.h"
 #include "AACElementRegistry.h"
 #include "AACConversationRecorderQtAdapter.h"
-#include <QTextToSpeech>
+#include "aac/backend/hardware/SipPuffHidDevice.h"
+#include "aac/backend/hardware/SipPuffSerial.h"
+#include "aac/backend/hardware/SipPuffBle.h"
+#include "aac/backend/hardware/SipPuffQtDevice.h"
+#include "aac/backend/hardware/SipPuffThread.h"
+#include "aac/backend/hardware/SipPuffManager.h"
 
+#include <QTextToSpeech>
 #include <QtGlobal>
 #include <QPainter>
 #include <QPen>
@@ -82,6 +88,16 @@ int AACAccessibilityManager::userVolume(const QString& userId) const
         return -1; // means "no stored volume"
     return it.value();
 }
+AACAccessibilityManager::~AACAccessibilityManager()
+{
+#if defined(Q_OS_IOS)
+    if (m_voiceOverObserver)
+        [[NSNotificationCenter defaultCenter] removeObserver:m_voiceOverObserver];
+
+    if (m_switchControlObserver)
+        [[NSNotificationCenter defaultCenter] removeObserver:m_switchControlObserver];
+#endif
+}
 
 void AACAccessibilityManager::loadProfile()
 {
@@ -107,8 +123,6 @@ void AACAccessibilityManager::loadProfile()
     m_modes.fatigueMode       = s.value("aac/modes/fatigueMode", false).toBool();
     m_modes.coreSymbolsFirst  = s.value("aac/modes/coreSymbolsFirst", false).toBool();
     m_modes.curatedStripDwell = s.value("aac/modes/curatedStripDwell", false).toBool();
-
-    // Newly added AAC-native feedback modes
     m_modes.visualPulses      = s.value("aac/modes/visualPulses", true).toBool();
     m_modes.talkBackMode      = s.value("aac/modes/talkBackMode", false).toBool();
     m_modes.globalFeedback    = s.value("aac/modes/globalFeedback", false).toBool();
@@ -117,6 +131,10 @@ void AACAccessibilityManager::loadProfile()
     m_modes.dwellTimeMs       = s.value("aac/modes/dwellTimeMs", 800).toInt();
     m_modes.scanningSpeedMs   = s.value("aac/modes/scanningSpeedMs", 1100).toInt();
     m_modes.touchHoldDelayMs  = s.value("aac/modes/touchHoldDelayMs", 0).toInt();
+    m_modes.sipPuffTransport =
+        static_cast<SipPuffTransport>(
+            s.value("aac/modes/sipPuffTransport",
+                    static_cast<int>(SipPuffTransport::None)).toInt());
 m_userProfile.nickname = s.value("aac/profile/nickname", "").toString();
 m_userProfile.theme    = s.value("aac/profile/theme", 0).toInt();
 m_userProfile.language = s.value("aac/profile/language", 0).toInt();
@@ -160,6 +178,11 @@ void AACAccessibilityManager::saveProfile()
     s.setValue("aac/modes/dwellTimeMs",       m_modes.dwellTimeMs);
     s.setValue("aac/modes/scanningSpeedMs",   m_modes.scanningSpeedMs);
     s.setValue("aac/modes/touchHoldDelayMs",  m_modes.touchHoldDelayMs);
+
+    // sip‑and‑puff transport
+    s.setValue("aac/modes/sipPuffTransport",
+               static_cast<int>(m_modes.sipPuffTransport));
+
 s.setValue("aac/profile/nickname", m_userProfile.nickname);
 s.setValue("aac/profile/theme",    m_userProfile.theme);
 s.setValue("aac/profile/language", m_userProfile.language);
@@ -228,6 +251,7 @@ void AACAccessibilityManager::attachToAppLifecycle(QObject* app)
     updateModesFromPlatform();
 
     // Live updates
+    m_voiceOverObserver =
     [[NSNotificationCenter defaultCenter] addObserverForName:UIAccessibilityVoiceOverStatusDidChangeNotification
                                                       object:nil
                                                        queue:[NSOperationQueue mainQueue]
@@ -236,6 +260,7 @@ void AACAccessibilityManager::attachToAppLifecycle(QObject* app)
         updateModesFromPlatform();
     }];
 
+    m_switchControlObserver =
     [[NSNotificationCenter defaultCenter] addObserverForName:UIAccessibilitySwitchControlStatusDidChangeNotification
                                                       object:nil
                                                        queue:[NSOperationQueue mainQueue]
@@ -466,34 +491,70 @@ void AACAccessibilityManager::setModes(const AACModeFlags& modes)
 {
     AACModeFlags old = m_modes;
 
-    // If nothing changed, bail out early
-    if (old.largeTargets      == modes.largeTargets      &&
-        old.dwell             == modes.dwell             &&
-        old.scanning          == modes.scanning          &&
-        old.auditoryFeedback  == modes.auditoryFeedback  &&
-        old.hapticFeedback    == modes.hapticFeedback    &&
-        old.deepWells         == modes.deepWells         &&
-        old.oneHandLayout     == modes.oneHandLayout     &&
-        old.ultraMinimal      == modes.ultraMinimal      &&
-        old.predictiveStrip   == modes.predictiveStrip   &&
-        old.highContrast      == modes.highContrast      &&
-        old.visualPulses      == modes.visualPulses      &&
-        old.talkBackMode      == modes.talkBackMode      &&
-        old.fatigueMode       == modes.fatigueMode       &&
-        old.globalFeedback    == modes.globalFeedback    &&
-        old.coreSymbolsFirst  == modes.coreSymbolsFirst  &&
-        old.curatedStripDwell == modes.curatedStripDwell &&
-        old.dwellTimeMs       == modes.dwellTimeMs       &&
-        old.scanningSpeedMs   == modes.scanningSpeedMs   &&
-        old.touchHoldDelayMs  == modes.touchHoldDelayMs)
+    //
+    // ────────────────────────────────────────────────
+    //  EXCLUSIVITY RULES (apply BEFORE comparing to old)
+    // ────────────────────────────────────────────────
+    //
+    AACModeFlags corrected = modes;
+
+    // 1. Sip‑and‑Puff active → disable scanning + dwell
+    if (corrected.sipPuffTransport != SipPuffTransport::None) {
+        corrected.scanning = false;
+        corrected.stepScanning = false;
+        corrected.dwell = false;
+    }
+
+    // 2. Scanning active → disable sip‑and‑puff + dwell
+    if (corrected.scanning || corrected.stepScanning) {
+        corrected.sipPuffTransport = SipPuffTransport::None;
+        corrected.dwell = false;
+    }
+
+    // 3. Dwell active → disable sip‑and‑puff + scanning
+    if (corrected.dwell) {
+        corrected.sipPuffTransport = SipPuffTransport::None;
+        corrected.scanning = false;
+        corrected.stepScanning = false;
+    }
+
+    //
+    // ────────────────────────────────────────────────
+    //  EARLY RETURN CHECK (compare corrected vs old)
+    // ────────────────────────────────────────────────
+    //
+    if (old.largeTargets      == corrected.largeTargets      &&
+        old.dwell             == corrected.dwell             &&
+        old.scanning          == corrected.scanning          &&
+        old.auditoryFeedback  == corrected.auditoryFeedback  &&
+        old.hapticFeedback    == corrected.hapticFeedback    &&
+        old.deepWells         == corrected.deepWells         &&
+        old.oneHandLayout     == corrected.oneHandLayout     &&
+        old.ultraMinimal      == corrected.ultraMinimal      &&
+        old.predictiveStrip   == corrected.predictiveStrip   &&
+        old.highContrast      == corrected.highContrast      &&
+        old.visualPulses      == corrected.visualPulses      &&
+        old.talkBackMode      == corrected.talkBackMode      &&
+        old.fatigueMode       == corrected.fatigueMode       &&
+        old.globalFeedback    == corrected.globalFeedback    &&
+        old.coreSymbolsFirst  == corrected.coreSymbolsFirst  &&
+        old.curatedStripDwell == corrected.curatedStripDwell &&
+        old.dwellTimeMs       == corrected.dwellTimeMs       &&
+        old.scanningSpeedMs   == corrected.scanningSpeedMs   &&
+        old.touchHoldDelayMs  == corrected.touchHoldDelayMs  &&
+        old.sipPuffTransport  == corrected.sipPuffTransport  &&   // ⭐ add this
+        old.stepScanning      == corrected.stepScanning)          // ⭐ add this
     {
         return;
     }
 
-    // Commit
-    m_modes = modes;
+    //
+    // ────────────────────────────────────────────────
+    //  COMMIT + SIGNALS
+    // ────────────────────────────────────────────────
+    //
+    m_modes = corrected;
 
-    // Notify listeners
     emit modesChanged(m_modes);
 
     if (old.largeTargets != m_modes.largeTargets)
@@ -512,7 +573,6 @@ void AACAccessibilityManager::setModes(const AACModeFlags& modes)
         }
     }
 
-    // Persist profile
     saveProfile();
 }
 
@@ -526,6 +586,15 @@ void AACAccessibilityManager::setSpeechConfig(const AACSpeechConfig& cfg)
 {
     m_speechConfig = cfg;
     emit speechConfigChanged(m_speechConfig);
+}
+void AACAccessibilityManager::clearScanningHighlight()
+{
+    for (auto* w : m_currentScanningWidgets) {
+        if (auto* kb = qobject_cast<AACKeyButton*>(w))
+            kb->setHighlighted(false);
+        else if (auto* sb = qobject_cast<AACSymbolButton*>(w))
+            sb->setHighlighted(false);
+    }
 }
 void AACAccessibilityManager::onVisualPulseRequested(int strength)
 {
@@ -591,6 +660,8 @@ void AACLayoutEngine::applyLayout(AACScreenAdapter* screen)
 {
     if (!screen)
         return;
+
+    m_currentScreen = screen;   // <-- store active screen
 
     const AACModeFlags modes = m_mgr->modes();
 
@@ -1054,32 +1125,24 @@ void AACFeedbackEngine::doHaptic(int strength)
 
     // --- Fallback: visual pulse + click ---
     if (!delivered) {
-        m_clickSound.play();
+    if (m_mgr->modes().auditoryFeedback)
+        playEffectWithFatigue(m_clickSound);
         emit visualPulseRequested(strength);
     }
 }
 
 void AACFeedbackEngine::hapticSoft()
 {
-    if (!m_mgr->modes().feedbackEnabled)
-        return;
-
     doHaptic(1, HapticSemantic::Background);
 }
 
 void AACFeedbackEngine::hapticStrong()
 {
-    if (!m_mgr->modes().feedbackEnabled)
-        return;
-
     doHaptic(2, HapticSemantic::Confirm);
 }
 
 void AACFeedbackEngine::hapticError()
 {
-    if (!m_mgr->modes().feedbackEnabled)
-        return;
-
     doHaptic(3, HapticSemantic::Error);
 }
 // -----------------------------
@@ -1088,9 +1151,6 @@ void AACFeedbackEngine::hapticError()
 
 void AACFeedbackEngine::playClick()
 {
-    if (!m_mgr->modes().feedbackEnabled)
-        return;
-
     if (m_mgr->modes().auditoryFeedback)
         playEffectWithFatigue(m_clickSound);
 
@@ -1100,9 +1160,6 @@ void AACFeedbackEngine::playClick()
 
 void AACFeedbackEngine::playFocus()
 {
-    if (!m_mgr->modes().feedbackEnabled)
-        return;
-
     if (m_mgr->modes().auditoryFeedback)
         playEffectWithFatigue(m_focusSound);
 
@@ -1112,9 +1169,6 @@ void AACFeedbackEngine::playFocus()
 
 void AACFeedbackEngine::playError()
 {
-    if (!m_mgr->modes().feedbackEnabled)
-        return;
-
     if (m_mgr->modes().auditoryFeedback)
         playEffectWithFatigue(m_errorSound);
 
@@ -1124,9 +1178,6 @@ void AACFeedbackEngine::playError()
 
 void AACFeedbackEngine::playDwellComplete()
 {
-    if (!m_mgr->modes().feedbackEnabled)
-        return;
-
     if (m_mgr->modes().auditoryFeedback)
         playEffectWithFatigue(m_dwellSound);
 
@@ -1135,9 +1186,6 @@ void AACFeedbackEngine::playDwellComplete()
 }
 void AACFeedbackEngine::playStepAdvance()
 {
-    if (!m_mgr->modes().feedbackEnabled)
-        return;
-
     if (m_mgr->modes().auditoryFeedback)
         playEffectWithFatigue(m_focusSound);
 
@@ -1151,9 +1199,6 @@ void AACFeedbackEngine::playStepAdvance()
 
 void AACFeedbackEngine::playIncomingMessage()
 {
-    if (!m_mgr->modes().feedbackEnabled)
-        return;
-
     if (m_mgr->modes().auditoryFeedback)
         playEffectWithFatigue(m_incomingMessageSound);
 
@@ -1163,9 +1208,6 @@ void AACFeedbackEngine::playIncomingMessage()
 
 void AACFeedbackEngine::playPrivateMessage()
 {
-    if (!m_mgr->modes().feedbackEnabled)
-        return;
-
     if (m_mgr->modes().auditoryFeedback)
         playEffectWithFatigue(m_privateMessageSound);
 
@@ -1180,9 +1222,6 @@ void AACFeedbackEngine::playPrivateMessage()
 
 void AACFeedbackEngine::playUserJoin()
 {
-    if (!m_mgr->modes().feedbackEnabled)
-        return;
-
     if (m_mgr->modes().auditoryFeedback)
         playEffectWithFatigue(m_userJoinSound);
 
@@ -1192,9 +1231,6 @@ void AACFeedbackEngine::playUserJoin()
 
 void AACFeedbackEngine::playUserLeave()
 {
-    if (!m_mgr->modes().feedbackEnabled)
-        return;
-
     if (m_mgr->modes().auditoryFeedback)
         playEffectWithFatigue(m_userLeaveSound);
 
@@ -1204,9 +1240,6 @@ void AACFeedbackEngine::playUserLeave()
 
 void AACFeedbackEngine::playTransmitOn()
 {
-    if (!m_mgr->modes().feedbackEnabled)
-        return;
-
     if (m_mgr->modes().auditoryFeedback)
         playEffectWithFatigue(m_transmitOnSound);
 
@@ -1216,9 +1249,6 @@ void AACFeedbackEngine::playTransmitOn()
 
 void AACFeedbackEngine::playTransmitOff()
 {
-    if (!m_mgr->modes().feedbackEnabled)
-        return;
-
     if (m_mgr->modes().auditoryFeedback)
         playEffectWithFatigue(m_transmitOffSound);
 
@@ -1233,9 +1263,6 @@ void AACFeedbackEngine::playTransmitOff()
 
 void AACFeedbackEngine::playScreenChange()
 {
-    if (!m_mgr->modes().feedbackEnabled)
-        return;
-
     if (m_mgr->modes().auditoryFeedback)
         playEffectWithFatigue(m_screenChangeSound);
 
@@ -1245,9 +1272,6 @@ void AACFeedbackEngine::playScreenChange()
 
 void AACFeedbackEngine::playMessageSent()
 {
-    if (!m_mgr->modes().feedbackEnabled)
-        return;
-
     if (m_mgr->modes().auditoryFeedback)
         playEffectWithFatigue(m_messageSentSound);
 
@@ -1257,9 +1281,6 @@ void AACFeedbackEngine::playMessageSent()
 
 void AACFeedbackEngine::playAdjust()
 {
-    if (!m_mgr->modes().feedbackEnabled)
-        return;
-
     if (m_mgr->modes().auditoryFeedback)
         playEffectWithFatigue(m_adjustSound);
 
@@ -1269,9 +1290,6 @@ void AACFeedbackEngine::playAdjust()
 
 void AACFeedbackEngine::playPredictiveUpdate()
 {
-    if (!m_mgr->modes().feedbackEnabled)
-        return;
-
     if (m_mgr->modes().auditoryFeedback)
         playEffectWithFatigue(m_predictiveUpdateSound);
 
@@ -1281,9 +1299,6 @@ void AACFeedbackEngine::playPredictiveUpdate()
 
 void AACFeedbackEngine::playModeChange()
 {
-    if (!m_mgr->modes().feedbackEnabled)
-        return;
-
     if (m_mgr->modes().auditoryFeedback)
         playEffectWithFatigue(m_modeChangeSound);
 
@@ -1293,9 +1308,6 @@ void AACFeedbackEngine::playModeChange()
 
 void AACFeedbackEngine::playPanelToggle()
 {
-    if (!m_mgr->modes().feedbackEnabled)
-        return;
-
     if (m_mgr->modes().auditoryFeedback)
         playEffectWithFatigue(m_panelToggleSound);
 
@@ -1305,9 +1317,6 @@ void AACFeedbackEngine::playPanelToggle()
 
 void AACFeedbackEngine::playBackspace()
 {
-    if (!m_mgr->modes().feedbackEnabled)
-        return;
-
     if (m_mgr->modes().auditoryFeedback)
         playEffectWithFatigue(m_backspaceSound);
 
@@ -1317,9 +1326,6 @@ void AACFeedbackEngine::playBackspace()
 
 void AACFeedbackEngine::playEnter()
 {
-    if (!m_mgr->modes().feedbackEnabled)
-        return;
-
     if (m_mgr->modes().auditoryFeedback)
         playEffectWithFatigue(m_enterSound);
 
@@ -1329,9 +1335,6 @@ void AACFeedbackEngine::playEnter()
 
 void AACFeedbackEngine::playAction()
 {
-    if (!m_mgr->modes().feedbackEnabled)
-        return;
-
     if (m_mgr->modes().auditoryFeedback)
         playEffectWithFatigue(m_actionSound);
 
@@ -1341,9 +1344,6 @@ void AACFeedbackEngine::playAction()
 
 void AACFeedbackEngine::playConnectionLost()
 {
-    if (!m_mgr->modes().feedbackEnabled)
-        return;
-
     if (m_mgr->modes().auditoryFeedback)
         playEffectWithFatigue(m_connectionLostSound);
 
@@ -1353,9 +1353,6 @@ void AACFeedbackEngine::playConnectionLost()
 
 void AACFeedbackEngine::playConnectionRestored()
 {
-    if (!m_mgr->modes().feedbackEnabled)
-        return;
-
     if (m_mgr->modes().auditoryFeedback)
         playEffectWithFatigue(m_connectionRestoredSound);
 
@@ -1365,9 +1362,6 @@ void AACFeedbackEngine::playConnectionRestored()
 
 void AACFeedbackEngine::playServerError()
 {
-    if (!m_mgr->modes().feedbackEnabled)
-        return;
-
     if (m_mgr->modes().auditoryFeedback)
         playEffectWithFatigue(m_serverErrorSound);
 
@@ -1841,6 +1835,25 @@ AACFramework::AACFramework(QObject* parent)
     : QObject(parent)
 {
     m_accessibility = new AACAccessibilityManager(this);
+    AACInputController* controller = new AACInputController();
+
+    m_sipPuffManager = new SipPuffManager(controller, this);
+
+    m_sipPuffManager->activate(SipPuffTransport::Ble);
+    m_sipPuffManager->activate(SipPuffTransport::Hid);
+    m_sipPuffManager->activate(SipPuffTransport::Thread);
+    m_sipPuffManager->activate(SipPuffTransport::Serial);
+    m_sipPuffManager->activate(SipPuffTransport::QtDevice);
+
+    // --- Sip/Puff Hardware Transports ---
+    m_sipPuffHid    = new SipPuffHidDevice(controller);
+    m_sipPuffSerial = new SipPuffSerial(controller);
+    m_sipPuffBle    = new SipPuffBle(controller);
+    m_sipPuffQt     = new SipPuffQtDevice(controller);
+    m_sipPuffThread = new SipPuffThread(controller);
+
+    m_sipPuffThread->start();
+
     m_keyboardScreen = new AACKeyboardScreen(m_accessibility);
     m_recorder      = new AACConversationRecorderQtAdapter(m_accessibility, this);
 

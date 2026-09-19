@@ -36,6 +36,7 @@ signals:
     void keyActivated(const QString& text);
     void variantChosen(const QString& text);
     void hovered(AACKeyButton* self);
+    void focused();
     void longPressed();
     void deepWellActivated(const QString& text);
 

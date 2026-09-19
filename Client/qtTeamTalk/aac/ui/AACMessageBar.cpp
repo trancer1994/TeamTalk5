@@ -7,6 +7,8 @@
 AACMessageBar::AACMessageBar(AACAccessibilityManager* aac, QWidget* parent)
     : QWidget(parent)
 {
+setFocusPolicy(Qt::NoFocus);
+
     auto* layout = new QHBoxLayout(this);
 
     m_label = new QLabel(this);

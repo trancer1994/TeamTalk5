@@ -1,43 +1,62 @@
 #pragma once
 
-#include <QWidget>
-#include <QString>
+#include "AACKeyButton.h"
+#include "AACRole.h"
+#include <QElapsedTimer>
+#include <QTimer>
 
 class AACAccessibilityManager;
-class AACInputController;
 
-class AACToggle : public QWidget {
+class AACToggle : public AACKeyButton
+{
     Q_OBJECT
 public:
-    explicit AACToggle(const QString& label,
-                       AACAccessibilityManager* aac,
+    enum class DangerLevel {
+        Normal,
+        Dangerous,
+        VeryDangerous
+    };
+    Q_ENUM(DangerLevel)
+
+    explicit AACToggle(AACAccessibilityManager* mgr,
                        QWidget* parent = nullptr);
 
     void setChecked(bool on);
     bool isChecked() const { return m_checked; }
 
+    void setDangerLevel(DangerLevel level);
+    DangerLevel dangerLevel() const { return m_danger; }
+
+    void setRole(AACRoleHelper::AACRole role);
+    AACRoleHelper::AACRole role() const { return m_role; }
+
+    void setSpeechDescription(const QString& desc);
+    QString speechDescription() const { return m_speechDescription; }
+
+    void setHelpText(const QString& help);
+    QString helpText() const { return m_helpText; }
+
 signals:
     void toggled(bool on);
+    void activated(bool on);
+    void dialogRequested(bool target);
 
 protected:
-    void paintEvent(QPaintEvent* e) override;
+    void onActivated() override; // AACKeyButton activation path
+    void onDeepWellTriggered() override; // AACKeyButton deep-well path
 
 private:
-    // AAC infrastructure
-    AACAccessibilityManager* m_aac = nullptr;
-    AACInputController* m_input = nullptr;
+    void requestToggle(bool targetState);
+    void applyVisualState();
+    void playFeedbackOnConfirm(bool newState);
+    void speakToggle(bool newState);
 
-    // Toggle state
-    QString m_label;
+    AACAccessibilityManager* m_mgr = nullptr;
+
     bool m_checked = false;
+    DangerLevel m_danger = DangerLevel::Normal;
+    AACRoleHelper::AACRole m_role = AACRoleHelper::AACRole::SettingsToggle;
 
-    // AAC highlight state
-    bool m_highlighted = false;
-
-    // AAC activation paths
-    void activate();          // scanning/dwell/deep‑well activation
-    void updateHighlight();   // AAC highlight semantics
-
-    // AAC help mode
-    void speakHelp();
+    QString m_speechDescription;
+    QString m_helpText;
 };

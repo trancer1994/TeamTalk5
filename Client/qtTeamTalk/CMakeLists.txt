@@ -130,6 +130,18 @@ main.cpp mainwindow.cpp preferencesdlg.cpp uservideowidget.cpp
     mytableview.cpp mytabwidget.cpp shortcutsmodel.cpp utilmedia.cpp
     chattextlist.cpp chattemplatesdlg.cpp
 
+    # AAC hardware (sip/puff)
+    aac/backend/hardware/SipPuffHidDevice.h
+    aac/backend/hardware/SipPuffHidDevice.cpp
+    aac/backend/hardware/SipPuffSerial.h
+    aac/backend/hardware/SipPuffSerial.cpp
+    aac/backend/hardware/SipPuffBle.h
+    aac/backend/hardware/SipPuffBle.cpp
+    aac/backend/hardware/SipPuffQtDevice.h
+    aac/backend/hardware/SipPuffQtDevice.cpp
+    aac/backend/hardware/SipPuffThread.h
+    aac/backend/hardware/SipPuffThread.cpp
+
     # AAC UI module
     aac/state_machine.cpp
     aac/ui/aac_ui.cpp

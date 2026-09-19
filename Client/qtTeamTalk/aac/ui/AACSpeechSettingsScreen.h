@@ -8,14 +8,14 @@
 #include <QMap>
 #include <QDateTime>
 
-class QComboBox;
-class QSlider;
+class AACComboBox;
+class AACSlider;
 class QLabel;
 class QTableWidget;
 class QLineEdit;
 class QTextEdit;
 
-class AACButton;
+class AACKeyButton;
 class AACToggle;
 
 /*

@@ -27,6 +27,6 @@ protected:
 private:
     QList<ChannelInfo> m_channels;
     QVector<AACKeyButton*> m_channelButtons;
-
+int m_currentIndex = -1;
     void announceChannelCount(int count);
 };

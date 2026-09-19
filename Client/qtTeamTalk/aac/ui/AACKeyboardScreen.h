@@ -67,6 +67,12 @@ signals:
     void deleteWordRequested();
 
     void doneRequested();
+    void moveCursorWordLeftRequested();
+    void moveCursorWordRightRequested();
+    void selectLeftRequested();
+    void selectRightRequested();
+    void selectWordLeftRequested();
+    void selectWordRightRequested();
 
 protected:
     // UI builders

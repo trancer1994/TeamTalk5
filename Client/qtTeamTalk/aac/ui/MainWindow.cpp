@@ -35,12 +35,13 @@ MainWindow::MainWindow(AACAccessibilityManager* aac,
       m_serverService(serverService),
       m_stack(new QStackedWidget(this))
 {
-m_earcons = new AACEarconRouter(m_aac, this);
+    m_earcons = new AACEarconRouter(m_aac, this);
+
     m_central = new QWidget(this);
     setCentralWidget(m_central);
 
     m_layout = new QVBoxLayout(m_central);
-    m_layout->setContentsMargins(0,0,0,0);
+    m_layout->setContentsMargins(0, 0, 0, 0);
     m_layout->setSpacing(0);
 
     m_titleBar = new AACTitleBar(this);
@@ -49,17 +50,21 @@ m_earcons = new AACEarconRouter(m_aac, this);
     m_layout->addWidget(m_stack);
 
     createScreens();
-initHelpRegistry();
+    initHelpRegistry();
     wireNavigation();
 
+    m_inputManager = new SipPuffManager(m_aac->inputController(), this);
+    SipPuffTransport t = m_inputManager->autoDetect();
+    m_inputManager->activate(t);
+
+    if (!m_aac->profile().isConfigured()) {
+        showScreen(Screen_AACCommMethod);
+    } else {
+        showScreen(Screen_ConnectionHub);
     }
-});
-if (!m_aac->profile().isConfigured()) {
-    showScreen(Screen_AACCommMethod);
-} else {
-    showScreen(Screen_ConnectionHub);
+
+    qApp->installEventFilter(this);
 }
-qApp->installEventFilter(this);
 
 MainWindow::~MainWindow() = default;
 
@@ -1013,6 +1018,24 @@ connect(m_aacKeyboardScreen, &AACKeyboardScreen::moveCursorRight,
     m_aacMainScreen->onMoveCursorRight();
 });
 
+connect(m_aacKeyboardScreen, &AACKeyboardScreen::moveCursorWordLeftRequested,
+        m_aacMainScreen, &AACMainScreen::onMoveCursorWordLeft);
+
+connect(m_aacKeyboardScreen, &AACKeyboardScreen::moveCursorWordRightRequested,
+        m_aacMainScreen, &AACMainScreen::onMoveCursorWordRight);
+
+connect(m_aacKeyboardScreen, &AACKeyboardScreen::selectLeftRequested,
+        m_aacMainScreen, &AACMainScreen::onSelectLeft);
+
+connect(m_aacKeyboardScreen, &AACKeyboardScreen::selectRightRequested,
+        m_aacMainScreen, &AACMainScreen::onSelectRight);
+
+connect(m_aacKeyboardScreen, &AACKeyboardScreen::selectWordLeftRequested,
+        m_aacMainScreen, &AACMainScreen::onSelectWordLeft);
+
+connect(m_aacKeyboardScreen, &AACKeyboardScreen::selectWordRightRequested,
+        m_aacMainScreen, &AACMainScreen::onSelectWordRight);
+
     //
     // SYMBOL GRID → AAC MAIN
     //
@@ -1034,6 +1057,21 @@ connect(m_aacSymbolGridScreen, &AACSymbolGridScreen::symbolActivated,
         m_inChannelScreen->setTransmitModeLabel(mode);
     });
 
+connect(m_settingsScreen, &AACSettingsScreen::sipPuffSettingsRequested,
+        this, [this]() {
+            auto* screen = new AACSipPuffConfigScreen(m_aac, this);
+
+            connect(screen, &AACSipPuffConfigScreen::sipPuffConfigured,
+                    this, [this](int sip, int puff, SipPuffMapping mapping) {
+                        AACModeFlags modes = m_aac->modes();
+                        modes.sipThreshold = sip;
+                        modes.puffThreshold = puff;
+                        modes.sipPuffMapping = mapping;
+                        m_aac->setModes(modes);
+                    });
+
+            m_stack->push(screen);
+        });
 connect(m_settingsScreen, &AACSettingsScreen::backRequested,
         this, [this] {
     if (m_earcons) m_earcons->navBack();
@@ -1071,7 +1109,7 @@ connect(m_backend, &BackendAdapter::userAudioFrame,
         channels
     );
 });
-
+}
 void MainWindow::showScreen(ScreenId id)
 {
     QWidget* screen = m_stack->widget(static_cast<int>(id));

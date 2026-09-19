@@ -13,6 +13,13 @@ public:
                     AACAccessibilityManager* aac,
                     QWidget* parent = nullptr);
 
+public:
+void setHighlighted(bool on);
+void startDwell();
+void cancelDwell();
+void completeDwell();
+    void updateDwellProgress(float p);
+
 signals:
     void symbolActivated(const QString& label);
 
@@ -20,6 +27,7 @@ private slots:
     void handleClick();
 
 private:
+    float m_dwellProgress = 0.0f;
     AACAccessibilityManager* m_aac = nullptr;
     QString m_label;
     QString m_iconPath;
