@@ -1,45 +1,67 @@
 #include "AACTypingMethodScreen.h"
 #include "AACKeyButton.h"
 #include <QVBoxLayout>
-#include <QLabel>
 
 AACTypingMethodScreen::AACTypingMethodScreen(AACAccessibilityManager* aac,
                                              QWidget* parent)
     : AACScreenBase(aac, parent)
 {
+    setScreenTitle(tr("How do you type?"));
+
     auto* lay = new QVBoxLayout(this);
     lay->setContentsMargins(40, 40, 40, 40);
     lay->setSpacing(30);
 
-    auto* title = new QLabel(tr("How do you type?"), this);
-    title->setWordWrap(true);
-    title->setAlignment(Qt::AlignCenter);
-    title->setStyleSheet("font-size: 32px; font-weight: bold;");
-    lay->addWidget(title);
+    auto add = [&](const QString& text,
+                   const QString& accessibleName,
+                   const QString& accessibleDescription,
+                   const QString& helpText,
+                   TypingMethod m)
+    {
+        auto* btn = new AACKeyButton(text, aac, this);
 
-    // Keyboard only
-    auto* btnKeyboard = new AACButton(aac, this);
-    btnKeyboard->setText(tr("Keyboard Only"));
-    connect(btnKeyboard, &QPushButton::clicked, this, [this] {
-        emit typingMethodChosen(TypingMethod::KeyboardOnly);
-    });
-    lay->addWidget(btnKeyboard);
+        // --- AAC-native accessibility ---
+        btn->setAccessibleName(accessibleName);
+        btn->setAccessibleDescription(accessibleDescription);
+        btn->setToolTip(helpText);
 
-    // Symbol grid only
-    auto* btnSymbols = new AACButton(aac, this);
-    btnSymbols->setText(tr("Symbol Grid Only"));
-    connect(btnSymbols, &QPushButton::clicked, this, [this] {
-        emit typingMethodChosen(TypingMethod::SymbolGrid);
-    });
-    lay->addWidget(btnSymbols);
+        // --- AAC metadata registry ---
+        if (aac->registry()) {
+            AACMetadata md;
+            md.label      = accessibleName;
+            md.helpText   = helpText;
+            md.speechText = accessibleName;
+            aac->registry()->setMetadata(btn, md);
+        }
 
-    // Both
-    auto* btnBoth = new AACButton(aac, this);
-    btnBoth->setText(tr("Keyboard + Symbol Grid"));
-    connect(btnBoth, &QPushButton::clicked, this, [this] {
-        emit typingMethodChosen(TypingMethod::Both);
-    });
-    lay->addWidget(btnBoth);
+        // --- AAC-friendly hit target ---
+        btn->setMinimumHeight(140);
 
+        lay->addWidget(btn);
+
+        connect(btn, &AACKeyButton::activated, this, [this, m]() {
+            emit typingMethodChosen(m);
+        });
+    };
+
+    add(tr("Keyboard Only"),
+        tr("Keyboard Only"),
+        tr("Use the on-screen keyboard to type."),
+        tr("Select this if you prefer typing with the keyboard."),
+        TypingMethod::KeyboardOnly);
+
+    add(tr("Symbol Grid Only"),
+        tr("Symbol Grid Only"),
+        tr("Use the symbol grid to type using pictures and categories."),
+        tr("Select this if you prefer typing with symbols."),
+        TypingMethod::SymbolGrid);
+
+    add(tr("Keyboard + Symbol Grid"),
+        tr("Keyboard and Symbol Grid"),
+        tr("Use both the keyboard and symbol grid."),
+        tr("Select this if you want both typing methods available."),
+        TypingMethod::Both);
+
+    lay->addStretch();
     setRootLayout(lay);
 }

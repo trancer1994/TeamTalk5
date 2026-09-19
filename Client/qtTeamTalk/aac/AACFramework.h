@@ -63,6 +63,17 @@ public:
     virtual QLayout* rootLayout() const = 0;
     virtual QWidget* predictiveStripContainer() const = 0;
 };
+enum class SipPuffTransport {
+    None,
+    Hid,
+    Serial,
+    Ble,
+    QtDevice,
+    Thread
+};
+
+SipPuffTransport sipPuffTransport = SipPuffTransport::None;
+
 struct AACModeFlags
 {
     // Core interaction modes
@@ -98,6 +109,19 @@ bool helpMode = false;
     int dwellTimeMs        = 800;
     int scanningSpeedMs    = 1100;
     int touchHoldDelayMs   = 0;
+
+// --- NEW ADVANCED ACCESS FIELDS ---
+int autoScanSpeed = 5;          // 1–10
+int stepScanSpeed = 5;          // 1–10
+
+int sipThreshold = 50;          // 1–100
+int puffThreshold = 50;         // 1–100
+int sipPuffSensitivity = 5;     // 1–10
+
+int sipPuffHoldBehaviour = 0;   // 0=none, 1=sip-hold stop, 2=puff-hold cancel
+int dualSwitchAssignment = 0;   // 0=Next=1, Activate=2; 1=Next=2, Activate=1
+
+SipPuffMapping sipPuffMapping = SipPuffMapping::SipNext_PuffActivate;
 };
 struct UserProfile {
     QString nickname;
@@ -226,6 +250,13 @@ AACAudioEngine* m_audioEngine = nullptr;
     bool m_talkBackDetected = false;
 bool m_voiceOverDetected = false;
 bool m_switchControlDetected = false;
+#if defined(Q_OS_IOS)
+id m_voiceOverObserver = nil;
+id m_switchControlObserver = nil;
+#endif
+
+bool m_fatigueDetected = false;
+bool m_globalFeedbackEnabled = false;
 
     // Singleton pointer for JNI access
     static AACAccessibilityManager* s_instance;
@@ -246,11 +277,14 @@ public:
     void applyUltraMinimal(AACScreenAdapter* screen);
     void applyPredictiveStrip(AACScreenAdapter* screen);
 
+AACScreenAdapter* currentScreen() const { return m_currentScreen; }
+
 private:
     void scaleInteractiveWidget(QWidget* w, bool enabled);
     void scaleLayout(QLayout* lay, bool enabled);
 
     AACAccessibilityManager* m_mgr = nullptr;
+AACScreenAdapter* m_currentScreen = nullptr;
 };
 
 class AACFeedbackEngine : public QObject
@@ -460,4 +494,12 @@ private:
     AACAccessibilityManager* m_accessibility = nullptr;
     AACKeyboardScreen*       m_keyboardScreen = nullptr;
     AACConversationRecorderQtAdapter* m_recorder = nullptr;
+
+SipPuffManager* m_sipPuffManager = nullptr;
+// --- Sip/Puff Hardware Transports ---
+SipPuffHidDevice*    m_sipPuffHid = nullptr;
+SipPuffSerial*       m_sipPuffSerial = nullptr;
+SipPuffBle*          m_sipPuffBle = nullptr;
+SipPuffQtDevice*     m_sipPuffQt = nullptr;
+SipPuffThread*       m_sipPuffThread = nullptr;
 };

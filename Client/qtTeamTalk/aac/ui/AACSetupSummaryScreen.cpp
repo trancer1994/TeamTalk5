@@ -1,6 +1,7 @@
 #include "AACSetupSummaryScreen.h"
 #include "AACKeyButton.h"
 #include <QVBoxLayout>
+#include <QLabel>
 
 AACSetupSummaryScreen::AACSetupSummaryScreen(AACAccessibilityManager* aac, QWidget* parent)
     : AACScreenBase(aac, parent)
@@ -8,49 +9,126 @@ AACSetupSummaryScreen::AACSetupSummaryScreen(AACAccessibilityManager* aac, QWidg
     setScreenTitle(tr("Summary"));
 
     auto* layout = new QVBoxLayout(this);
+    layout->setContentsMargins(40, 40, 40, 40);
+    layout->setSpacing(30);
 
-auto* helpLabel = new QLabel(tr("Help & Guidance"), this);
-layout->addWidget(helpLabel);
+    // --- Summary labels (filled in by setConfig) ---
+    m_summaryComm = new QLabel(this);
+    m_summaryTyping = new QLabel(this);
+    m_summaryVocab = new QLabel(this);
 
-m_helpModeToggle = new AACToggle(tr("Speak help when entering screens"), this);
-m_helpModeToggle->setMinimumHeight(48);
-layout->addWidget(m_helpModeToggle);
-registerInteractive(m_helpModeToggle);
+    m_summaryComm->setStyleSheet("font-size: 20px;");
+    m_summaryTyping->setStyleSheet("font-size: 20px;");
+    m_summaryVocab->setStyleSheet("font-size: 20px;");
 
-// ⭐ Sub‑label under Help Mode toggle
-auto* helpSublabel = new QLabel(
-    tr("Automatically speaks guidance when entering screens."),
-    this
-);
-helpSublabel->setWordWrap(true);
-helpSublabel->setStyleSheet("color: #666; font-size: 13px;");
-layout->addWidget(helpSublabel);
+    layout->addWidget(m_summaryComm);
+    layout->addWidget(m_summaryTyping);
+    layout->addWidget(m_summaryVocab);
 
-// ⭐ Learn more about Help Mode
-auto* helpInfo = new AACKeyButton(aac, tr("Learn more about Help Mode"), this);
-helpInfo->setMinimumHeight(40);
-layout->addWidget(helpInfo);
-registerInteractive(helpInfo);
+    // --- Help Mode section ---
+    auto* helpLabel = new QLabel(tr("Help & Guidance"), this);
+    helpLabel->setStyleSheet("font-size: 24px; font-weight: bold;");
+    layout->addWidget(helpLabel);
 
-connect(helpInfo, &AACKeyButton::activated, this, [this]() {
-    if (m_accessibility->speechEngine())
-        m_accessibility->speechEngine()->speak(
-            tr("Help Mode automatically speaks guidance when entering screens. "
-               "Press F12 at any time to hear contextual help.")
-        );
-});
+    m_helpModeToggle = new AACToggle(tr("Speak help when entering screens"), this);
+    m_helpModeToggle->setMinimumHeight(60);
+    m_helpModeToggle->setAccessibleName(tr("Help Mode"));
+    m_helpModeToggle->setAccessibleDescription(
+        tr("Enable this to automatically speak guidance when entering screens.")
+    );
+    layout->addWidget(m_helpModeToggle);
+    registerInteractive(m_helpModeToggle);
+
+    auto* helpSublabel = new QLabel(
+        tr("Automatically speaks guidance when entering screens."),
+        this
+    );
+    helpSublabel->setWordWrap(true);
+    helpSublabel->setStyleSheet("color: #666; font-size: 14px;");
+    layout->addWidget(helpSublabel);
+
+    // --- Learn more ---
+    auto* helpInfo = new AACKeyButton(aac, tr("Learn more about Help Mode"), this);
+    helpInfo->setMinimumHeight(120);
+    helpInfo->setAccessibleName(tr("Learn more about Help Mode"));
+    helpInfo->setAccessibleDescription(
+        tr("Explains how Help Mode provides spoken guidance.")
+    );
+    layout->addWidget(helpInfo);
+    registerInteractive(helpInfo);
+
+    if (aac->registry()) {
+        AACMetadata md;
+        md.label = tr("Learn more about Help Mode");
+        md.helpText = tr("Explains how Help Mode provides spoken guidance.");
+        md.speechText = tr("Learn more about Help Mode");
+        aac->registry()->setMetadata(helpInfo, md);
+    }
+
+    connect(helpInfo, &AACKeyButton::activated, this, [this]() {
+        if (m_accessibility->speechEngine())
+            m_accessibility->speechEngine()->speak(
+                tr("Help Mode automatically speaks guidance when entering screens. "
+                   "Press F12 at any time to hear contextual help.")
+            );
+    });
+
+    // --- Finish button ---
     auto* finishBtn = new AACKeyButton(aac, tr("Finish"), this);
+    finishBtn->setMinimumHeight(140);
+    finishBtn->setAccessibleName(tr("Finish Setup"));
+    finishBtn->setAccessibleDescription(
+        tr("Complete setup and start using the AAC system.")
+    );
     layout->addWidget(finishBtn);
 
+    if (aac->registry()) {
+        AACMetadata md;
+        md.label = tr("Finish Setup");
+        md.helpText = tr("Completes setup and starts the AAC system.");
+        md.speechText = tr("Finish Setup");
+        aac->registry()->setMetadata(finishBtn, md);
+    }
+
     connect(finishBtn, &AACKeyButton::activated, this, [this]() {
-    m_cfg.helpMode = m_helpModeToggle->isChecked();
+        m_cfg.helpMode = m_helpModeToggle->isChecked();
+    if (m_accessibility->speechEngine()) {
+        m_accessibility->speechEngine()->speak(
+            tr("Setup complete. You can start communicating now.")
+        );
+    }
         emit setupComplete(m_cfg);
     });
 
+    layout->addStretch();
     setLayout(layout);
 }
 
 void AACSetupSummaryScreen::setConfig(const AACProfileConfig& cfg)
 {
     m_cfg = cfg;
+
+    // --- Fill in summary labels ---
+    QString comm;
+    switch (cfg.commMethod) {
+        case CommMethod::TouchClick:   comm = tr("Communication: Touch / Click"); break;
+        case CommMethod::GazeDwell:    comm = tr("Communication: Gaze + Dwell"); break;
+        case CommMethod::SwitchScanning: comm = tr("Communication: Switch Scanning"); break;
+    }
+
+    QString typing;
+    switch (cfg.typingMethod) {
+        case TypingMethod::KeyboardOnly: typing = tr("Typing: Keyboard Only"); break;
+        case TypingMethod::SymbolGrid:   typing = tr("Typing: Symbol Grid Only"); break;
+        case TypingMethod::Both:         typing = tr("Typing: Keyboard + Symbol Grid"); break;
+    }
+
+    QString vocab;
+    if (cfg.vocabId == "core")   vocab = tr("Vocabulary: Core");
+    if (cfg.vocabId == "topic")  vocab = tr("Vocabulary: Topic");
+    if (cfg.vocabId == "custom") vocab = tr("Vocabulary: Custom");
+
+    m_summaryComm->setText(comm);
+    m_summaryTyping->setText(typing);
+    m_summaryVocab->setText(vocab);
 }

@@ -7,6 +7,7 @@ AACScreenBase::AACScreenBase(AACAccessibilityManager* aac,
     , m_aac(aac)
 {
     setObjectName("AACScreenBase");
+setFocusPolicy(Qt::NoFocus);
 }
 
 void AACScreenBase::setScreenTitle(const QString& title)
@@ -81,4 +82,24 @@ m_aac->speechEngine()->speak(help);
     }
 
     QWidget::keyPressEvent(e);
+}
+bool AACScreenBase::event(QEvent* ev)
+{
+    if (ev->type() == QEvent::FocusIn || ev->type() == QEvent::FocusOut)
+        return true; // swallow completely
+    return QWidget::event(ev);
+}
+bool AACScreenBase::focusNextPrevChild(bool)
+{
+    return false;
+}
+void AACScreenBase::mousePressEvent(QMouseEvent* e)
+{
+    clearFocus();
+    QWidget::mousePressEvent(e);
+}
+void AACScreenBase::focusInEvent(QFocusEvent* e)
+{
+    clearFocus();
+    e->ignore();
 }

@@ -35,8 +35,48 @@ if (m_aac) {
             this, &AACSymbolGridScreen::onHighContrastChanged);
 }
 
-    rebuildGrid();
+rebuildGrid();
 publishScanningLayout();
+
+if (m_aac) {
+    // Step 3: scanning advance
+    connect(m_aac, &AACAccessibilityManager::scanAdvanceColumn,
+            this, [this]() { advanceSymbolHighlight(); });
+
+    connect(m_aac, &AACAccessibilityManager::scanAdvanceRow,
+            this, [this]() { advanceSymbolHighlight(); });
+
+    // Step 4: fatigue slowdown
+    connect(m_aac, &AACAccessibilityManager::fatigueModeChanged,
+            this, [this](bool on) {
+                int base = m_aac->scanSpeedMs();
+                int slowed = on ? base * 1.5 : base;
+                m_aac->setScanSpeedMs(slowed);
+            });
+
+    // Step 5: dwell behaviour
+    connect(m_aac, &AACAccessibilityManager::dwellStarted,
+            this, [this](QWidget* w) {
+                if (auto* sb = qobject_cast<AACSymbolButton*>(w))
+                    sb->startDwell();
+            });
+
+    connect(m_aac, &AACAccessibilityManager::dwellCancelled,
+            this, [this](QWidget* w) {
+                if (auto* sb = qobject_cast<AACSymbolButton*>(w))
+                    sb->cancelDwell();
+            });
+
+    connect(m_aac, &AACAccessibilityManager::dwellActivated,
+            this, [this](QWidget* w) {
+                if (auto* sb = qobject_cast<AACSymbolButton*>(w))
+                    sb->completeDwell();
+            });
+connect(m_aac, &AACAccessibilityManager::dwellProgressChanged,
+        this, [this](QWidget* w, float p) {
+            if (auto* sb = qobject_cast<AACSymbolButton*>(w))
+                sb->updateDwellProgress(p);
+        });
 }
 QString AACSymbolGridScreen::contextualHelp() const
 {
@@ -159,4 +199,20 @@ void AACSymbolGridScreen::onSymbolClicked(const QString& label)
         if (!trimmed.isEmpty())
             m_aac->predictionEngine()->learnUtterance(trimmed.toStdString());
     }
+}
+void AACSymbolGridScreen::advanceSymbolHighlight()
+{
+    static int idx = -1;
+
+    // Clear previous highlight
+    if (idx >= 0 && idx < m_buttons.size())
+        m_buttons[idx]->setHighlighted(false);
+
+    // Advance
+    idx++;
+    if (idx >= m_buttons.size())
+        idx = 0;
+
+    // Highlight new
+    m_buttons[idx]->setHighlighted(true);
 }

@@ -1,6 +1,6 @@
 #include "AACInputController.h"
-#include "AACAccessibilityManager.h"
 #include "AACKeyButton.h"
+#include "AACSymbolButton.h"
 
 #include <QGridLayout>
 #include <QHBoxLayout>
@@ -60,11 +60,13 @@ AACInputController::AACInputController(AACAccessibilityManager* accessibility,
             emit rowEntered(m_core.row);
         }
 
-        // Dwell auto‑start
-        if (m_core.dwellEnabled &&
-            m_core.state == Core::ControllerState::Navigation) {
-            m_dwellTimer.start(m_core.dwellTimeMs);
-        }
+// Dwell auto‑start
+if (m_core.dwellEnabled &&
+    m_core.state == Core::ControllerState::Navigation) {
+
+    m_dwellElapsed.restart();      // NEW: track elapsed dwell time
+    m_dwellTimer.start(30);        // NEW: tick every 30ms instead of once
+}
     };
 
     m_core.onActivationRequested = [this](AACNode* node) {
@@ -104,6 +106,21 @@ AACInputController::AACInputController(AACAccessibilityManager* accessibility,
         if (auto* btn = qobject_cast<AACKeyButton*>(nodeToWidget(node)))
             emit itemActivated(btn);
     };
+m_core.onPredictionPreview = [this](const QString& phrase) {
+    if (m_accessibility && m_accessibility->speechEngine())
+        m_accessibility->speechEngine()->speak(phrase, SpeechPriority::Preview);
+    };
+m_core.onSemanticPreview = [this](const QString& phrase) {
+    if (m_accessibility && m_accessibility->speechEngine())
+        m_accessibility->speechEngine()->speak(phrase, SpeechPriority::Preview);
+};
+m_core.onMotorPlanVisualize = [this](const QVector<QPair<int,int>>& path) {
+    emit motorPlanVisualize(path);
+};
+m_core.onMotorPlanConfirm = [this](const QString& phrase) {
+    if (m_accessibility && m_accessibility->speechEngine())
+        m_accessibility->speechEngine()->speak(phrase, SpeechPriority::Confirm);
+};
 }
 
 //
@@ -127,6 +144,12 @@ AACNode* AACInputController::widgetToNode(QWidget* w)
 
 QWidget* AACInputController::nodeToWidget(AACNode* n)
 {
+    if (!n)
+        return nullptr;
+
+    if (n->widget)
+        return n->widget;
+
     return g_nodeToButton.value(n, nullptr);
 }
 
@@ -141,7 +164,9 @@ void AACInputController::rebuildCoreLayout(QGridLayout* grid,
 
     int currentRowIndex = 0;
 
-    // Curated strip row
+    // ============================================================
+    //  Curated strip row
+    // ============================================================
     if (curatedStrip) {
         QVector<AACNode*> rowNodes;
         int count = curatedStrip->count();
@@ -149,89 +174,107 @@ void AACInputController::rebuildCoreLayout(QGridLayout* grid,
             if (auto* item = curatedStrip->itemAt(i)) {
                 if (auto* w = item->widget()) {
                     if (auto* btn = qobject_cast<AACKeyButton*>(w)) {
+
                         AACNode* node = widgetToNode(btn);
                         m_core.curatedStrip.append(node);
                         rowNodes.append(node);
 
                         Core::SemanticDescriptor d;
                         const QString t = btn->text();
+
                         if (t == "🙂") {
                             d.group  = Core::SemanticGroup::Emotion;
                             d.tag    = "emotion_happy";
                             d.phrase = "I feel happy";
                             d.intensity = 1;
+                            d.pulseStrength = 1;
                         } else if (t == "😢") {
                             d.group  = Core::SemanticGroup::Emotion;
                             d.tag    = "emotion_sad";
                             d.phrase = "I feel sad";
                             d.intensity = 1;
+                            d.pulseStrength = 1;
                         } else if (t == "😡") {
                             d.group  = Core::SemanticGroup::Emotion;
                             d.tag    = "emotion_angry";
                             d.phrase = "I feel angry";
                             d.intensity = 2;
+                            d.pulseStrength = 2;
                         } else if (t == "😱") {
                             d.group  = Core::SemanticGroup::Emotion;
                             d.tag    = "emotion_scared";
                             d.phrase = "I feel scared";
                             d.intensity = 2;
+                            d.pulseStrength = 3;
                         } else if (t == "👍") {
                             d.group  = Core::SemanticGroup::Social;
                             d.tag    = "yes";
                             d.phrase = "Yes";
                             d.politeness = 1;
+                            d.pulseStrength = 1;
                         } else if (t == "👎") {
                             d.group  = Core::SemanticGroup::Social;
                             d.tag    = "no";
                             d.phrase = "No";
+                            d.pulseStrength = 0;
                         } else if (t == "❤️") {
                             d.group  = Core::SemanticGroup::Emotion;
                             d.tag    = "love";
                             d.phrase = "I love this";
                             d.intensity = 2;
+                            d.pulseStrength = 2;
                         } else if (t == "❓") {
                             d.group  = Core::SemanticGroup::Question;
                             d.tag    = "question";
                             d.phrase = "I have a question";
+                            d.pulseStrength = 1;
                         } else if (t == "💧") {
                             d.group  = Core::SemanticGroup::Need;
                             d.tag    = "need_water";
                             d.phrase = "I need a drink";
                             d.urgency = 1;
+                            d.pulseStrength = 1;
                         } else if (t == "🍽️") {
                             d.group  = Core::SemanticGroup::Need;
                             d.tag    = "need_food";
                             d.phrase = "I need food";
                             d.urgency = 1;
+                            d.pulseStrength = 1;
                         } else if (t == "🛏️") {
                             d.group  = Core::SemanticGroup::Need;
                             d.tag    = "need_rest";
                             d.phrase = "I need rest";
+                            d.pulseStrength = 1;
                         } else if (t == "🆘") {
                             d.group  = Core::SemanticGroup::Need;
                             d.tag    = "need_help";
                             d.phrase = "I need help";
                             d.urgency = 3;
+                            d.pulseStrength = 3;
                         } else if (t == "👋") {
                             d.group  = Core::SemanticGroup::Social;
                             d.tag    = "hello";
                             d.phrase = "Hello";
                             d.politeness = 1;
+                            d.pulseStrength = 1;
                         } else if (t == "🙏") {
                             d.group  = Core::SemanticGroup::Social;
                             d.tag    = "please";
                             d.phrase = "Please";
                             d.politeness = 2;
+                            d.pulseStrength = 1;
                         } else if (t == "🙇") {
                             d.group  = Core::SemanticGroup::Social;
                             d.tag    = "sorry";
                             d.phrase = "I'm sorry";
                             d.politeness = 2;
+                            d.pulseStrength = 1;
                         } else if (t == "🤝") {
                             d.group  = Core::SemanticGroup::Social;
                             d.tag    = "thank_you";
                             d.phrase = "Thank you";
                             d.politeness = 2;
+                            d.pulseStrength = 1;
                         }
 
                         if (!d.tag.isEmpty())
@@ -246,7 +289,9 @@ void AACInputController::rebuildCoreLayout(QGridLayout* grid,
         }
     }
 
-    // Keyboard grid rows
+    // ============================================================
+    //  Keyboard grid rows (no semantics → no pulseStrength)
+    // ============================================================
     if (grid) {
         int rows = grid->rowCount();
         int cols = grid->columnCount();
@@ -269,7 +314,65 @@ void AACInputController::rebuildCoreLayout(QGridLayout* grid,
         }
     }
 
-    // Control row
+    // ============================================================
+    //  Symbol Grid (AACSymbolButton)
+    // ============================================================
+    if (auto* screen = m_accessibility->layoutEngine()->currentScreen()) {
+        QVector<AACNode*> rowNodes;
+
+        for (QWidget* w : screen->interactiveWidgets()) {
+            if (auto* sb = qobject_cast<AACSymbolButton*>(w)) {
+
+                AACNode* node = new AACNode();
+                node->widget = sb;
+                node->label  = sb->text();
+                node->id     = sb->objectName();
+
+                rowNodes.append(node);
+
+                Core::SemanticDescriptor d;
+                d.group = Core::SemanticGroup::Symbol;
+                d.tag   = "symbol";
+                d.phrase = sb->text();
+                d.pulseStrength = 0;
+
+                const QString t = sb->text().trimmed();
+
+                if (t.compare("Help", Qt::CaseInsensitive) == 0) {
+                    d.group = Core::SemanticGroup::Need;
+                    d.tag = "need_help";
+                    d.urgency = 3;
+                    d.pulseStrength = 3;
+                }
+                else if (t.compare("Stop", Qt::CaseInsensitive) == 0) {
+                    d.group = Core::SemanticGroup::Control;
+                    d.tag = "control_stop";
+                    d.pulseStrength = 2;
+                }
+                else if (t.compare("Please", Qt::CaseInsensitive) == 0) {
+                    d.group = Core::SemanticGroup::Social;
+                    d.tag = "please";
+                    d.politeness = 2;
+                    d.pulseStrength = 1;
+                }
+                else if (t.startsWith("I feel", Qt::CaseInsensitive)) {
+                    d.group = Core::SemanticGroup::Emotion;
+                    d.tag = "emotion_statement";
+                    d.pulseStrength = 1;
+                }
+
+                m_core.semantics.insert(node, d);
+            }
+        }
+
+        if (!rowNodes.isEmpty()) {
+            m_core.layout.append(rowNodes);
+        }
+    }
+
+    // ============================================================
+    //  Control row
+    // ============================================================
     if (controlRow) {
         QVector<AACNode*> rowNodes;
         int count = controlRow->count();
@@ -277,20 +380,38 @@ void AACInputController::rebuildCoreLayout(QGridLayout* grid,
             if (auto* item = controlRow->itemAt(i)) {
                 if (auto* w = item->widget()) {
                     if (auto* btn = qobject_cast<AACKeyButton*>(w)) {
+
                         AACNode* node = widgetToNode(btn);
                         rowNodes.append(node);
 
                         Core::SemanticDescriptor d;
                         d.group = Core::SemanticGroup::Control;
                         const QString t = btn->text();
-                        if (t.compare("Space", Qt::CaseInsensitive) == 0)
+
+                        if (t.compare("Space", Qt::CaseInsensitive) == 0) {
                             d.tag = "control_space";
-                        else if (t.compare("Backspace", Qt::CaseInsensitive) == 0)
+                            d.pulseStrength = 0;
+                        }
+                        else if (t.compare("Backspace", Qt::CaseInsensitive) == 0) {
                             d.tag = "control_backspace";
-                        else if (t.compare("Enter", Qt::CaseInsensitive) == 0)
+                            d.pulseStrength = 2;
+                        }
+                        else if (t.compare("Enter", Qt::CaseInsensitive) == 0) {
                             d.tag = "control_enter";
-                        else if (t.compare("Done", Qt::CaseInsensitive) == 0)
+                            d.pulseStrength = 2;
+                        }
+                        else if (t.compare("Done", Qt::CaseInsensitive) == 0) {
                             d.tag = "control_done";
+                            d.pulseStrength = 1;
+                        }
+                        else if (t.compare("Word Left", Qt::CaseInsensitive) == 0) {
+                            d.tag = "control_word_left";
+                            d.pulseStrength = 1;
+                        }
+                        else if (t.compare("Word Right", Qt::CaseInsensitive) == 0) {
+                            d.tag = "control_word_right";
+                            d.pulseStrength = 1;
+                        }
 
                         if (!d.tag.isEmpty())
                             m_core.semantics.insert(node, d);
@@ -305,27 +426,32 @@ void AACInputController::rebuildCoreLayout(QGridLayout* grid,
         }
     }
 
-// --- Metadata-aware predictive strip scanning (word predictions) ---
-if (auto* ps = screen->findChild<PredictiveStrip*>("predictiveStrip")) {
-    QVector<AACNode*> rowNodes;
+    // ============================================================
+    //  Predictive strip (no pulseStrength)
+    // ============================================================
+    if (auto* ps = screen->findChild<PredictiveStrip*>("predictiveStrip")) {
+        QVector<AACNode*> rowNodes;
 
-    for (QWidget* w : ps->interactiveWidgets()) {
-        if (auto* btn = qobject_cast<AACKeyButton*>(w)) {
-            AACNode* node = widgetToNode(btn);
-            rowNodes.append(node);
+        for (QWidget* w : ps->interactiveWidgets()) {
+            if (auto* btn = qobject_cast<AACKeyButton*>(w)) {
 
-            Core::SemanticDescriptor d;
-            d.group  = Core::SemanticGroup::Symbol;   // or Prediction group
-            d.tag    = "prediction_word";
-            d.phrase = btn->text();                  // speak the word itself
+                AACNode* node = widgetToNode(btn);
+                rowNodes.append(node);
 
-            m_core.semantics.insert(node, d);
+                Core::SemanticDescriptor d;
+                d.group  = Core::SemanticGroup::Symbol;
+                d.tag    = "prediction_word";
+                d.phrase = btn->text();
+                d.pulseStrength = 0;
+
+                m_core.semantics.insert(node, d);
+            }
         }
+
+        if (!rowNodes.isEmpty())
+            m_core.layout.append(rowNodes);
     }
 
-    if (!rowNodes.isEmpty())
-        m_core.layout.append(rowNodes);
-}
     m_core.row = 0;
     m_core.col = 0;
     m_core.applyProfileSettings();
@@ -346,47 +472,73 @@ void AACInputController::setKeyboardLayout(QGridLayout* grid,
 
 void AACInputController::handleIntent(InputIntent intent)
 {
+    // --- Motor-plan cancellation (AAC-standard) ---
+    if (m_core.state == AACInputController::Core::ControllerState::MotorPlan) {
+        if (intent == InputIntent::Activate ||
+            intent == InputIntent::Cancel ||
+            intent == InputIntent::Emergency) {
+
+            m_core.setState(AACInputController::Core::ControllerState::Idle);
+            return;
+        }
+    }
     m_core.logIntent(intent);
 
     InputIntent corrected = m_core.correctIntentIfNeeded(intent);
     InputIntent predicted = m_core.predictNextIntent(); // stub; refine later
 
-    InputIntent finalIntent = corrected; // or blend with predicted
+    InputIntent finalIntent = corrected;
 
     switch (finalIntent) {
+
     case InputIntent::MoveNext:
+        m_dwellTimer.stop();   // ⭐ REQUIRED
         m_core.setState(Core::ControllerState::Navigation);
         m_core.moveRight();
         break;
+
     case InputIntent::MovePrev:
+        m_dwellTimer.stop();   // ⭐ REQUIRED
         m_core.setState(Core::ControllerState::Navigation);
         m_core.moveLeft();
         break;
+
     case InputIntent::MoveUp:
+        m_dwellTimer.stop();   // ⭐ REQUIRED
         m_core.setState(Core::ControllerState::Navigation);
         m_core.moveUp();
         break;
+
     case InputIntent::MoveDown:
+        m_dwellTimer.stop();   // ⭐ REQUIRED
         m_core.setState(Core::ControllerState::Navigation);
         m_core.moveDown();
         break;
+
     case InputIntent::Activate:
+        m_dwellTimer.stop();   // ⭐ REQUIRED
         m_core.setState(Core::ControllerState::Navigation);
         m_core.activateCurrent();
         break;
+
     case InputIntent::Cancel:
         m_core.setState(Core::ControllerState::Idle);
         m_dwellTimer.stop();
         m_scanStepTimer.stop();
         break;
+
     case InputIntent::JumpToGroup:
+        m_dwellTimer.stop();   // ⭐ REQUIRED
         // wired via jumpToSemanticGroup externally
         break;
+
     case InputIntent::Emergency:
+        m_dwellTimer.stop();   // ⭐ REQUIRED
         m_core.setState(Core::ControllerState::Emergency);
         m_core.jumpToEmergencyItem();
         break;
     }
+m_core.dwellOriginNode = nullptr;
 }
 
 void AACInputController::handleHoverKey(AACKeyButton* btn)
@@ -394,17 +546,30 @@ void AACInputController::handleHoverKey(AACKeyButton* btn)
     if (!btn)
         return;
 
+    // Convert button → AACNode
     AACNode* node = nullptr;
+
+    // First try the node-to-button map
     for (auto it = g_nodeToButton.constBegin(); it != g_nodeToButton.constEnd(); ++it) {
         if (it.value() == btn) {
             node = it.key();
             break;
         }
     }
+
+    // Fallback: widget lookup
     if (!node)
         node = widgetToNode(btn);
 
-    m_dwellTimer.stop();
+    if (!node)
+        return;
+
+    // IMPORTANT:
+    // Do NOT stop dwell here anymore.
+    // Hover movement is NOT a dwell event.
+    // Stopping dwell here would break wobble‑tolerant dwell decay.
+
+    // Forward hover event to Core
     m_core.handleHoverNode(node);
 }
 
@@ -425,6 +590,7 @@ void AACInputController::handleActivation(AACKeyButton* btn)
 
     m_dwellTimer.stop();
     m_core.handleActivation(node);
+m_core.dwellOriginNode = nullptr;
 }
 
 void AACInputController::setScanMode(ScanMode mode)
@@ -440,10 +606,16 @@ void AACInputController::setScanMode(ScanMode mode)
     }
     m_core.setScanMode(m);
 
+    m_dwellTimer.stop();
+
     if (m == Core::ScanMode::ScanOff) {
         m_scanStepTimer.stop();
-    } else {
-        m_scanStepTimer.start(800);
+        if (m_core.dwellEnabled) {
+            m_dwellElapsed.restart();
+            m_dwellTimer.start(30);
+        }
+        } else {
+m_scanStepTimer.start(m_core.scanProfile.scanStepMs);
     }
 }
 
@@ -457,6 +629,9 @@ void AACInputController::setDwellEnabled(bool enabled)
 void AACInputController::setDwellTime(int ms)
 {
     m_core.setDwellTime(ms);
+
+    // Stop any active dwell tick so timing resets cleanly
+    m_dwellTimer.stop();
 }
 
 void AACInputController::setStepScanEnabled(bool enabled)
@@ -478,15 +653,240 @@ void AACInputController::setSwitchControlEnabled(bool enabled)
 //
 void AACInputController::onDwellTimeout()
 {
-    m_core.activateCurrent();
+    // --- Semantic‑Aware Dwell Timing ---
+    AACNode* node = m_core.layout[m_core.row][m_core.col];
+    int dwellMs = m_core.dwellTimeMs;
+
+    if (node && m_core.semantics.contains(node)) {
+        const auto& d = m_core.semantics[node];
+
+        switch (d.group) {
+
+        case AACInputController::Core::SemanticGroup::Need:
+            // Urgent needs → faster dwell
+            if (d.urgency >= 2)
+                dwellMs -= 150;
+            break;
+
+        case AACInputController::Core::SemanticGroup::Emotion:
+            // Emotions → slower dwell (lingering)
+            dwellMs += 120;
+            break;
+
+        case AACInputController::Core::SemanticGroup::Control:
+            // Control keys → fast dwell
+            dwellMs -= 200;
+            break;
+
+        case AACInputController::Core::SemanticGroup::Symbol:
+            // Prediction items → fast dwell
+            if (d.tag == "prediction_word")
+                dwellMs -= 150;
+            break;
+
+        case AACInputController::Core::SemanticGroup::Social:
+            // Polite items → slight linger
+            if (d.politeness >= 1)
+                dwellMs += 80;
+            break;
+
+        default:
+            break;
+        }
+    }
+
+// --- Fatigue‑Aware Dwell Timing ---
+if (m_accessibility &&
+    m_accessibility->modes().fatigueMode) {
+
+    // Increase dwell by ~30–40% in fatigue mode
+    dwellMs = int(dwellMs * 1.35);
+
+    // Minimum dwell guardrail for fatigue users
+    if (dwellMs < 600)
+        dwellMs = 600;
+}
+
+// --- Motor‑Plan‑Aware Dwell Timing ---
+if (m_core.state == AACInputController::Core::ControllerState::MotorPlan) {
+
+    // Slow dwell by ~25–35% during motor plan execution
+    dwellMs = int(dwellMs * 1.30);
+
+    // Minimum dwell guardrail for motor plans
+    if (dwellMs < 700)
+        dwellMs = 700;
+}
+
+    // Clamp to safe AAC range
+    dwellMs = qBound(300, dwellMs, 2000);
+
+// --- SET DWELL ORIGIN (required for wobble tolerance) ---
+if (!m_core.dwellOriginNode)
+    m_core.dwellOriginNode = node;
+
+// --- Wobble‑Tolerant Dwell Decay ---
+{
+    AACNode* node = m_core.layout[m_core.row][m_core.col];
+
+    // Find the currently highlighted node
+    AACNode* current = nullptr;
+    int cr = m_core.row;
+    int cc = m_core.col;
+
+    // Find the node the dwell originally started on
+    AACNode* origin = m_core.dwellOriginNode;
+
+    if (origin && node != origin) {
+
+        // Find origin position
+        int or = -1, oc = -1;
+        for (int r = 0; r < m_core.layout.size(); ++r) {
+            for (int c = 0; c < m_core.layout[r].size(); ++c) {
+                if (m_core.layout[r][c] == origin) {
+                    or = r; oc = c;
+                    break;
+                }
+            }
+        }
+
+        if (or >= 0 && oc >= 0) {
+            int dr = abs(cr - or);
+            int dc = abs(cc - oc);
+            int dist = qMax(dr, dc);
+
+            if (dist == 1) {
+                // Grace radius → pause dwell
+                // Do not reset or decay, just freeze progress
+                return;
+            }
+            else if (dist == 2) {
+                // Decay radius → slow decay
+                int elapsed = m_dwellElapsed.elapsed();
+                elapsed = int(elapsed * 0.85); // decay 15%
+                m_dwellElapsed.restart();
+                m_dwellElapsed = QTime::fromMSecsSinceStartOfDay(elapsed);
+            }
+            else if (dist > 2) {
+                // Reset radius → full reset
+                m_dwellTimer.stop();
+                m_dwellElapsed.restart();
+                m_core.dwellOriginNode = nullptr;
+                return;
+            }
+        }
+    }
+}
+    // Compute dwell progress
+float p = float(m_dwellElapsed.elapsed()) / float(dwellMs);
+    p = qBound(0.0f, p, 1.0f);
+
+    // Emit progress to the highlighted widget
+    AACNode* node = m_core.layout[m_core.row][m_core.col];
+    QWidget* w = nodeToWidget(node);
+    emit dwellProgressChanged(w, p);
+
+    // If complete, activate
+    if (p >= 1.0f) {
+        m_dwellTimer.stop();
+        m_core.activateCurrent();
+    m_core.dwellOriginNode = nullptr;
+    }
 }
 
 void AACInputController::onScanStepTimeout()
 {
+    m_dwellTimer.stop();
     m_core.advanceScanPosition();
     m_core.updateHighlight();
+
+    // --- Semantic‑Aware Scan Speed ---
+    AACNode* node = m_core.layout[m_core.row][m_core.col];
+    int stepMs = m_core.scanProfile.scanStepMs;
+
+    if (node && m_core.semantics.contains(node)) {
+        const auto& d = m_core.semantics[node];
+
+        switch (d.group) {
+        case AACInputController::Core::SemanticGroup::Emotion:
+            stepMs += m_core.semanticSpeed.groupSlowMs;
+            break;
+        case AACInputController::Core::SemanticGroup::Need:
+            stepMs += m_core.semanticSpeed.groupSlowMs;
+            break;
+        case AACInputController::Core::SemanticGroup::Social:
+            stepMs -= m_core.semanticSpeed.coreWordBoostMs;
+            break;
+        case AACInputController::Core::SemanticGroup::Question:
+            stepMs += m_core.semanticSpeed.actionVerbSlowMs;
+            break;
+        case AACInputController::Core::SemanticGroup::Control:
+            stepMs -= m_core.semanticSpeed.navigationBoostMs;
+            break;
+        case AACInputController::Core::SemanticGroup::Letter:
+        case AACInputController::Core::SemanticGroup::Number:
+            stepMs -= m_core.semanticSpeed.coreWordBoostMs;
+            break;
+        case AACInputController::Core::SemanticGroup::Symbol:
+            stepMs -= m_core.semanticSpeed.predictionBoostMs;
+            break;
+        }
+    }
+
+    // --- Fatigue‑Aware Scan Timing ---
+    if (m_accessibility &&
+        m_accessibility->modes().fatigueMode) {
+
+        // Slow scanning by 30–40%
+        stepMs = int(stepMs * 1.35);
+
+        // Clamp to safe range
+        if (stepMs < 300) stepMs = 300;
+        if (stepMs > 2500) stepMs = 2500;
+    }
+
+// --- Motor‑Plan‑Aware Scan Speed ---
+if (m_core.state == AACInputController::Core::ControllerState::MotorPlan) {
+
+    stepMs = int(stepMs * 1.30);
+
+    if (stepMs < 500)
+        stepMs = 500;
 }
 
+// Clamp semantic + fatigue + motor‑plan combined
+    stepMs = qBound(m_core.semanticSpeed.minMs,
+                    stepMs,
+                    m_core.semanticSpeed.maxMs);
+
+    m_scanStepTimer.start(stepMs);
+
+    // --- Dwell‑During‑Scan Mode ---
+    if (m_core.dwellEnabled && m_core.dwellDuringScanEnabled) {
+        m_dwellElapsed.restart();
+        m_dwellTimer.start(30);
+    }
+}
+
+void AACInputController::handleSip()
+{
+    m_core.handleSip();
+}
+
+void AACInputController::handlePuff()
+{
+    m_core.handlePuff();
+}
+
+void AACInputController::handleSipHold()
+{
+    m_core.handleSipHold();
+}
+
+void AACInputController::handlePuffHold()
+{
+    m_core.handlePuffHold();
+}
 //
 // Core methods implementation
 //
@@ -518,30 +918,216 @@ void AACInputController::Core::clampPosition()
 
 void AACInputController::Core::updateHighlight()
 {
+    // --- Ensure row/col are valid ---
     clampPosition();
 
     AACNode* node = nullptr;
 
-    if (row >= 0 && row < layout.size()) {
-        if (col >= 0 && col < layout[row].size()) {
-            node = layout[row][col];
-        }
+    if (row >= 0 && row < layout.size() &&
+        col >= 0 && col < layout[row].size()) {
+        node = layout[row][col];
     }
 
+    if (!node)
+        return;
+
+    // --- Item highlight callback ---
     if (onHighlightChanged)
         onHighlightChanged(node);
 
-    if (node && onItemEntered)
+    // --- Item-entered callback ---
+    if (onItemEntered)
         onItemEntered(node);
 
-    if (node && semantics.contains(node)) {
+    // --- Semantic group + tag callbacks ---
+    if (semantics.contains(node)) {
         const auto& d = semantics[node];
+
         if (onGroupEntered)
             onGroupEntered(d.group);
+
+        if (onTagEntered)
+            onTagEntered(d.tag);
     }
 
+    // --- Row callback ---
     if (onRowEntered)
         onRowEntered(row);
+
+    // ============================================================
+    //  #11 — Prediction Preview
+    //  #13 — Adaptive Preview Timing
+    //  #14 — Preview Suppression Rules
+    //  #15 — Preview Cancellation
+    // ============================================================
+    if (semantics.contains(node)) {
+        const auto& d = semantics[node];
+
+        if (d.group == SemanticGroup::Symbol &&
+            d.tag == "prediction_word") {
+
+            if (onPredictionHighlighted)
+                onPredictionHighlighted(node);
+
+            // --- Adaptive Preview Timing for Prediction Words ---
+            int delayMs = previewBaseMs;
+
+            // Prediction → fast preview
+            delayMs -= previewPredictionFastMs;
+
+            // Fatigue-aware preview timing
+            if (m_accessibility && m_accessibility->modes().fatigueMode)
+                delayMs = int(delayMs * 1.35);
+
+            // Motor-plan-aware preview timing
+            if (state == ControllerState::MotorPlan)
+                delayMs = int(delayMs * 1.30);
+
+            // Clamp
+            delayMs = qBound(0, delayMs, 1200);
+
+            // --- Preview Suppression Rules (#14) ---
+            if (m_accessibility &&
+                (m_accessibility->modes().talkBackMode ||
+                 m_accessibility->modes().voiceOverMode)) return;
+
+            if (m_accessibility &&
+                m_accessibility->modes().globalFeedbackMode) return;
+
+            if (m_accessibility &&
+                m_accessibility->modes().fatigueMode &&
+                m_accessibility->modes().suppressPreviewInFatigue) return;
+
+            if (m_accessibility &&
+                m_accessibility->speechEngine() &&
+                m_accessibility->speechEngine()->isSpeaking()) return;
+
+            if (state == ControllerState::MotorPlan &&
+                m_accessibility &&
+                m_accessibility->modes().suppressPreviewInMotorPlan) return;
+
+            if (slpRemoteActive) return;
+            if (simulationActive) return;
+
+            // --- Preview Cancellation (#15) ---
+            // Cancel if highlight changed before timer fires
+            AACNode* expectedNode = node;
+
+            QTimer::singleShot(delayMs, [this, expectedNode]() {
+                // If highlight moved → cancel preview
+                if (layout[row][col] != expectedNode)
+                    return;
+
+                // If scanning advanced → cancel preview
+                if (scanMode != ScanMode::ScanOff &&
+                    m_scanStepTimer.isActive())
+                    return;
+
+                if (onPredictionPreview)
+                    onPredictionPreview(expectedNode->label);
+            });
+        }
+    }
+
+    // ============================================================
+    //  #12 — Semantic Preview
+    //  #13 — Adaptive Preview Timing
+    //  #14 — Preview Suppression Rules
+    //  #15 — Preview Cancellation
+    // ============================================================
+    if (semantics.contains(node)) {
+        const auto& d = semantics[node];
+
+        // Skip prediction items (they already use prediction preview)
+        if (!(d.group == SemanticGroup::Symbol && d.tag == "prediction_word")) {
+
+            if (!d.phrase.isEmpty()) {
+
+                // --- Adaptive Preview Timing for Semantic Items ---
+                int delayMs = previewBaseMs;
+
+                // Emotion → slower preview
+                if (d.group == SemanticGroup::Emotion)
+                    delayMs += previewEmotionSlowMs;
+
+                // Need → urgency → faster preview
+                if (d.group == SemanticGroup::Need && d.urgency >= 2)
+                    delayMs -= previewUrgencyFastMs;
+
+                // Control → instant preview
+                if (d.group == SemanticGroup::Control)
+                    delayMs -= previewControlFastMs;
+
+                // Social → polite → slight slow
+                if (d.group == SemanticGroup::Social && d.politeness >= 1)
+                    delayMs += previewPolitenessSlowMs;
+
+                // Fatigue-aware preview timing
+                if (m_accessibility && m_accessibility->modes().fatigueMode)
+                    delayMs = int(delayMs * 1.35);
+
+                // Motor-plan-aware preview timing
+                if (state == ControllerState::MotorPlan)
+                    delayMs = int(delayMs * 1.30);
+
+                // Clamp
+                delayMs = qBound(0, delayMs, 1200);
+
+                // --- Preview Suppression Rules (#14) ---
+                if (m_accessibility &&
+                    (m_accessibility->modes().talkBackMode ||
+                     m_accessibility->modes().voiceOverMode)) return;
+
+                if (m_accessibility &&
+                    m_accessibility->modes().globalFeedbackMode) return;
+
+                if (m_accessibility &&
+                    m_accessibility->modes().fatigueMode &&
+                    m_accessibility->modes().suppressPreviewInFatigue) return;
+
+                if (m_accessibility &&
+                    m_accessibility->speechEngine() &&
+                    m_accessibility->speechEngine()->isSpeaking()) return;
+
+                if (state == ControllerState::MotorPlan &&
+                    m_accessibility &&
+                    m_accessibility->modes().suppressPreviewInMotorPlan) return;
+
+                if (slpRemoteActive) return;
+                if (simulationActive) return;
+
+                // --- Preview Cancellation (#15) ---
+                AACNode* expectedNode = node;
+
+// --- Semantic Preview Pulse (strength-scaled) ---
+if (onSemanticHighlightChanged) {
+    onSemanticHighlightChanged(QString("%1:%2").arg(d.tag).arg(d.pulseStrength));
+}
+                QTimer::singleShot(delayMs, [this, expectedNode, phrase = d.phrase]() {
+                    // Cancel if highlight moved
+                    if (layout[row][col] != expectedNode)
+                        return;
+
+                    // Cancel if scanning advanced
+                    if (scanMode != ScanMode::ScanOff &&
+                        m_scanStepTimer.isActive())
+                        return;
+
+                    if (onSemanticPreview)
+                        onSemanticPreview(phrase);
+                });
+            }
+        }
+    }
+
+    // ============================================================
+    //  Motor-plan highlight behaviour (unchanged)
+    // ============================================================
+    if (state == ControllerState::MotorPlan) {
+        if (onMotorPlanHighlight)
+            onMotorPlanHighlight(node);
+    }
+navigationHistory.append({row, col});
 }
 
 void AACInputController::Core::moveLeft()
@@ -585,12 +1171,82 @@ void AACInputController::Core::activateCurrent()
     if (!node)
         return;
 
+    updateSemanticHighlight(node);
+
+    // --- Semantic‑Aware Activation Confirmation ---
+    if (semantics.contains(node)) {
+        const auto& d = semantics[node];
+
+        // Emergency items
+        if (d.urgency >= 4 || d.group == SemanticGroup::Need) {
+            if (m_accessibility &&
+                m_accessibility->modes().confirmEmergency &&
+                !m_accessibility->modes().emergencyConfirmed) {
+
+                if (onConfirmEmergencyRequested)
+                    onConfirmEmergencyRequested(node);
+                return;
+            }
+        }
+
+        // Destructive items
+        if (d.isDestructive) {
+            if (m_accessibility &&
+                m_accessibility->modes().confirmDestructive &&
+                !m_accessibility->modes().destructiveConfirmed) {
+
+                if (onConfirmDestructiveRequested)
+                    onConfirmDestructiveRequested(node);
+                return;
+            }
+        }
+
+        // Emotional items
+        if (d.group == SemanticGroup::Emotion) {
+            if (m_accessibility &&
+                m_accessibility->modes().confirmEmotion &&
+                !m_accessibility->modes().emotionConfirmed) {
+
+                if (onConfirmEmotionRequested)
+                    onConfirmEmotionRequested(node);
+                return;
+            }
+        }
+    }
+
+if (semantics.contains(node)) {
+    const auto& d = semantics[node];
+
+    if (d.tag == "control_word_left") {
+        if (onActivationRequested)
+            onActivationRequested(node);  // triggers AACKeyboardScreen
+        return;
+    }
+
+    if (d.tag == "control_word_right") {
+        if (onActivationRequested)
+            onActivationRequested(node);
+        return;
+    }
+}
+if (semantics.contains(node)) {
+    const auto& d = semantics[node];
+
+    if (d.tag == "control_undo") {
+        m_textField->undo();
+        return;
+    }
+
+    if (d.tag == "control_redo") {
+        m_textField->redo();
+        return;
+    }
+}
+    // Actual activation
     if (onActivationRequested)
         onActivationRequested(node);
     if (onItemActivated)
         onItemActivated(node);
-
-    updateSemanticHighlight(node);
 
     if (semantics.contains(node)) {
         const auto& d = semantics[node];
@@ -604,18 +1260,59 @@ void AACInputController::Core::activateCurrent()
 
     adaptScanningAndDwell();
 }
-
 void AACInputController::Core::handleActivation(AACNode* node)
 {
     if (!node)
         return;
 
+    updateSemanticHighlight(node);
+
+    // --- Semantic‑Aware Activation Confirmation ---
+    if (semantics.contains(node)) {
+        const auto& d = semantics[node];
+
+        // Emergency items
+        if (d.urgency >= 4 || d.group == SemanticGroup::Need) {
+            if (m_accessibility &&
+                m_accessibility->modes().confirmEmergency &&
+                !m_accessibility->modes().emergencyConfirmed) {
+
+                if (onConfirmEmergencyRequested)
+                    onConfirmEmergencyRequested(node);
+                return;
+            }
+        }
+
+        // Destructive items
+        if (d.isDestructive) {
+            if (m_accessibility &&
+                m_accessibility->modes().confirmDestructive &&
+                !m_accessibility->modes().destructiveConfirmed) {
+
+                if (onConfirmDestructiveRequested)
+                    onConfirmDestructiveRequested(node);
+                return;
+            }
+        }
+
+        // Emotional items
+        if (d.group == SemanticGroup::Emotion) {
+            if (m_accessibility &&
+                m_accessibility->modes().confirmEmotion &&
+                !m_accessibility->modes().emotionConfirmed) {
+
+                if (onConfirmEmotionRequested)
+                    onConfirmEmotionRequested(node);
+                return;
+            }
+        }
+    }
+
+    // Actual activation
     if (onActivationRequested)
         onActivationRequested(node);
     if (onItemActivated)
         onItemActivated(node);
-
-    updateSemanticHighlight(node);
 
     if (semantics.contains(node)) {
         const auto& d = semantics[node];
@@ -627,6 +1324,10 @@ void AACInputController::Core::handleActivation(AACNode* node)
     if (state == ControllerState::Emergency)
         state = ControllerState::Idle;
 
+if (semantics.contains(node)) {
+    const auto& d = semantics[node];
+    learnMotorPlanForGroup(d.group);
+}
     adaptScanningAndDwell();
 }
 
@@ -635,12 +1336,49 @@ void AACInputController::Core::handleHoverNode(AACNode* node)
     if (!node)
         return;
 
+    // Find the node's position in the layout
     for (int r = 0; r < layout.size(); ++r) {
         for (int c = 0; c < layout[r].size(); ++c) {
             if (layout[r][c] == node) {
+
+                // Update scanning position
                 row = r;
                 col = c;
+
+                // Update highlight (semantic + group + row callbacks)
                 updateHighlight();
+
+                // --- Semantic‑Aware Hover Routing ---
+                if (semantics.contains(node)) {
+                    const auto& d = semantics[node];
+
+                    // Emotion → linger on hover (no movement)
+                    if (d.group == SemanticGroup::Emotion) {
+                        // Do nothing: highlight stays here
+                    }
+
+                    // Control → accelerate hover movement
+                    else if (d.group == SemanticGroup::Control) {
+                        if (c + 1 < layout[r].size()) {
+                            col = c + 1;
+                            updateHighlight();
+                        }
+                    }
+
+                    // Prediction → slight hover boost
+                    else if (d.group == SemanticGroup::Symbol &&
+                             d.tag == "prediction_word") {
+                        if (c + 1 < layout[r].size()) {
+                            col = c + 1;
+                            updateHighlight();
+                        }
+                    }
+                }
+
+                // DO NOT reset dwellOriginNode here.
+                // Hover movement is NOT a dwell event.
+                // Wobble‑tolerant dwell decay depends on origin staying stable.
+
                 return;
             }
         }
@@ -652,10 +1390,37 @@ void AACInputController::Core::updateSemanticHighlight(AACNode* node)
     if (!node)
         return;
 
-    if (semantics.contains(node)) {
-        const auto& d = semantics[node];
-        if (onSemanticHighlightChanged)
-            onSemanticHighlightChanged(d.tag);
+    if (!semantics.contains(node))
+        return;
+
+    const auto& d = semantics[node];
+
+    // --- Semantic category emphasis ---
+    if (onSemanticCategoryHighlight)
+        onSemanticCategoryHighlight(node, d.group);
+
+    // --- Semantic tag emphasis ---
+    if (onSemanticTagHighlight)
+        onSemanticTagHighlight(node, d.tag);
+
+    // --- Semantic urgency emphasis ---
+    if (d.urgency > 0.0f) {
+        if (onUrgencyHighlight)
+            onUrgencyHighlight(node, d.urgency);
+    }
+
+    // --- Semantic politeness emphasis ---
+    if (d.politeness > 0.0f) {
+        if (onPolitenessHighlight)
+            onPolitenessHighlight(node, d.politeness);
+    }
+
+    // --- Prediction emphasis (semantic-aware) ---
+    if (d.group == SemanticGroup::Symbol &&
+        d.tag == "prediction_word") {
+
+        if (onPredictionHighlighted)
+            onPredictionHighlighted(node);
     }
 }
 
@@ -696,41 +1461,111 @@ void AACInputController::Core::advanceScanPosition()
         return;
 
     switch (scanMode) {
+
     case ScanOff:
         return;
 
+    // --- LINEAR / ROW-COLUMN / GROUP / LOOP ---
     case ScanLinear:
     case ScanRowColumn:
     case ScanByGroup:
-    case ScanLoop:
+    case ScanLoop: {
+
         ++col;
+
         if (row < 0 || row >= layout.size())
             row = 0;
 
         if (col >= layout[row].size()) {
             col = 0;
             ++row;
-            if (row >= layout.size())
+
+            // --- LOOP COUNT SUPPORT ---
+        bool wrapped = false;
+            if (row >= layout.size()) {
                 row = 0;
+                loopCount++;   // NEW: count full passes
+            wrapped = true;
+        }
+
+            // --- SEMANTIC‑AWARE LOOP BEHAVIOUR ---
+        if (wrapped) {
+            AACNode* node = nullptr;
+            if (layout.size() > 0 && layout[0].size() > 0)
+                node = layout[0][0];   // the item we will wrap to
+
+            if (node && semantics.contains(node)) {
+                const auto& d = semantics[node];
+
+                // High‑urgency items: reset loop early
+                if (d.urgency >= 3) {
+                    loopCount += 2;   // accelerate loop progression
+                }
+
+                // Emotion group: linger before resetting
+                if (d.group == SemanticGroup::Emotion) {
+                    // Undo the wrap so we "pause" on the last row
+                    row = layout.size() - 1;
+                    col = layout[row].size() - 1;
+                    break;  // skip loop increment this tick
+                }
+
+                // Control group: accelerate loop
+                if (d.group == SemanticGroup::Control) {
+                    loopCount++;  // faster loop progression
+                }
+
+                // Prediction items: speed up loop
+                if (d.group == SemanticGroup::Symbol &&
+                    d.tag == "prediction_word") {
+                    loopCount++;  // faster loop progression
+                }
+            }
+            }
         }
         break;
+    }
 
+    // --- BOUNCE MEMORY MODE ---
     case ScanBounce: {
-        static bool forward = true;
 
-        if (forward) {
-            ++col;
-            if (col >= layout[row].size()) {
-                col = layout[row].size() - 1;
-                forward = false;
-            }
-        } else {
-            --col;
-            if (col < 0) {
-                col = 0;
-                forward = true;
-            }
+        col += bounceDirection;   // NEW: persistent direction
+
+    // --- Semantic‑Aware Bounce Logic ---
+    AACNode* node = nullptr;
+    if (row >= 0 && row < layout.size() &&
+        col >= 0 && col < layout[row].size()) {
+        node = layout[row][col];
+    }
+
+    if (node && semantics.contains(node)) {
+        const auto& d = semantics[node];
+
+        // High‑urgency groups reverse earlier
+        if (d.urgency >= 3) {
+            bounceDirection = -bounceDirection;
         }
+
+        // Emotion group: linger by not advancing on this tick
+        if (d.group == SemanticGroup::Emotion) {
+            // Undo the movement so we "pause" on emotion
+            col -= bounceDirection;
+        }
+
+        // Control group: accelerate bounce (skip ahead)
+        if (d.group == SemanticGroup::Control) {
+            col += bounceDirection; // move an extra step
+        }
+    }
+        if (col >= layout[row].size()) {
+            col = layout[row].size() - 1;
+            bounceDirection = -1; // reverse
+        }
+        else if (col < 0) {
+            col = 0;
+            bounceDirection = +1; // reverse
+        }
+
         break;
     }
     }
@@ -870,6 +1705,12 @@ void AACInputController::Core::adaptScanningAndDwell()
         if (dwellTimeMs < 500) dwellTimeMs = 500;
         break;
     }
+// Adaptive scan speed
+if (usage.totalActivations > 0 &&
+    usage.totalActivations % 10 == 0) {
+    if (scanProfile.scanStepMs > 300)
+        scanProfile.scanStepMs -= 50;
+    }
 }
 
 void AACInputController::Core::applySafetyModes()
@@ -944,19 +1785,50 @@ void AACInputController::Core::handleGesture(const QString& gestureId)
         jumpToEmergencyItem();
 }
 
+void AACInputController::Core::handleSip()
+{
+    handleIntent(InputIntent::MoveNext);
+}
+
+void AACInputController::Core::handlePuff()
+{
+    handleIntent(InputIntent::Activate);
+}
+
+void AACInputController::Core::handleSipHold()
+{
+    handleIntent(InputIntent::Emergency);
+}
+
+void AACInputController::Core::handlePuffHold()
+{
+    handleIntent(InputIntent::Cancel);
+}
 void AACInputController::Core::learnMotorPlanForGroup(SemanticGroup group)
 {
-    QVector<QPair<int,int>> path;
-    for (int r = 0; r < layout.size(); ++r) {
-        for (int c = 0; c < layout[r].size(); ++c) {
-            AACNode* node = layout[r][c];
-            if (node && semantics.contains(node) &&
-                semantics[node].group == group) {
-                path.append({ r, c });
+    QVector<QPair<int,int>> rawPath;
+
+    // --- Adaptive behaviour (#22) ---
+    const int N = 6;
+    if (navigationHistory.size() >= N) {
+        int start = navigationHistory.size() - N;
+        for (int i = start; i < navigationHistory.size(); ++i)
+            rawPath.append(navigationHistory[i]);
+    } else {
+        // --- Static fallback behaviour (original) ---
+        for (int r = 0; r < layout.size(); ++r) {
+            for (int c = 0; c < layout[r].size(); ++c) {
+                AACNode* node = layout[r][c];
+                if (node && semantics.contains(node) &&
+                    semantics[node].group == group) {
+                    rawPath.append({ r, c });
+                }
             }
         }
     }
-    motorPlans.insert(group, path);
+QVector<QPair<int,int>> optimized = optimizeMotorPlan(rawPath);
+QVector<QPair<int,int>> smoothed  = smoothMotorPlan(optimized);
+motorPlans[group] = smoothed;
 }
 
 void AACInputController::Core::executeMotorPlan(SemanticGroup group)
@@ -964,13 +1836,40 @@ void AACInputController::Core::executeMotorPlan(SemanticGroup group)
     if (!motorPlans.contains(group))
         return;
 
+    // --- Motor‑Plan Confirmation (#20‑F) ---
+    if (onMotorPlanConfirm) {
+        QString phrase = QString("Executing motor plan for %1 group")
+                         .arg(groupNameFor(group));
+        onMotorPlanConfirm(phrase);
+    }
+
+    // --- Motor‑Plan Preview (#17) ---
+    if (onMotorPlanPreview) {
+        QString phrase = QString("Going to %1").arg(groupNameFor(group));
+        onMotorPlanPreview(phrase);
+    }
+// --- Motor‑Plan Visualization (#21) ---
+if (onMotorPlanVisualize)
+    onMotorPlanVisualize(motorPlans[group]);
+
     state = ControllerState::MotorPlan;
+
     const auto& path = motorPlans[group];
     for (const auto& pos : path) {
+
         row = pos.first;
         col = pos.second;
+
+        // Optional: step‑by‑step preview
+        // if (onMotorPlanPreview) {
+        //     QString stepPhrase = QString("Next step: row %1, column %2")
+        //                          .arg(row).arg(col);
+        //     onMotorPlanPreview(stepPhrase);
+        // }
+
         updateHighlight();
     }
+
     state = ControllerState::Idle;
 }
 
@@ -1257,10 +2156,14 @@ void AACInputController::Core::loadUserProfile(const QString& userId)
         return;
 
     const auto& up = userProfiles[userId];
+
+    // Existing loads
     profile      = up.profile;
     scanProfile  = up.scanProfile;
     safety       = up.safety;
     usage        = up.usage;
+
+    // Apply everything
     applyProfileSettings();
     applyScanProfile();
     applySafetyLayers();
@@ -1268,8 +2171,6 @@ void AACInputController::Core::loadUserProfile(const QString& userId)
 
 void AACInputController::Core::saveUserProfile(const QString& userId)
 {
-    UserProfileData up;
-    up.userId      = userId;
     up.profile     = profile;
     up.scanProfile = scanProfile;
     up.safety      = safety;

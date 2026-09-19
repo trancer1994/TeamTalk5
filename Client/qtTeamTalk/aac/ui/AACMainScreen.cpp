@@ -2,6 +2,7 @@
 
 #include "AACTextBar.h"
 #include "AACPredictiveStrip.h"
+#include "AACMessageHistoryViewerQtAdapter.h"
 
 #include <QHBoxLayout>
 
@@ -15,9 +16,13 @@ setScreenTitle(tr("AAC Main Screen"));
 // --- Create tab widget ---
 m_tabs = new QTabWidget(this);
 m_tabs->setTabPosition(QTabWidget::North);
+m_tabs->setFocusPolicy(Qt::NoFocus);
+m_tabs->tabBar()->setFocusPolicy(Qt::NoFocus);
+m_tabs->tabBar()->setAttribute(Qt::WA_NoFocus);
 
 // --- Compose tab container ---
 QWidget* composeTab = new QWidget(this);
+composeTab->setFocusPolicy(Qt::NoFocus);
 m_rootLayout = new QVBoxLayout(composeTab);   // ← IMPORTANT: rootLayout now belongs to composeTab
 m_rootLayout->setContentsMargins(8, 8, 8, 8);
 m_rootLayout->setSpacing(8);
@@ -32,6 +37,7 @@ m_messageBar = new AACMessageBar(...)(m_aac, this);
 m_rootLayout->addWidget(m_messageBar);
 m_messageBar->setAccessibleName("Symbol message bar");
 m_messageBar->setAccessibleDescription("Insert symbols or pictographic AAC items into your message.");
+m_messageBar->setFocusPolicy(Qt::NoFocus);
 
 // Predictive strip directly under text bar
 m_predictiveStrip = new PredictiveStrip(this);
@@ -41,6 +47,7 @@ m_rootLayout->addWidget(m_predictiveStrip);
 auto* predContainer = new QWidget(this);
 predContainer->setAccessibleName("Prediction suggestions");
 predContainer->setAccessibleDescription("Word and phrase suggestions based on what you are typing.");
+predContainer->setFocusPolicy(Qt::NoFocus);
 auto* predLayout = new QVBoxLayout(predContainer);
 predLayout->addWidget(m_predictiveStrip);
 m_rootLayout->addWidget(predContainer);
@@ -54,6 +61,7 @@ m_semanticLabel->setStyleSheet(
 m_rootLayout->addWidget(m_semanticLabel);
 m_semanticLabel->setAccessibleName("Semantic context");
 m_semanticLabel->setAccessibleDescription("Shows the meaning category of the word under the cursor.");
+m_semanticLabel->setFocusPolicy(Qt::NoFocus);
 
 // --- Cursor-aware semantic breadcrumb ---
 m_cursorSemanticLabel = new QLabel(this);
@@ -64,6 +72,7 @@ m_cursorSemanticLabel->setStyleSheet(
 m_rootLayout->addWidget(m_cursorSemanticLabel);
 m_cursorSemanticLabel->setAccessibleName("Editing indicator");
 m_cursorSemanticLabel->setAccessibleDescription("Shows which word you are currently editing.");
+m_cursorSemanticLabel->setFocusPolicy(Qt::NoFocus);
 
 auto* buttonRow = new QHBoxLayout();
 buttonRow->setContentsMargins(0, 0, 0, 0);
@@ -72,6 +81,7 @@ buttonRow->setSpacing(8);
 auto* actionContainer = new QWidget(this);
 actionContainer->setAccessibleName("Action buttons");
 actionContainer->setAccessibleDescription("Keyboard, symbols, send, speak, and history controls.");
+actionContainer->setFocusPolicy(Qt::NoFocus);
 auto* actionLayout = new QHBoxLayout(actionContainer);
 actionLayout->addLayout(buttonRow);
 m_rootLayout->addWidget(actionContainer);
@@ -85,6 +95,37 @@ m_symbolsButton = new AACKeyButton(tr("Symbols"), m_aac, this);
 buttonRow->addWidget(m_symbolsButton);
 buttonRow->addStretch(1);
 m_symbolsButton->setAccessibleDescription("Open the AAC symbol grid.");
+
+// ------------------------------------------------------------
+// Typing Method Visibility (KeyboardOnly / SymbolGrid / Both)
+// ------------------------------------------------------------
+const TypingMethod tm = m_aac->profile().typingMethod;
+
+switch (tm) {
+
+case TypingMethod::KeyboardOnly:
+    // Hide symbol grid entry points
+    if (m_symbolsButton)
+        m_symbolsButton->setVisible(false);
+
+    if (m_messageBar)
+        m_messageBar->setVisible(false);
+
+    break;
+
+case TypingMethod::SymbolGrid:
+    // Hide keyboard entry points
+    if (m_keyboardButton)
+        m_keyboardButton->setVisible(false);
+
+    // Text bar stays visible because symbols insert text
+    // Message bar stays visible because symbols feed into text bar
+    break;
+
+case TypingMethod::Both:
+    // Both visible — no changes needed
+    break;
+}
 
 m_sendChannelBtn = new AACKeyButton(tr("Send to Channel"), m_aac, this);
 buttonRow->addWidget(m_sendChannelBtn);
@@ -146,6 +187,52 @@ connect(m_recorderButton, &AACKeyButton::keyActivated,
             m_aac->predictionEngine()->unfreezePredictions();
     });
 }
+// ------------------------------------------------------------
+// Scanning highlight reset when switching surfaces
+// ------------------------------------------------------------
+connect(this, &AACMainScreen::keyboardRequested, this, [this]() {
+    if (m_aac)
+        m_aac->clearScanningHighlight();
+});
+
+connect(this, &AACMainScreen::symbolGridRequested, this, [this]() {
+    if (m_aac)
+        m_aac->clearScanningHighlight();
+});
+// ------------------------------------------------------------
+// Typing Method Switching Logic
+// ------------------------------------------------------------
+const TypingMethod tm = m_aac->profile().typingMethod;
+
+// --- Keyboard switching ---
+connect(this, &AACMainScreen::keyboardRequested, this, [this, tm]() {
+
+    // If keyboard is disabled, ignore the request
+    if (tm == TypingMethod::SymbolGrid)
+        return;
+
+    // Freeze predictions when switching surfaces
+    if (m_aac && m_aac->predictionEngine())
+        m_aac->predictionEngine()->freezePredictions();
+
+    // Show keyboard screen
+    emit keyboardRequested();   // your existing navigation signal
+});
+
+// --- Symbol grid switching ---
+connect(this, &AACMainScreen::symbolGridRequested, this, [this, tm]() {
+
+    // If symbol grid is disabled, ignore the request
+    if (tm == TypingMethod::KeyboardOnly)
+        return;
+
+    // Freeze predictions when switching surfaces
+    if (m_aac && m_aac->predictionEngine())
+        m_aac->predictionEngine()->freezePredictions();
+
+    // Show symbol grid screen
+    emit symbolGridRequested();
+});
     // Wiring: text bar → predictive strip
     connect(m_textBar, &AACTextBar::textChanged,
             this, &AACMainScreen::onTextChanged);
@@ -174,27 +261,27 @@ connect(m_messageBar, &AACMessageBar::symbolMessageReady,
 m_tabs->addTab(composeTab, tr("Compose"));
 
 // --- History tab ---
-m_historyViewer = new AACMessageHistoryViewer(m_aac->history(), this);
+m_historyViewer = new AACMessageHistoryViewerQtAdapter(m_aac->history(), this);
 m_tabs->addTab(m_historyViewer, tr("History"));
 
 // --- History item actions ---
-connect(m_historyViewer, &AACMessageHistoryViewer::requestReplay,
+connect(m_historyViewer, &AACMessageHistoryViewerQtAdapter::requestReplay,
         this, [this](const AACMessageHistoryEvent& ev) {
             m_aac->history()->replayEvent(ev);
         });
 
-connect(m_historyViewer, &AACMessageHistoryViewer::requestSpeak,
+connect(m_historyViewer, &AACMessageHistoryViewerQtAdapter::requestSpeak,
         this, [this](const AACMessageHistoryEvent& ev) {
             if (auto* s = m_aac->accessibility()->speechEngine())
                 s->speak(ev.text);
         });
 
-connect(m_historyViewer, &AACMessageHistoryViewer::requestCopy,
+connect(m_historyViewer, &AACMessageHistoryViewerQtAdapter::requestCopy,
         this, [](const AACMessageHistoryEvent& ev) {
             QApplication::clipboard()->setText(ev.text);
         });
 
-connect(m_historyViewer, &AACMessageHistoryViewer::requestDelete,
+connect(m_historyViewer, &AACMessageHistoryViewerQtAdapter::requestDelete,
         this, [this](const AACMessageHistoryEvent& ev) {
             m_aac->history()->deleteEvent(ev);
         });
@@ -213,16 +300,43 @@ connect(m_tabs, &QTabWidget::currentChanged,
 m_outerLayout = new QVBoxLayout(this);
 m_outerLayout->addWidget(m_tabs);
 }
-QString AACMainScreen::contextualHelp() const {
-    return tr(
-        "AACMain:\n"
-        "Press F4 for Keyboard.\n"
-        "Press F5 for Symbol Grid.\n"
-        "Press F6 to speak your message.\n"
-        "Press F7 to clear your message.\n"
-        "Press Escape to go back."
-    );
+QString AACMainScreen::contextualHelp() const
+{
+    const TypingMethod tm = m_aac->profile().typingMethod;
+
+    switch (tm) {
+
+    case TypingMethod::KeyboardOnly:
+        return tr(
+            "Compose your AAC message using the keyboard. "
+            "Press F4 to open the keyboard. "
+            "Use the prediction bar for word suggestions. "
+            "Press F6 to speak your message. "
+            "Press Escape to go back."
+        );
+
+    case TypingMethod::SymbolGrid:
+        return tr(
+            "Compose your AAC message using the symbol grid. "
+            "Press F5 to open the symbol grid. "
+            "Use the curated symbols for quick expressions. "
+            "Press F6 to speak your message. "
+            "Press Escape to go back."
+        );
+
+    case TypingMethod::Both:
+        return tr(
+            "Compose your AAC message using the keyboard or the symbol grid. "
+            "Press F4 for keyboard, F5 for symbols. "
+            "Use the prediction bar for word suggestions. "
+            "Press F6 to speak your message. "
+            "Press Escape to go back."
+        );
+    }
+
+    return tr("Compose your AAC message.");
 }
+
 // ------------------------------------------------------------
 // AACScreenAdapter
 // ------------------------------------------------------------
@@ -444,6 +558,34 @@ void AACMainScreen::onMoveCursorRight()
 {
     m_textBar->moveCursorRight();
 }
+void AACMainScreen::onMoveCursorWordLeft()
+{
+    m_textBar->moveCursorWordLeft();
+}
+
+void AACMainScreen::onMoveCursorWordRight()
+{
+    m_textBar->moveCursorWordRight();
+}
+void AACMainScreen::onSelectLeft()
+{
+    m_textBar->extendSelectionLeft();
+}
+
+void AACMainScreen::onSelectRight()
+{
+    m_textBar->extendSelectionRight();
+}
+
+void AACMainScreen::onSelectWordLeft()
+{
+    m_textBar->extendSelectionWordLeft();
+}
+
+void AACMainScreen::onSelectWordRight()
+{
+    m_textBar->extendSelectionWordRight();
+}
 void AACMainScreen::onCursorMoved(int pos)
 {
     const QString text = m_textBar->text();
@@ -476,6 +618,7 @@ void AACMainScreen::onCursorMoved(int pos)
         m_aac->predictionEngine()->setSemanticContext(token);
         tag = m_aac->predictionEngine()->semanticTagForToken(token);
     }
+    m_textBar->setSemanticTag(tag);
 
     // Update internal breadcrumb
     m_textBar->updateCursorBreadcrumb(token, tag);

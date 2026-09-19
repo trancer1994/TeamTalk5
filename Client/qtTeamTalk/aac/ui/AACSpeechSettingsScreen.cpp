@@ -1,5 +1,7 @@
 #include "AACSpeechSettingsScreen.h"
 #include "AACKeyButton.h"
+#include "AACComboBox.h"
+#include "AACSlider.h"
 
 #include <QVBoxLayout>
 #include <QHBoxLayout>
@@ -116,11 +118,7 @@ AACSpeechPresetsBlock::AACSpeechPresetsBlock(QWidget *parent)
     title->setProperty("aacBlockTitle", true);
     layout->addWidget(title);
 
-    m_presetCombo = new QComboBox(this);
-m_presetCombo->setStyleSheet(
-    "QComboBox { combobox-popup: 0; }"
-    "QComboBox QAbstractItemView { animation: none; }"
-);
+    m_presetCombo = new AACComboBox(this);
     m_presetDescription = new QLabel("-", this);
     m_presetDescription->setWordWrap(true);
 
@@ -166,11 +164,7 @@ AACSpeechVoiceBlock::AACSpeechVoiceBlock(QWidget *parent)
     title->setProperty("aacBlockTitle", true);
     layout->addWidget(title);
 
-    m_voiceCombo = new QComboBox(this);
-m_voiceCombo->setStyleSheet(
-    "QComboBox { combobox-popup: 0; }"
-    "QComboBox QAbstractItemView { animation: none; }"
-);
+    m_voiceCombo = new AACComboBox(this);
     m_stabilityLabel = new QLabel("-", this);
     m_safeModeLabel = new QLabel("-", this);
     m_safeModeLabel->setStyleSheet("color: red; font-weight: bold;");
@@ -261,9 +255,9 @@ AACSpeechShapingBlock::AACSpeechShapingBlock(QWidget *parent)
     title->setProperty("aacBlockTitle", true);
     layout->addWidget(title);
 
-    m_rateSlider = new QSlider(Qt::Horizontal, this);
-    m_pitchSlider = new QSlider(Qt::Horizontal, this);
-    m_volumeSlider = new QSlider(Qt::Horizontal, this);
+    m_rateSlider = new AACSlider(Qt::Horizontal, this);
+    m_pitchSlider = new AACSlider(Qt::Horizontal, this);
+    m_volumeSlider = new AACSlider(Qt::Horizontal, this);
 
     m_rateSlider->setRange(-40, 40);
     m_pitchSlider->setRange(-30, 30);
@@ -348,11 +342,7 @@ AACSpeechTypingBlock::AACSpeechTypingBlock(QWidget *parent)
     title->setProperty("aacBlockTitle", true);
     layout->addWidget(title);
 
-    m_modeCombo = new QComboBox(this);
-m_modeCombo->setStyleSheet(
-    "QComboBox { combobox-popup: 0; }"
-    "QComboBox QAbstractItemView { animation: none; }"
-);
+    m_modeCombo = new AACComboBox(this);
     m_modeCombo->addItem(tr("Off"));
     m_modeCombo->addItem(tr("Word"));
     m_modeCombo->addItem(tr("Sentence"));
@@ -509,17 +499,9 @@ AACSpeechHistoryRecoveryBlock::AACSpeechHistoryRecoveryBlock(QWidget *parent)
     title->setProperty("aacBlockTitle", true);
     layout->addWidget(title);
 
-    m_historyCombo = new QComboBox(this);
-m_historyCombo->setStyleSheet(
-    "QComboBox { combobox-popup: 0; }"
-    "QComboBox QAbstractItemView { animation: none; }"
-);
+    m_historyCombo = new AACComboBox(this);
     m_lockToggle   = new AACToggle(tr("Lock voice identity"), this);
-    m_lockTimerCombo = new QComboBox(this);
-m_lockTimerCombo->setStyleSheet(
-    "QComboBox { combobox-popup: 0; }"
-    "QComboBox QAbstractItemView { animation: none; }"
-);
+    m_lockTimerCombo = new AACComboBox(this);
     m_lockTimerCombo->addItem(tr("No timer"), 0);
     m_lockTimerCombo->addItem(tr("5 minutes"), 5);
     m_lockTimerCombo->addItem(tr("15 minutes"), 15);

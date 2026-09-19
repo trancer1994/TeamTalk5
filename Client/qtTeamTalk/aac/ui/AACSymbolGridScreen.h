@@ -27,6 +27,7 @@ private slots:
 private:
     void rebuildGrid();
     void publishScanningLayout();
+void advanceSymbolHighlight();
 
     // AACScreenAdapter overrides via AACScreenBase
     QList<QWidget*> interactiveWidgets() const override;

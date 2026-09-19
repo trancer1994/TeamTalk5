@@ -248,6 +248,17 @@ connect(m_inputController, &AACInputController::activationRequested,
 connect(m_inputController, &AACInputController::semanticHighlightChanged,
         this, &AACKeyboardScreen::setSemanticHighlight);
 
+connect(m_inputController, &AACInputController::itemActivated,
+        this, [this](AACKeyButton* btn) {
+            QString t = btn->text();
+
+            if (t == tr("Word Left"))
+                emit moveCursorWordLeftRequested();
+
+            else if (t == tr("Word Right"))
+                emit moveCursorWordRightRequested();
+        });
+
 QString AACKeyboardScreen::contextualHelp() const
 {
     return tr("AACKeyboard. "
@@ -319,6 +330,8 @@ void AACKeyboardScreen::populateGridItems()
     // Editing / navigation (semantic actions)
     m_gridItems << tr("Left")
                 << tr("Right")
+<< tr("Word Left") 
+<< tr("Word Right")
                 << tr("Clear")
                 << tr("Delete word")
                 << tr("Clear sentence");
@@ -1142,6 +1155,46 @@ void AACKeyboardScreen::keyPressEvent(QKeyEvent* e)
         return;
     }
 
+    const bool ctrl  = e->modifiers() & Qt::ControlModifier;
+    const bool shift = e->modifiers() & Qt::ShiftModifier;
+
+    // ⭐ 1. WORD‑SELECTION (Ctrl+Shift)
+    if (ctrl && shift) {
+        switch (e->key()) {
+        case Qt::Key_Left:
+            emit selectWordLeftRequested();
+            return;
+        case Qt::Key_Right:
+            emit selectWordRightRequested();
+            return;
+        }
+    }
+
+    // ⭐ 2. SELECTION (Shift)
+    if (shift) {
+        switch (e->key()) {
+        case Qt::Key_Left:
+            emit selectLeftRequested();
+            return;
+        case Qt::Key_Right:
+            emit selectRightRequested();
+            return;
+        }
+    }
+
+    // ⭐ 3. WORD‑LEVEL MOVEMENT (Ctrl)
+    if (ctrl) {
+        switch (e->key()) {
+        case Qt::Key_Left:
+            emit moveCursorWordLeftRequested();
+            return;
+        case Qt::Key_Right:
+            emit moveCursorWordRightRequested();
+            return;
+        }
+    }
+
+    // ⭐ 4. NORMAL MOVEMENT
     switch (e->key()) {
 
     case Qt::Key_Left:
@@ -1170,4 +1223,3 @@ void AACKeyboardScreen::keyPressEvent(QKeyEvent* e)
         return;
     }
 }
-

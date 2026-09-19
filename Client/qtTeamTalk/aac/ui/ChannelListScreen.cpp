@@ -70,6 +70,9 @@ void ChannelListScreen::setChannels(const QList<ChannelInfo>& channels)
 
     // AAC-native spoken announcement
     announceChannelCount(m_channels.size());
+
+m_currentIndex = m_channelButtons.isEmpty() ? -1 : 0;
+updateHighlight();
 }
 
 void ChannelListScreen::announceChannelCount(int count)
@@ -96,17 +99,54 @@ void ChannelListScreen::keyPressEvent(QKeyEvent* e)
         return;
     }
 
-    // Home → first channel
+    // Home → first channel (AAC-native: no Qt focus)
     if (e->key() == Qt::Key_Home && !m_channelButtons.isEmpty()) {
-        m_channelButtons.first()->setFocus();
+        m_currentIndex = 0;
+        speakCurrentChannel();
+        updateHighlight();
         return;
     }
 
-    // End → last channel
+    // End → last channel (AAC-native: no Qt focus)
     if (e->key() == Qt::Key_End && !m_channelButtons.isEmpty()) {
-        m_channelButtons.last()->setFocus();
+        m_currentIndex = m_channelButtons.size() - 1;
+        speakCurrentChannel();
+        updateHighlight();
+        return;
+    }
+
+    // Down → next channel
+    if (e->key() == Qt::Key_Down) {
+        if (m_currentIndex < m_channelButtons.size() - 1)
+            m_currentIndex++;
+        speakCurrentChannel();
+        updateHighlight();
+        return;
+    }
+
+    // Up → previous channel
+    if (e->key() == Qt::Key_Up) {
+        if (m_currentIndex > 0)
+            m_currentIndex--;
+        speakCurrentChannel();
+        updateHighlight();
+        return;
+    }
+
+    // Enter → activate selected channel
+    if (e->key() == Qt::Key_Return || e->key() == Qt::Key_Enter) {
+        if (m_currentIndex >= 0)
+            emit channelChosen(m_channels[m_currentIndex].id);
         return;
     }
 
     AACScreenBase::keyPressEvent(e);
+}
+void ChannelListScreen::speakCurrentChannel()
+{
+    if (!aac() || !aac()->speechEngine())
+        return;
+
+    if (m_currentIndex >= 0 && m_currentIndex < m_channels.size())
+        aac()->speechEngine()->speak(m_channels[m_currentIndex].name);
 }
