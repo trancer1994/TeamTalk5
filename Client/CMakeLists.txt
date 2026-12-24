@@ -18,6 +18,14 @@ endif()
 
 add_subdirectory (jSpamBot)
 add_subdirectory (jTeamTalk)
-add_subdirectory (qtTeamTalk)
+
+# The AAC-native interface replaces the old one in qtTeamTalk
+option (TEAMTALK_OLD_INTERFACE "Build the TeamTalk client with the old interface" OFF)
+if (TEAMTALK_OLD_INTERFACE)
+  add_subdirectory (qtTeamTalk)
+else()
+  add_subdirectory (aacTeamTalk)
+endif()
+
 add_subdirectory (ttserverlog)
 

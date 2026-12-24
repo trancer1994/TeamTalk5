@@ -1,14 +1,16 @@
 cmake_minimum_required(VERSION 3.16)
 
-# AAC-native TeamTalk client.
+# TeamTalk client with the AAC-native interface.
 #
-# This is a separate application from the standard client in ../qtTeamTalk.
-# It is configured on its own, so nothing in the standard client's build
-# files has to change:
+# This replaces the old interface in ../qtTeamTalk and is what a normal build
+# of the repository produces. To build the old interface instead, configure
+# the repository with -DTEAMTALK_OLD_INTERFACE=ON.
+#
+# It can also be configured on its own:
 #
 #   cmake -S Client/aacTeamTalk -B build-aac -DCMAKE_PREFIX_PATH=<Qt 6 folder>
 #
-# It needs the TeamTalk 5 library (TeamTalk5.dll/.lib or equivalent) in
+# That needs the TeamTalk 5 library (TeamTalk5.dll/.lib or equivalent) in
 # Library/TeamTalk_DLL, or its path given as -DTEAMTALK5_LIBRARY=<file>.
 
 project (AACTeamTalk VERSION 0.1.0 LANGUAGES CXX)
@@ -18,16 +20,25 @@ set (CMAKE_CXX_STANDARD_REQUIRED ON)
 set (CMAKE_AUTOMOC ON)
 set (CMAKE_AUTORCC ON)
 
-find_package (Qt6 REQUIRED COMPONENTS
+find_package (Qt6 COMPONENTS
   Widgets Xml Network Multimedia TextToSpeech Sql SerialPort Bluetooth)
 
 # Sip/puff devices that connect over USB
-find_package (hidapi REQUIRED)
+find_package (hidapi)
+
+if (NOT Qt6_FOUND OR NOT hidapi_FOUND)
+  if (CMAKE_CURRENT_SOURCE_DIR STREQUAL CMAKE_SOURCE_DIR)
+    message (FATAL_ERROR "The TeamTalk client needs Qt 6 and hidapi")
+  endif()
+  # Let the rest of the repository build without the client
+  message (WARNING "Skipping the TeamTalk client, which needs Qt 6 and hidapi")
+  return()
+endif()
 
 set (STANDARD_CLIENT_DIR ${CMAKE_CURRENT_SOURCE_DIR}/../qtTeamTalk)
 set (TEAMTALK_DLL_DIR ${CMAKE_CURRENT_SOURCE_DIR}/../../Library/TeamTalk_DLL)
 
-# Helper files used directly from the standard client. Do not copy them here.
+# Helper files used directly from the old interface. Do not copy them here.
 set (SHARED_SOURCES
   ${STANDARD_CLIENT_DIR}/common.cpp
   ${STANDARD_CLIENT_DIR}/utiltt.cpp
@@ -206,7 +217,11 @@ set (AAC_SOURCES
   aac/ui/session/ChannelPasswordScreen.h
 )
 
-set (AAC_TARGET TeamTalkAAC)
+if (MSVC OR APPLE)
+  set (AAC_TARGET TeamTalk5)
+else()
+  set (AAC_TARGET teamtalk5)
+endif()
 add_executable (${AAC_TARGET} WIN32 main.cpp resources.qrc ${AAC_SOURCES} ${SHARED_SOURCES})
 
 target_include_directories (${AAC_TARGET} PRIVATE
@@ -225,11 +240,15 @@ target_include_directories (${AAC_TARGET} PRIVATE
   ${STANDARD_CLIENT_DIR}
   ${TEAMTALK_DLL_DIR})
 
-find_library (TEAMTALK5_LIBRARY TeamTalk5 PATHS ${TEAMTALK_DLL_DIR})
-if (NOT TEAMTALK5_LIBRARY)
-  message (WARNING "Cannot find the TeamTalk 5 library in ${TEAMTALK_DLL_DIR}, so ${AAC_TARGET} will not link")
+if (TARGET TeamTalk5DLL)
+  target_link_libraries (${AAC_TARGET} PRIVATE TeamTalk5DLL)
 else()
-  target_link_libraries (${AAC_TARGET} PRIVATE ${TEAMTALK5_LIBRARY})
+  find_library (TEAMTALK5_LIBRARY TeamTalk5 PATHS ${TEAMTALK_DLL_DIR})
+  if (NOT TEAMTALK5_LIBRARY)
+    message (WARNING "Cannot find the TeamTalk 5 library in ${TEAMTALK_DLL_DIR}, so ${AAC_TARGET} will not link")
+  else()
+    target_link_libraries (${AAC_TARGET} PRIVATE ${TEAMTALK5_LIBRARY})
+  endif()
 endif()
 
 target_link_libraries (${AAC_TARGET} PRIVATE
@@ -251,3 +270,5 @@ endif()
 if (MSVC)
   target_compile_options (${AAC_TARGET} PRIVATE -DUNICODE -D_UNICODE -D_CRT_SECURE_NO_WARNINGS /utf-8)
 endif()
+
+install (TARGETS ${AAC_TARGET} DESTINATION Client/aacTeamTalk)
