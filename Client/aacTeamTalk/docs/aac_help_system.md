@@ -136,7 +136,7 @@ This matches commercial AAC systems where scanning/dwell suppresses global hotke
       screenLevelHelp()
       contextualHelp()
       contextualHelpForElement(id)
-- MainWindow may provide a help registry for screen‑level help.
+- AACMainWindow may provide a help registry for screen‑level help.
 - Help must be spoken using the AAC speech engine.
 
 ------------------------------------------------------------

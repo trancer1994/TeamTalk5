@@ -5,8 +5,8 @@
 #include <QByteArray>
 #include <QNetworkAccessManager>
 #include <QDomElement>
-#include "Client/qtTeamTalk/aac/models/serverinfo.h"
-#include "Client/qtTeamTalk/aac/storage/aacstorage.h"
+#include "aac/models/serverinfo.h"
+#include "aac/storage/aacstorage.h"
 
 class ServerService : public QObject
 {

@@ -8,7 +8,7 @@
 
 // Very thin state machine wrapper.
 // Your BackendAdapter already drives most transitions.
-// This class exists mainly so MainWindow can remain clean.
+// This class exists mainly so AACMainWindow can remain clean.
 
 class StateMachine : public QObject {
     Q_OBJECT
@@ -16,7 +16,7 @@ public:
     explicit StateMachine(QObject* parent = nullptr) = default;
 
 signals:
-    // High‑level navigation signals (MainWindow listens to these)
+    // High‑level navigation signals (AACMainWindow listens to these)
     void goToConnect();
     void goToConnecting();
     void goToChannelList();

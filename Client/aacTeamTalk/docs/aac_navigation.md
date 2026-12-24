@@ -72,7 +72,7 @@ Rules:
 5. SCREEN TRANSITIONS
 ------------------------------------------------------------
 
-Screen transitions are handled by MainWindow. Each AAC screen is a QWidget that replaces the central widget.
+Screen transitions are handled by AACMainWindow. Each AAC screen is a QWidget that replaces the central widget.
 
 Transitions:
     - Keyboard ↔ Symbol Grid

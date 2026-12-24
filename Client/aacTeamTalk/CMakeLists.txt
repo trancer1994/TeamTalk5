@@ -1,0 +1,253 @@
+cmake_minimum_required(VERSION 3.16)
+
+# AAC-native TeamTalk client.
+#
+# This is a separate application from the standard client in ../qtTeamTalk.
+# It is configured on its own, so nothing in the standard client's build
+# files has to change:
+#
+#   cmake -S Client/aacTeamTalk -B build-aac -DCMAKE_PREFIX_PATH=<Qt 6 folder>
+#
+# It needs the TeamTalk 5 library (TeamTalk5.dll/.lib or equivalent) in
+# Library/TeamTalk_DLL, or its path given as -DTEAMTALK5_LIBRARY=<file>.
+
+project (AACTeamTalk VERSION 0.1.0 LANGUAGES CXX)
+
+set (CMAKE_CXX_STANDARD 17)
+set (CMAKE_CXX_STANDARD_REQUIRED ON)
+set (CMAKE_AUTOMOC ON)
+set (CMAKE_AUTORCC ON)
+
+find_package (Qt6 REQUIRED COMPONENTS
+  Widgets Xml Network Multimedia TextToSpeech Sql SerialPort Bluetooth)
+
+# Sip/puff devices that connect over USB
+find_package (hidapi REQUIRED)
+
+set (STANDARD_CLIENT_DIR ${CMAKE_CURRENT_SOURCE_DIR}/../qtTeamTalk)
+set (TEAMTALK_DLL_DIR ${CMAKE_CURRENT_SOURCE_DIR}/../../Library/TeamTalk_DLL)
+
+# Helper files used directly from the standard client. Do not copy them here.
+set (SHARED_SOURCES
+  ${STANDARD_CLIENT_DIR}/common.cpp
+  ${STANDARD_CLIENT_DIR}/utiltt.cpp
+  ${STANDARD_CLIENT_DIR}/utilxml.cpp
+  ${STANDARD_CLIENT_DIR}/utilsound.h
+  ${STANDARD_CLIENT_DIR}/utilsound.cpp)
+
+# Not listed because nothing uses them: aac/StateMachine, aac/aac_grid_model,
+# aac/ui/controller, aac/ui/events, DeepWellButton, MessageBubble and
+# NicknameScreen. The haptics files are included by AACFramework.cpp.
+set (AAC_SOURCES
+  aac/AACComboBox.cpp
+  aac/AACComboBox.h
+  aac/AACDangerDialog.cpp
+  aac/AACFramework.cpp
+  aac/AACFramework.h
+  aac/AACInputController.cpp
+  aac/AACInputController.h
+  aac/AACSettingsPanel.cpp
+  aac/AACSettingsPanel.h
+  aac/AACSettingsPanelHeader.cpp
+  aac/AACSettingsPanelHeader.h
+  aac/channelinfo.h
+  aac/events.h
+  aac/backend/BackendAdapter.cpp
+  aac/backend/BackendAdapter.h
+  aac/backend/BackendEvents.h
+  aac/backend/BackendState.h
+  aac/backend/StateMachine.cpp
+  aac/backend/StateMachine.h
+  aac/backend/Hardware/HidReader.cpp
+  aac/backend/Hardware/HidReader.h
+  aac/backend/Hardware/HidReport.h
+  aac/backend/Hardware/SipPuffBle.cpp
+  aac/backend/Hardware/SipPuffBle.h
+  aac/backend/Hardware/SipPuffHidDevice.cpp
+  aac/backend/Hardware/SipPuffHidDevice.h
+  aac/backend/Hardware/SipPuffManager.cpp
+  aac/backend/Hardware/SipPuffManager.h
+  aac/backend/Hardware/SipPuffQtDevice.cpp
+  aac/backend/Hardware/SipPuffQtDevice.h
+  aac/backend/Hardware/SipPuffSerial.cpp
+  aac/backend/Hardware/SipPuffSerial.h
+  aac/backend/Hardware/SipPuffThread.cpp
+  aac/backend/Hardware/SipPuffThread.h
+  aac/core/AACMessageCodec.cpp
+  aac/core/AACMessageCodec.h
+  aac/core/AACProfile.h
+  aac/core/AACProfileConfigTable.h
+  aac/core/AACRole.h
+  aac/models/AACMessage.h
+  aac/models/serverentry.h
+  aac/models/serverinfo.h
+  aac/services/serverservice.cpp
+  aac/services/serverservice.h
+  aac/services/discovery/aac_server_discovery.cpp
+  aac/services/discovery/aac_server_discovery.h
+  aac/services/discovery/aac_server_discovery_model.cpp
+  aac/services/discovery/aac_server_discovery_model.h
+  aac/storage/aacstorage.cpp
+  aac/storage/aacstorage.h
+  aac/ui/AAC.h
+  aac/ui/AACAudioEngine.cpp
+  aac/ui/AACAudioEngine.h
+  aac/ui/AACBookmarkManagerScreen.cpp
+  aac/ui/AACBookmarkManagerScreen.h
+  aac/ui/AACCommunicationMethodScreen.cpp
+  aac/ui/AACCommunicationMethodScreen.h
+  aac/ui/AACConversationRecorder.cpp
+  aac/ui/AACConversationRecorder.h
+  aac/ui/AACConversationRecorderItem.cpp
+  aac/ui/AACConversationRecorderItem.h
+  aac/ui/AACConversationRecorderQtAdapter.cpp
+  aac/ui/AACConversationRecorderQtAdapter.h
+  aac/ui/AACConversationRecorderViewer.cpp
+  aac/ui/AACConversationRecorderViewer.h
+  aac/ui/AACConversationSummaryScreen.cpp
+  aac/ui/AACConversationSummaryScreen.h
+  aac/ui/AACEarconRouter.cpp
+  aac/ui/AACEarconRouter.h
+  aac/ui/AACElementMetadata.h
+  aac/ui/AACElementRegistry.h
+  aac/ui/AACEventMetadataScreen.cpp
+  aac/ui/AACEventMetadataScreen.h
+  aac/ui/AACEventSeekButton.cpp
+  aac/ui/AACEventSeekButton.h
+  aac/ui/AACExportOptionsScreen.cpp
+  aac/ui/AACExportOptionsScreen.h
+  aac/ui/AACJumpHistoryScreen.cpp
+  aac/ui/AACJumpHistoryScreen.h
+  aac/ui/AACJumpLastAudioFrameButton.cpp
+  aac/ui/AACJumpLastAudioFrameButton.h
+  aac/ui/AACJumpLastMessageButton.cpp
+  aac/ui/AACJumpLastMessageButton.h
+  aac/ui/AACKeyButton.cpp
+  aac/ui/AACKeyButton.h
+  aac/ui/AACKeyboardScreen.cpp
+  aac/ui/AACKeyboardScreen.h
+  aac/ui/AACMainScreen.cpp
+  aac/ui/AACMainScreen.h
+  aac/ui/AACMainWindow.cpp
+  aac/ui/AACMainWindow.h
+  aac/ui/AACMessageBar.cpp
+  aac/ui/AACMessageBar.h
+  aac/ui/AACMessageHistoryEvent.h
+  aac/ui/AACMessageHistoryItem.cpp
+  aac/ui/AACMessageHistoryItem.h
+  aac/ui/AACMessageHistoryViewer.cpp
+  aac/ui/AACMessageHistoryViewer.h
+  aac/ui/AACPredictionEngine.cpp
+  aac/ui/AACPredictionEngine.h
+  aac/ui/AACPredictiveStrip.cpp
+  aac/ui/AACPredictiveStrip.h
+  aac/ui/AACReplayLastNScreen.cpp
+  aac/ui/AACReplayLastNScreen.h
+  aac/ui/AACSLPOverlay.cpp
+  aac/ui/AACSLPOverlay.h
+  aac/ui/AACScreen.cpp
+  aac/ui/AACScreen.h
+  aac/ui/AACScreenBase.cpp
+  aac/ui/AACScreenBase.h
+  aac/ui/AACSemanticNavigationScreen.h
+  aac/ui/AACSemanticTimelineScreen.cpp
+  aac/ui/AACSemanticTimelineScreen.h
+  aac/ui/AACSettingsScreen.cpp
+  aac/ui/AACSettingsScreen.h
+  aac/ui/AACSetupSummaryScreen.cpp
+  aac/ui/AACSetupSummaryScreen.h
+  aac/ui/AACSipPuffConfigScreen.cpp
+  aac/ui/AACSipPuffConfigScreen.h
+  aac/ui/AACSipPuffMappingScreen.cpp
+  aac/ui/AACSipPuffMappingScreen.h
+  aac/ui/AACSlider.cpp
+  aac/ui/AACSlider.h
+  aac/ui/AACSpeechSettingsScreen.cpp
+  aac/ui/AACSpeechSettingsScreen.h
+  aac/ui/AACSwitchActivationMethodScreen.cpp
+  aac/ui/AACSwitchActivationMethodScreen.h
+  aac/ui/AACSymbolButton.cpp
+  aac/ui/AACSymbolButton.h
+  aac/ui/AACSymbolGridScreen.cpp
+  aac/ui/AACSymbolGridScreen.h
+  aac/ui/AACTextBar.cpp
+  aac/ui/AACTextBar.h
+  aac/ui/AACTextField.cpp
+  aac/ui/AACTextField.h
+  aac/ui/AACTitleBar.cpp
+  aac/ui/AACTitleBar.h
+  aac/ui/AACToggle.cpp
+  aac/ui/AACToggle.h
+  aac/ui/AACTypingMethodScreen.cpp
+  aac/ui/AACTypingMethodScreen.h
+  aac/ui/AACVocabularyManager.cpp
+  aac/ui/AACVocabularyManager.h
+  aac/ui/AACVocabularyScreen.cpp
+  aac/ui/AACVocabularyScreen.h
+  aac/ui/AACWaveformPreview.cpp
+  aac/ui/AACWaveformPreview.h
+  aac/ui/AppSettingsScreen.cpp
+  aac/ui/AppSettingsScreen.h
+  aac/ui/ChannelListScreen.cpp
+  aac/ui/ChannelListScreen.h
+  aac/ui/ConnectScreen.cpp
+  aac/ui/ConnectScreen.h
+  aac/ui/ConnectingScreen.cpp
+  aac/ui/ConnectingScreen.h
+  aac/ui/InChannelScreen.cpp
+  aac/ui/InChannelScreen.h
+  aac/ui/connect/AACServerDiscoveryScreen.cpp
+  aac/ui/connect/AACServerDiscoveryScreen.h
+  aac/ui/connect/ConnectionHubScreen.cpp
+  aac/ui/connect/ConnectionHubScreen.h
+  aac/ui/connect/QRScannerScreen.cpp
+  aac/ui/connect/QRScannerScreen.h
+  aac/ui/session/ChannelPasswordScreen.cpp
+  aac/ui/session/ChannelPasswordScreen.h
+)
+
+set (AAC_TARGET TeamTalkAAC)
+add_executable (${AAC_TARGET} WIN32 main.cpp resources.qrc ${AAC_SOURCES} ${SHARED_SOURCES})
+
+target_include_directories (${AAC_TARGET} PRIVATE
+  .
+  aac
+  aac/backend
+  aac/backend/Hardware
+  aac/core
+  aac/models
+  aac/services
+  aac/services/discovery
+  aac/storage
+  aac/ui
+  aac/ui/connect
+  aac/ui/session
+  ${STANDARD_CLIENT_DIR}
+  ${TEAMTALK_DLL_DIR})
+
+find_library (TEAMTALK5_LIBRARY TeamTalk5 PATHS ${TEAMTALK_DLL_DIR})
+if (NOT TEAMTALK5_LIBRARY)
+  message (WARNING "Cannot find the TeamTalk 5 library in ${TEAMTALK_DLL_DIR}, so ${AAC_TARGET} will not link")
+else()
+  target_link_libraries (${AAC_TARGET} PRIVATE ${TEAMTALK5_LIBRARY})
+endif()
+
+target_link_libraries (${AAC_TARGET} PRIVATE
+  Qt6::Widgets Qt6::Xml Qt6::Network Qt6::Multimedia Qt6::TextToSpeech
+  Qt6::Sql Qt6::SerialPort Qt6::Bluetooth
+  hidapi::hidapi)
+
+if (WIN32)
+  # Gamepad haptics (Windows.Gaming.Input)
+  target_link_libraries (${AAC_TARGET} PRIVATE windowsapp)
+elseif (APPLE)
+  target_link_libraries (${AAC_TARGET} PRIVATE "-framework AppKit")
+  set_target_properties (${AAC_TARGET} PROPERTIES MACOSX_BUNDLE TRUE)
+elseif (ANDROID)
+  set_target_properties (${AAC_TARGET} PROPERTIES
+    QT_ANDROID_PACKAGE_SOURCE_DIR ${CMAKE_CURRENT_SOURCE_DIR}/android)
+endif()
+
+if (MSVC)
+  target_compile_options (${AAC_TARGET} PRIVATE -DUNICODE -D_UNICODE -D_CRT_SECURE_NO_WARNINGS /utf-8)
+endif()

@@ -31,16 +31,16 @@ class AppSettingsScreen;
 
 struct AACMessage;
 
-class MainWindow : public QMainWindow
+class AACMainWindow : public QMainWindow
 {
     Q_OBJECT
 public:
-    explicit MainWindow(AACAccessibilityManager* aac,
+    explicit AACMainWindow(AACAccessibilityManager* aac,
                         BackendAdapter* backend,
                         AACServerDiscovery* discovery,
                         ServerService* serverService,
                         QWidget* parent = nullptr);
-    ~MainWindow() override;
+    ~AACMainWindow() override;
 
     enum ScreenId {
 Screen_AACCommMethod,

@@ -642,7 +642,7 @@ connect(m_transmitMode, &AACComboBox::currentIndexChanged,
             if (!m_aac)
                 return;
 
-            // Forward to whoever owns the backend (MainWindow or controller)
+            // Forward to whoever owns the backend (AACMainWindow or controller)
             emit transmitModeChanged(index);
         });
 
