@@ -1,0 +1,5 @@
+<RCC>
+    <qresource prefix="/">
+        <file>aac/ui/aac-highcontrast.qss</file>
+    </qresource>
+</RCC>

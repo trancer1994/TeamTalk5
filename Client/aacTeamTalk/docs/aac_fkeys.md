@@ -114,7 +114,7 @@ Arrows     Move Focus                    Navigation
 
 - AACKeyboardScreen overrides F1–F11 for AAC‑idiomatic navigation.
 - AACScreenBase handles help keys unless overridden.
-- MainWindow routes F‑key actions to the correct screens.
+- AACMainWindow routes F‑key actions to the correct screens.
 - Help registry defines screen‑level help strings.
 - Element help is provided via contextualHelpForElement(id).
 

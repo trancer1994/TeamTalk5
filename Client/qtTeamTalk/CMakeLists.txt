@@ -6,8 +6,6 @@ endif()
 
 project (QtTeamTalk5 VERSION 1.0.0 LANGUAGES CXX)
 
-set(ANDROID_PACKAGE_SOURCE_DIR "${CMAKE_CURRENT_SOURCE_DIR}/android")
-
 function(set_output_dir target dir)
   set_target_properties (${target} PROPERTIES
     LIBRARY_OUTPUT_DIRECTORY ${dir}
@@ -101,20 +99,6 @@ if (Qt5_FOUND OR Qt6_FOUND)
     mytableview.h mytabwidget.h shortcutsmodel.h utilmedia.h
     chattextlist.h chattemplatesdlg.h
 
-# --- AAC Module (PR #6) ----------------------------------------------------
-    aac/state_machine.h
-aac/events.h
-aac/ui/aac_ui.h
-aac/aac_module.h
-
-    # --- AAC Native UI (PR #8) ----------------------------------------------
-    aac/ui/MainWindow.h
-    aac/ui/StateMachine.h
-    aac/ui/ConnectScreen.h
-    aac/ui/ConnectingScreen.h
-    aac/ui/ChannelListScreen.h
-    aac/ui/InChannelScreen.h
-
     main.cpp mainwindow.cpp preferencesdlg.cpp uservideowidget.cpp
     channelstree.cpp channeldlg.cpp channeltypedlg.cpp userinfodlg.cpp
     bannedusersdlg.cpp useraccountsdlg.cpp videogridwidget.cpp
@@ -137,30 +121,6 @@ aac/aac_module.h
     utilos.cpp serverdlg.cpp moveusersdlg.cpp useraccountdlg.cpp soundeventsmodel.cpp
     mytableview.cpp mytabwidget.cpp shortcutsmodel.cpp utilmedia.cpp
     chattextlist.cpp chattemplatesdlg.cpp
-
-    # AAC hardware (sip/puff)
-    aac/backend/hardware/SipPuffHidDevice.h
-    aac/backend/hardware/SipPuffHidDevice.cpp
-    aac/backend/hardware/SipPuffSerial.h
-    aac/backend/hardware/SipPuffSerial.cpp
-    aac/backend/hardware/SipPuffBle.h
-    aac/backend/hardware/SipPuffBle.cpp
-    aac/backend/hardware/SipPuffQtDevice.h
-    aac/backend/hardware/SipPuffQtDevice.cpp
-    aac/backend/hardware/SipPuffThread.h
-    aac/backend/hardware/SipPuffThread.cpp
-
-    # AAC UI module
-    aac/state_machine.cpp
-    aac/ui/aac_ui.cpp
-    aac/aac_module.cpp
-    aac/ui/MainWindow.cpp
-    aac/ui/StateMachine.cpp
-    aac/ui/ConnectScreen.cpp
-    aac/ui/ConnectingScreen.cpp
-    aac/ui/ChannelListScreen.cpp
-    aac/ui/InChannelScreen.cpp
-
     mainwindow.ui channel.ui preferences.ui
     serverlist.ui userinfo.ui bannedusers.ui useraccounts.ui
     profiles.ui
@@ -173,9 +133,6 @@ aac/aac_module.h
     serverdlg.ui useraccountdlg.ui chattemplatesdlg.ui
     resources.qrc mainwindow.rc
     )
-qt_add_resources(aac_symbols
-    Client/qtTeamTalk/aac/symbols.qrc
-)
 
 
   if (Qt6_FOUND)
@@ -226,8 +183,6 @@ qt_add_resources(aac_symbols
 
     if (MSVC)
       add_executable (${TEAMTALK_TARGET} WIN32 ${QTTEAMTALK_SOURCES})
-target_link_libraries(${TEAMTALK_TARGET} PRIVATE aac_symbols)
-  target_link_libraries(${TEAMTALK_TARGET} PRIVATE windowsapp)
 
       option (BUILD_TEAMTALK_CLIENT_QT_DEPLOY "Deploy Qt shared libraries into 'windeployqt' subdirectory" ON)
 
@@ -259,15 +214,12 @@ target_link_libraries(${TEAMTALK_TARGET} PRIVATE aac_symbols)
       endif()
     elseif (${CMAKE_SYSTEM_NAME} MATCHES "Darwin")
       add_executable (${TEAMTALK_TARGET} ${QTTEAMTALK_SOURCES})
-target_link_libraries(${TEAMTALK_TARGET} PRIVATE aac_symbols)
-  target_link_libraries(${TEAMTALK_TARGET} PRIVATE "-framework AppKit")
       set_target_properties(${TEAMTALK_TARGET} PROPERTIES
         MACOSX_BUNDLE TRUE
         MACOSX_BUNDLE_INFO_PLIST ${CMAKE_CURRENT_SOURCE_DIR}/Info.plist)
       target_link_options(${TEAMTALK_TARGET} PRIVATE -sectcreate __TEXT __info_plist ${CMAKE_CURRENT_SOURCE_DIR}/Info.plist)
     else()
       add_executable (${TEAMTALK_TARGET} ${QTTEAMTALK_SOURCES})
-target_link_libraries(${TEAMTALK_TARGET} PRIVATE aac_symbols)
     endif()
 
     if (WIN32)

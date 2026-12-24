@@ -1,4 +1,4 @@
-#include "MainWindow.h"
+#include "AACMainWindow.h"
 #include "AACTitleBar.h"
 #include "AACScreenBase.h"
 
@@ -23,7 +23,7 @@
 
 #include <QCloseEvent>
 
-MainWindow::MainWindow(AACAccessibilityManager* aac,
+AACMainWindow::AACMainWindow(AACAccessibilityManager* aac,
                        BackendAdapter* backend,
                        AACServerDiscovery* discovery,
                        ServerService* serverService,
@@ -66,9 +66,9 @@ MainWindow::MainWindow(AACAccessibilityManager* aac,
     qApp->installEventFilter(this);
 }
 
-MainWindow::~MainWindow() = default;
+AACMainWindow::~AACMainWindow() = default;
 
-void MainWindow::createScreens()
+void AACMainWindow::createScreens()
 {
 m_recorder = new AACConversationRecorder(m_aac, this);
 
@@ -113,32 +113,32 @@ m_stack->addWidget(m_channelPasswordScreen);
 
 // ⭐ Unified AAC send pipeline
 connect(m_aacMainScreen, &AACMainScreen::sendToChannelMessage,
-        this, &MainWindow::onSendToChannel);
+        this, &AACMainWindow::onSendToChannel);
 
 connect(m_aacMainScreen, &AACMainScreen::sendToUserMessage,
-        this, &MainWindow::onSendToUser);
+        this, &AACMainWindow::onSendToUser);
 
 connect(m_aacMainScreen, &AACMainScreen::speakAACMessage,
-        this, &MainWindow::onSpeakMessage);
+        this, &AACMainWindow::onSpeakMessage);
 
-// ⭐ Recorder wiring (BackendAdapter → MainWindow → AACFramework::recorder)
+// ⭐ Recorder wiring (BackendAdapter → AACMainWindow → AACFramework::recorder)
 connect(m_backend, &BackendAdapter::selfVoiceEvent,
-        this, &MainWindow::onSelfVoiceEvent);
+        this, &AACMainWindow::onSelfVoiceEvent);
 
 connect(m_backend, &BackendAdapter::otherUserVoiceEvent,
-        this, &MainWindow::onOtherVoiceEvent);
+        this, &AACMainWindow::onOtherVoiceEvent);
 
 connect(m_backend, &BackendAdapter::transmitStateChanged,
-        this, &MainWindow::onTransmitStateChanged);
+        this, &AACMainWindow::onTransmitStateChanged);
 
 connect(m_backend, &BackendAdapter::channelEvent,
-        this, &MainWindow::onChannelEvent);
+        this, &AACMainWindow::onChannelEvent);
 
 connect(m_backend, &BackendAdapter::channelForcedLeave,
-        this, &MainWindow::onChannelForcedLeave);
+        this, &AACMainWindow::onChannelForcedLeave);
 
 connect(m_backend, &BackendAdapter::aacMessageReceived,
-        this, &MainWindow::onAACMessageReceived);
+        this, &AACMainWindow::onAACMessageReceived);
 
 // --- PCM audio → conversation recorder ---
 connect(m_backend, &BackendAdapter::userAudioFrame,
@@ -197,7 +197,7 @@ connect(m_aac->predictionEngine(),
     m_stack->addWidget(m_appSettingsScreen);
 }
 
-void MainWindow::showConversationRecorder()
+void AACMainWindow::showConversationRecorder()
 {
     auto* viewer = new AACConversationRecorderViewer(m_recorder, m_aac, this);
 
@@ -230,12 +230,12 @@ void MainWindow::showConversationRecorder()
 
     // Show event metadata
     connect(viewer, &AACConversationRecorderViewer::requestShowDetails,
-            this, &MainWindow::showRecorderEventDetails);
+            this, &AACMainWindow::showRecorderEventDetails);
 
     m_stack->addWidget(viewer);
     m_stack->setCurrentWidget(viewer);
 }
-void MainWindow::showRecorderEventDetails(const AACConversationRecorderQtAdapter::Event& ev)
+void AACMainWindow::showRecorderEventDetails(const AACConversationRecorderQtAdapter::Event& ev)
 {
     // You can show this inline in a side panel, or in your AACScreenBase footer.
     // Example:
@@ -245,7 +245,7 @@ void MainWindow::showRecorderEventDetails(const AACConversationRecorderQtAdapter
         .arg(ev.text)
     );
 }
-void MainWindow::initHelpRegistry()
+void AACMainWindow::initHelpRegistry()
 {
     // AAC Communication Method
     m_helpRegistry[Screen_AACCommMethod].screenHelp =
@@ -339,7 +339,7 @@ m_helpRegistry[Screen_AACKeyboard].elementHelp["key_a"] =
     m_helpRegistry[Screen_AppSettings].screenHelp =
         tr("Application settings.");
 }
-void MainWindow::cycleConnectMode(int delta)
+void AACMainWindow::cycleConnectMode(int delta)
 {
     static QVector<ConnectMode> modes = {
         ConnectMode::Manual,
@@ -354,7 +354,7 @@ void MainWindow::cycleConnectMode(int delta)
 
     m_ConnectScreen->setMode(m_currentMode);
 }
-void MainWindow::wireNavigation()
+void AACMainWindow::wireNavigation()
 {
 //
 // ONBOARDING FLOW
@@ -969,7 +969,7 @@ connect(m_aacKeyboardScreen, &AACKeyboardScreen::doneRequested,
     showScreen(Screen_AACMain);
 });
 
-// In MainWindow::wireNavigation()
+// In AACMainWindow::wireNavigation()
 connect(m_aacKeyboardScreen, &AACKeyboardScreen::characterTyped,
         this, [this](QChar c) {
     if (m_earcons) m_earcons->activate();
@@ -1110,7 +1110,7 @@ connect(m_backend, &BackendAdapter::userAudioFrame,
     );
 });
 }
-void MainWindow::showScreen(ScreenId id)
+void AACMainWindow::showScreen(ScreenId id)
 {
     QWidget* screen = m_stack->widget(static_cast<int>(id));
 
@@ -1138,7 +1138,7 @@ m_earcons) {
     applyInitialFocus(id);
 }
 
-void MainWindow::applyInitialFocus(ScreenId id)
+void AACMainWindow::applyInitialFocus(ScreenId id)
 {
     Q_UNUSED(id);
 
@@ -1158,11 +1158,11 @@ if (modes.helpMode) {
     }
 }
 
-AACScreenAdapter* MainWindow::currentAACScreen() const
+AACScreenAdapter* AACMainWindow::currentAACScreen() const
 {
     return qobject_cast<AACScreenAdapter*>(m_stack->currentWidget());
 }
-bool MainWindow::eventFilter(QObject* obj, QEvent* event)
+bool AACMainWindow::eventFilter(QObject* obj, QEvent* event)
 {
     if (event->type() == QEvent::FocusIn) {
         AACModeFlags modes = m_aac->modes();
@@ -1173,19 +1173,19 @@ bool MainWindow::eventFilter(QObject* obj, QEvent* event)
 
     return QMainWindow::eventFilter(obj, event);
 }
-bool MainWindow::isCommunicationContext() const {
+bool AACMainWindow::isCommunicationContext() const {
     ScreenId id = static_cast<ScreenId>(m_stack->currentIndex());
     return (id == Screen_InChannel ||
             id == Screen_AACMain ||
             id == Screen_AACKeyboard ||
             id == Screen_AACSymbolGrid);
 }
-void MainWindow::closeEvent(QCloseEvent* event)
+void AACMainWindow::closeEvent(QCloseEvent* event)
 {
     m_backend->shutdown();
     QMainWindow::closeEvent(event);
 }
-void MainWindow::keyPressEvent(QKeyEvent* e)
+void AACMainWindow::keyPressEvent(QKeyEvent* e)
 {
     const AACModeFlags modes = m_aac->modes();
 
@@ -1372,7 +1372,7 @@ if (auto* scr = qobject_cast<InChannelScreen*>(currentAACScreen())) {
     //
     QMainWindow::keyPressEvent(e);
 }
-void MainWindow::speakContextualHelp()
+void AACMainWindow::speakContextualHelp()
 {
     if (!m_aac || !m_aac->speechEngine())
         return;
@@ -1434,7 +1434,7 @@ void MainWindow::speakContextualHelp()
         );
     }
 }
-void MainWindow::onSendToChannel(const AACMessage& msg)
+void AACMainWindow::onSendToChannel(const AACMessage& msg)
 {
     if (m_earcons) m_earcons->messageSent();
     if (!m_backend)
@@ -1460,7 +1460,7 @@ if (m_inChannelScreen && m_inChannelScreen->isSendToPanelOpen())
         );
     }
 }
-void MainWindow::onSendToUser(const AACMessage& msg)
+void AACMainWindow::onSendToUser(const AACMessage& msg)
 {
     if (m_earcons) m_earcons->messageSent();
     if (!m_backend)
@@ -1486,7 +1486,7 @@ if (m_inChannelScreen && m_inChannelScreen->isSendToPanelOpen())
         );
     }
 }
-void MainWindow::onSpeakMessage(const AACMessage& msg)
+void AACMainWindow::onSpeakMessage(const AACMessage& msg)
 {
     if (!m_aac || !m_aac->speechEngine())
         return;
@@ -1508,7 +1508,7 @@ void MainWindow::onSpeakMessage(const AACMessage& msg)
         );
     }
 }
-void MainWindow::onAACMessageReceived(const AACMessage& aac)
+void AACMainWindow::onAACMessageReceived(const AACMessage& aac)
 {
     if (!m_aac || !m_aac->recorder())
         return;
@@ -1519,7 +1519,7 @@ void MainWindow::onAACMessageReceived(const AACMessage& aac)
         aac.fromUsername
     );
 }
-void MainWindow::onSelfVoiceEvent(const SelfVoiceEvent& ev)
+void AACMainWindow::onSelfVoiceEvent(const SelfVoiceEvent& ev)
 {
     if (!m_aac || !m_aac->recorder())
         return;
@@ -1531,7 +1531,7 @@ void MainWindow::onSelfVoiceEvent(const SelfVoiceEvent& ev)
         );
     }
 }
-void MainWindow::onOtherVoiceEvent(const OtherUserVoiceEvent& ev)
+void AACMainWindow::onOtherVoiceEvent(const OtherUserVoiceEvent& ev)
 {
     if (!m_aac || !m_aac->recorder())
         return;
@@ -1543,7 +1543,7 @@ void MainWindow::onOtherVoiceEvent(const OtherUserVoiceEvent& ev)
         );
     }
 }
-void MainWindow::onChannelEvent(const ChannelEvent& ev)
+void AACMainWindow::onChannelEvent(const ChannelEvent& ev)
 {
     if (!m_aac || !m_aac->recorder())
         return;
@@ -1555,7 +1555,7 @@ void MainWindow::onChannelEvent(const ChannelEvent& ev)
     else if (ev.type == ChannelEventType::Left)
         m_aac->recorder()->recordChannelLeave(ch);
 }
-void MainWindow::onChannelForcedLeave(const QString& reason)
+void AACMainWindow::onChannelForcedLeave(const QString& reason)
 {
     if (!m_aac || !m_aac->recorder())
         return;
@@ -1565,7 +1565,7 @@ void MainWindow::onChannelForcedLeave(const QString& reason)
         QString::number(m_backend->currentChannelId())
     );
 }
-void MainWindow::onConnectionStateChanged(BackendAdapter::ConnectionState st)
+void AACMainWindow::onConnectionStateChanged(BackendAdapter::ConnectionState st)
 {
     if (!m_aac || !m_aac->recorder())
         return;
@@ -1591,7 +1591,7 @@ void MainWindow::onConnectionStateChanged(BackendAdapter::ConnectionState st)
         break;
     }
 }
-void MainWindow::onTransmitStateChanged(bool enabled)
+void AACMainWindow::onTransmitStateChanged(bool enabled)
 {
     if (!m_aac || !m_aac->recorder())
         return;

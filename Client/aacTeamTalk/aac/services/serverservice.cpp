@@ -3,7 +3,6 @@
 #include "appinfo.h"
 #include "settings.h"
 #include "utilxml.h"
-#include "generatettfiledlg.h"
 #include "common.h"
 
 #include <QNetworkReply>
