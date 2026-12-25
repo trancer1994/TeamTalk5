@@ -68,7 +68,7 @@ void AACStorage::hydrate(AACAccessibilityManager& mgr)
         mgr.setPredictionEnabled(root["predictionEnabled"].toBool());
 
     if (root.contains("modes")) {
-        AACModeFlags m;
+        AACModeFlags m = mgr.modes(); // keep the modes that are not in this file
         const QJsonObject o = root["modes"].toObject();
         m.largeTargets    = o["largeTargets"].toBool();
         m.dwell           = o["dwell"].toBool();

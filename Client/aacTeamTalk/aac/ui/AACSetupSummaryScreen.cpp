@@ -110,6 +110,7 @@ AACSetupSummaryScreen::AACSetupSummaryScreen(AACAccessibilityManager* aac, QWidg
 void AACSetupSummaryScreen::setConfig(const AACSetupConfig& cfg)
 {
     m_cfg = cfg;
+    m_helpModeToggle->setChecked(cfg.helpMode);
 
     // --- Fill in summary labels ---
     QString comm;

@@ -5,7 +5,6 @@
 #include "AACFramework.h"
 
 #include <QEnterEvent>
-#include <QFocusEvent>
 #include <QPainter>
 
 AACSlider::AACSlider(Qt::Orientation ori,
@@ -14,7 +13,7 @@ AACSlider::AACSlider(Qt::Orientation ori,
     : QSlider(ori, parent)
     , m_aac(aac)
 {
-    setFocusPolicy(Qt::StrongFocus);
+    setFocusPolicy(Qt::NoFocus);
 }
 
 void AACSlider::enterEvent(QEnterEvent* event)
@@ -43,12 +42,6 @@ void AACSlider::enterEvent(QEnterEvent* event)
     {
         m_aac->inputController()->startDwellOn(this);
     }
-}
-
-void AACSlider::focusInEvent(QFocusEvent* event)
-{
-    emit focused();
-    QSlider::focusInEvent(event);
 }
 
 void AACSlider::paintEvent(QPaintEvent* event)

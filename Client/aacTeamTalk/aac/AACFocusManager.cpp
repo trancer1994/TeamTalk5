@@ -1,0 +1,692 @@
+#include "AACFocusManager.h"
+#include "AACTextField.h"
+
+#include <QAbstractButton>
+#include <QAccessible>
+#include <QAbstractSlider>
+#include <QApplication>
+#include <QComboBox>
+#include <QInputMethod>
+#include <QInputMethodEvent>
+#include <QKeyEvent>
+#include <QMetaMethod>
+#include <QStyle>
+#include <QTimer>
+
+static QPointer<AACFocusManager> s_manager;
+
+AACFocusManager::AACFocusManager(QObject* parent)
+    : QObject(parent)
+{
+}
+
+void AACFocusManager::setWindow(QWidget* window)
+{
+    if (m_window)
+        return;
+    m_window = window;
+    s_manager = this;
+    qApp->installEventFilter(this);
+    connect(qApp, &QApplication::focusChanged, this, [](QWidget*, QWidget* now) {
+        if (now) // nothing may keep Qt focus
+            QTimer::singleShot(0, now, [now] { now->clearFocus(); });
+    });
+}
+
+bool AACFocusManager::hasFocus(const QWidget* control)
+{
+    return s_manager && control && s_manager->current() == control && control->isActiveWindow();
+}
+
+// The pop-up or dialog in front, or the main window.
+QWidget* AACFocusManager::activeWindow() const
+{
+    return m_windows.isEmpty() ? m_window.data() : m_windows.last().window.data();
+}
+
+void AACFocusManager::windowOpened(QWidget* window)
+{
+    for (const OpenWindow& open : m_windows)
+        if (open.window == window)
+            return;
+    // Windows' own dialogs, such as "save file", and lists without controls look after themselves.
+    if (window->inherits("QFileDialog") || controlsIn(window).isEmpty())
+        return;
+    QWidget* behind = m_screen;
+    setControls(window, [window] { return rowsFor(controlsIn(window)); });
+    m_windows << OpenWindow{window, behind};
+    enterScreen(window);
+}
+
+void AACFocusManager::windowClosed(QWidget* window)
+{
+    for (int i = 0; i < m_windows.size(); ++i) {
+        if (m_windows.at(i).window != window)
+            continue;
+        const bool front = i == m_windows.size() - 1;
+        QWidget* behind = m_windows.at(i).screenBehind;
+        if (front) {
+            if (QWidget* old = current())
+                showFocus(old, false);
+            m_screen = nullptr;
+        } else {
+            m_windows[i + 1].screenBehind = behind;
+        }
+        m_windows.removeAt(i);
+        m_layers.remove(window);
+        if (front && behind)
+            enterScreen(behind);
+        return;
+    }
+}
+
+AACFocusManager::Layer* AACFocusManager::top()
+{
+    auto it = m_layers.find(m_screen);
+    return it == m_layers.end() || it->isEmpty() ? nullptr : &it->last();
+}
+
+const AACFocusManager::Layer* AACFocusManager::top() const
+{
+    return const_cast<AACFocusManager*>(this)->top();
+}
+
+QWidget* AACFocusManager::current() const
+{
+    const Layer* layer = top();
+    return layer ? layer->current.data() : nullptr;
+}
+
+bool AACFocusManager::usable(const Layer& layer, const QWidget* control)
+{
+    return control && layer.root && control->isEnabled() && control->isVisibleTo(layer.root);
+}
+
+QVector<QWidget*> AACFocusManager::flat(const Layer& layer)
+{
+    QVector<QWidget*> out;
+    for (const auto& row : layer.rows)
+        for (const auto& control : row)
+            if (usable(layer, control))
+                out << control;
+    return out;
+}
+
+void AACFocusManager::setRows(Layer& layer, const Rows& rows)
+{
+    layer.rows.clear();
+    for (const auto& row : rows) {
+        QVector<QPointer<QWidget>> copy;
+        for (QWidget* control : row) {
+            if (!control)
+                continue;
+            control->setFocusPolicy(Qt::NoFocus);
+            copy << control;
+        }
+        layer.rows << copy;
+    }
+}
+
+void AACFocusManager::setControls(QWidget* root, const Rows& rows)
+{
+    for (auto& layers : m_layers) {
+        for (Layer& layer : layers) {
+            if (layer.root == root) {
+                layer.source = nullptr;
+                setRows(layer, rows);
+                repair();
+                return;
+            }
+        }
+    }
+    Layer layer;
+    layer.root = root;
+    setRows(layer, rows);
+    m_layers[root] = {layer};
+}
+
+void AACFocusManager::setControls(QWidget* root, std::function<Rows()> source)
+{
+    setControls(root, source());
+    for (auto& layers : m_layers)
+        for (Layer& layer : layers)
+            if (layer.root == root)
+                layer.source = source;
+}
+
+AACFocusManager::Rows AACFocusManager::rowsFor(const QList<QWidget*>& controls)
+{
+    Rows rows;
+    QRect last;
+    for (QWidget* control : controls) {
+        if (!control)
+            continue;
+        const QRect place(control->mapToGlobal(QPoint()), control->size());
+        const bool beside = !rows.isEmpty() && place.left() >= last.right()
+            && place.center().y() >= last.top() && place.center().y() <= last.bottom();
+        if (!beside)
+            rows.append(QVector<QWidget*>());
+        rows.last() << control;
+        last = place;
+    }
+    return rows;
+}
+
+QList<QWidget*> AACFocusManager::controlsIn(QWidget* root)
+{
+    QList<QWidget*> controls;
+    for (QObject* child : root->children()) {
+        auto* widget = qobject_cast<QWidget*>(child);
+        if (!widget || widget->isWindow())
+            continue;
+        if (qobject_cast<QAbstractButton*>(widget) || qobject_cast<QComboBox*>(widget)
+            || widget->inherits("QSlider") || widget->inherits("AACMessageLog") || textBox(widget))
+            controls << widget;
+        else
+            controls += controlsIn(widget);
+    }
+    return controls;
+}
+
+// Asks a changing screen for its controls again.
+void AACFocusManager::refresh()
+{
+    Layer* layer = top();
+    if (layer && layer->source)
+        setRows(*layer, layer->source());
+}
+
+// Waits a moment, so new controls are on the screen and old ones have gone.
+void AACFocusManager::controlsChanged()
+{
+    QTimer::singleShot(0, this, &AACFocusManager::repair);
+}
+
+void AACFocusManager::enterScreen(QWidget* screen)
+{
+    // A pop-up or dialog keeps focus. This screen gets it when that closes.
+    if (!m_windows.isEmpty() && m_windows.last().window != screen) {
+        m_windows.first().screenBehind = screen;
+        return;
+    }
+    if (m_screen != screen)
+        finishWriting();
+    if (QWidget* old = current())
+        showFocus(old, false);
+    m_screen = screen;
+    refresh();
+    if (Layer* layer = top()) {
+        if (!usable(*layer, layer->current))
+            repair();
+        else
+            moveTo(layer->current);
+    }
+}
+
+void AACFocusManager::forgetScreen(QWidget* screen)
+{
+    auto it = m_layers.find(screen);
+    if (it == m_layers.end())
+        return;
+    while (it->size() > 1) {
+        if (it->last().root)
+            it->last().root->hide();
+        it->removeLast();
+    }
+    it->last().current = nullptr;
+    it->last().index = 0;
+}
+
+void AACFocusManager::openPanel(QWidget* panel, const Rows& rows)
+{
+    if (!top() || top()->root == panel)
+        return;
+    Layer layer;
+    layer.root = panel;
+    setRows(layer, rows);
+    panel->show();
+    finishWriting();
+    m_layers[m_screen] << layer;
+    repair();
+}
+
+void AACFocusManager::closePanel()
+{
+    if (!isPanelOpen())
+        return;
+    auto& layers = m_layers[m_screen];
+    if (layers.last().root)
+        layers.last().root->hide();
+    layers.removeLast();
+    enterScreen(m_screen);
+}
+
+bool AACFocusManager::isPanelOpen() const
+{
+    return m_layers.value(m_screen).size() > 1;
+}
+
+// If the current control has gone, take the one now in its place, or the nearest.
+void AACFocusManager::repair()
+{
+    refresh();
+    Layer* layer = top();
+    if (!layer)
+        return;
+    const auto controls = flat(*layer);
+    if (layer->current && controls.contains(layer->current)) {
+        layer->index = int(controls.indexOf(layer->current));
+        return;
+    }
+    layer->current = nullptr;
+    if (!controls.isEmpty())
+        moveTo(controls.at(qBound(0, layer->index, int(controls.size()) - 1)));
+}
+
+void AACFocusManager::focusOn(QWidget* control)
+{
+    refresh();
+    Layer* layer = top();
+    if (layer && flat(*layer).contains(control))
+        moveTo(control);
+}
+
+bool AACFocusManager::canFocus(QWidget* control)
+{
+    refresh();
+    const Layer* layer = top();
+    return layer && flat(*layer).contains(control);
+}
+
+void AACFocusManager::moveTo(QWidget* control)
+{
+    Layer* layer = top();
+    if (!layer || !control)
+        return;
+    if (m_holding && m_holding != control)
+        stopHolding("cancelHold");
+    if (layer->current != control)
+        finishWriting();
+    QWidget* old = layer->current;
+    layer->current = control;
+    layer->index = int(flat(*layer).indexOf(control));
+    if (old && old != control)
+        showFocus(old, false);
+    showFocus(control, true);
+    if (QWidget* window = activeWindow()) {
+        window->setAttribute(Qt::WA_InputMethodEnabled, textBox(control) != nullptr);
+        QGuiApplication::inputMethod()->update(Qt::ImQueryInput);
+    }
+    emit focusChanged(control);
+    // Controls can have their own focused() signal. It now means AAC focus.
+    if (control->metaObject()->indexOfSignal("focused()") >= 0)
+        QMetaObject::invokeMethod(control, "focused", Qt::DirectConnection);
+    tellScreenReader();
+}
+
+void AACFocusManager::tellScreenReader()
+{
+    QWidget* control = current();
+    if (!control || !activeWindow() || !activeWindow()->isActiveWindow())
+        return;
+    QAccessibleEvent event(control, QAccessible::Focus);
+    QAccessible::updateAccessibility(&event);
+}
+
+void AACFocusManager::announce(const QString& message)
+{
+    QWidget* window = activeWindow();
+    if (message.isEmpty() || !window || !window->isActiveWindow())
+        return;
+    QAccessibleAnnouncementEvent event(window, message);
+    QAccessible::updateAccessibility(&event);
+}
+
+QString AACFocusManager::spokenText(const QString& text)
+{
+    if (text.size() != 1)
+        return text;
+    // Screen readers can stay silent when given one of these on its own.
+    static const QHash<QChar, QString> names{
+        {'\n', "new line"}, {' ', "space"}, {'.', "full stop"}, {',', "comma"}, {'?', "question mark"},
+        {'!', "exclamation mark"}, {'\'', "apostrophe"}, {'"', "quote"}, {':', "colon"},
+        {';', "semicolon"}, {'-', "dash"}, {'_', "underscore"}, {'/', "slash"},
+        {'\\', "backslash"}, {'(', "left bracket"}, {')', "right bracket"},
+        {'[', "left square bracket"}, {']', "right square bracket"}, {'{', "left brace"},
+        {'}', "right brace"}, {'<', "less than"}, {'>', "greater than"}, {'@', "at"},
+        {'#', "hash"}, {'*', "star"}, {'&', "and"}, {'+', "plus"}, {'=', "equals"},
+        {'%', "percent"}, {'|', "bar"}, {'~', "tilde"}, {'^', "caret"}, {'`', "grave"}};
+    const QChar c = text.at(0);
+    if (names.contains(c))
+        return names.value(c);
+    return c.isUpper() ? "cap " + text : text;
+}
+
+void AACFocusManager::announceTyped(const QString& text) { announce(spokenText(text)); }
+
+void AACFocusManager::announceDeleted(const QString& text)
+{
+    announce(text.isEmpty() ? QString("nothing to delete") : spokenText(text) + " deleted");
+}
+
+// Style sheets can use [aacFocus="true"]. Controls that draw their own highlight do that too.
+void AACFocusManager::showFocus(QWidget* control, bool on)
+{
+    control->setProperty("aacFocus", on);
+    control->style()->unpolish(control);
+    control->style()->polish(control);
+    if (control->metaObject()->indexOfMethod("setHighlighted(bool)") >= 0)
+        QMetaObject::invokeMethod(control, "setHighlighted", Qt::DirectConnection, Q_ARG(bool, on));
+    control->update();
+}
+
+AACTextField* AACFocusManager::textBox(QWidget* control)
+{
+    return qobject_cast<AACTextField*>(control);
+}
+
+// Gives a key to the control that has AAC focus, if it is one that control uses.
+bool AACFocusManager::passToControl(QKeyEvent* event)
+{
+    QWidget* control = current();
+    if (!control || !control->isEnabled())
+        return false;
+    if (AACTextField* box = textBox(control))
+        return box->takeKey(event);
+
+    const int key = event->key();
+    const bool arrow = key == Qt::Key_Left || key == Qt::Key_Right || key == Qt::Key_Up || key == Qt::Key_Down;
+    // The message log is one stop. These keys move through its messages.
+    const bool inLog = control->inherits("AACMessageLog")
+        && (key == Qt::Key_Up || key == Qt::Key_Down || key == Qt::Key_Home || key == Qt::Key_End);
+    const bool changesValue = arrow
+        && (qobject_cast<QAbstractSlider*>(control) || qobject_cast<QComboBox*>(control));
+    if (event->modifiers() || !(inLog || changesValue))
+        return false;
+
+    QKeyEvent copy(event->type(), key, event->modifiers(), event->text(), event->isAutoRepeat());
+    m_passing = true;
+    QCoreApplication::sendEvent(control, &copy);
+    m_passing = false;
+    return true;
+}
+
+// Dictation, on-screen keyboards and languages that build letters from several keys.
+bool AACFocusManager::passTextInput(QEvent* event)
+{
+    AACTextField* box = textBox(current());
+    if (!box || !box->isEnabled())
+        return false;
+    if (event->type() == QEvent::InputMethod) {
+        box->takeWriting(static_cast<QInputMethodEvent*>(event));
+        return true;
+    }
+    auto* asked = static_cast<QInputMethodQueryEvent*>(event);
+    for (uint bit = 1; bit; bit <<= 1)
+        if (asked->queries() & bit)
+            asked->setValue(Qt::InputMethodQuery(bit), box->answerWriting(Qt::InputMethodQuery(bit)));
+    asked->accept();
+    return true;
+}
+
+// Letters still being built belong to the text box being left, not to the next one.
+void AACFocusManager::finishWriting()
+{
+    if (textBox(current()))
+        QGuiApplication::inputMethod()->commit();
+}
+
+void AACFocusManager::moveBy(int step)
+{
+    refresh();
+    Layer* layer = top();
+    if (!layer)
+        return;
+    const auto controls = flat(*layer);
+    if (controls.isEmpty())
+        return;
+    const int count = int(controls.size());
+    const int target = int(controls.indexOf(layer->current)) + step;
+    if (target < 0 || target >= count)
+        emit wrapped();
+    moveTo(controls.at((target + count) % count));
+}
+
+bool AACFocusManager::position(const Layer& layer, int& row, int& column)
+{
+    for (row = 0; row < layer.rows.size(); ++row) {
+        column = int(layer.rows.at(row).indexOf(layer.current));
+        if (column >= 0)
+            return true;
+    }
+    return false;
+}
+
+// The list a control is in, or nothing.
+QWidget* AACFocusManager::listAround(QWidget* control)
+{
+    for (QWidget* w = control; w && !w->isWindow(); w = w->parentWidget())
+        if (w->property("aacList").toBool())
+            return w;
+    return nullptr;
+}
+
+// If "inside" is given, focus stops at its edges.
+void AACFocusManager::moveRow(int step, const QWidget* inside)
+{
+    refresh();
+    Layer* layer = top();
+    int row = 0, column = 0;
+    if (!layer || !position(*layer, row, column))
+        return;
+    for (row += step; row >= 0 && row < layer->rows.size(); row += step) {
+        const auto& controls = layer->rows.at(row);
+        for (int c = qMin(column, int(controls.size()) - 1); c >= 0; --c) {
+            if (usable(*layer, controls.at(c)) && (!inside || inside->isAncestorOf(controls.at(c)))) {
+                moveTo(controls.at(c));
+                return;
+            }
+        }
+    }
+}
+
+void AACFocusManager::moveColumn(int step)
+{
+    refresh();
+    Layer* layer = top();
+    int row = 0, column = 0;
+    if (!layer || !position(*layer, row, column))
+        return;
+    const auto& controls = layer->rows.at(row);
+    for (column += step; column >= 0 && column < controls.size(); column += step) {
+        if (usable(*layer, controls.at(column))) {
+            moveTo(controls.at(column));
+            return;
+        }
+    }
+}
+
+void AACFocusManager::next() { moveBy(1); }
+void AACFocusManager::previous() { moveBy(-1); }
+void AACFocusManager::up() { moveRow(-1); }
+void AACFocusManager::down() { moveRow(1); }
+void AACFocusManager::left() { moveColumn(-1); }
+void AACFocusManager::right() { moveColumn(1); }
+
+void AACFocusManager::first() { moveToEnd(false, nullptr); }
+void AACFocusManager::last() { moveToEnd(true, nullptr); }
+
+void AACFocusManager::moveToEnd(bool last, const QWidget* inside)
+{
+    refresh();
+    const Layer* layer = top();
+    if (!layer)
+        return;
+    // In a list of rows, the first control of a row is what the row is about
+    const bool ofRows = inside && inside->property("aacList").toString() == "rows";
+    QWidget* target = nullptr;
+    for (QWidget* control : flat(*layer)) {
+        if (inside && !inside->isAncestorOf(control))
+            continue;
+        if (ofRows && target && target->parentWidget() == control->parentWidget())
+            continue;
+        target = control;
+        if (!last)
+            break;
+    }
+    moveTo(target);
+}
+
+void AACFocusManager::choose() { press(current()); }
+
+void AACFocusManager::press(QWidget* control)
+{
+    if (!control || !control->isEnabled())
+        return;
+    if (control->metaObject()->indexOfMethod("choose()") >= 0)
+        QMetaObject::invokeMethod(control, "choose", Qt::DirectConnection);
+    else if (auto* button = qobject_cast<QAbstractButton*>(control))
+        button->click();
+}
+
+void AACFocusManager::stopHolding(const char* how)
+{
+    QWidget* button = m_holding;
+    m_holding = nullptr;
+    if (button)
+        QMetaObject::invokeMethod(button, how, Qt::DirectConnection);
+}
+
+void AACFocusManager::cancel()
+{
+    if (isPanelOpen())
+        closePanel();
+    else
+        emit cancelRequested();
+}
+
+bool AACFocusManager::eventFilter(QObject* object, QEvent* event)
+{
+    if (event->type() == QEvent::Show || event->type() == QEvent::Hide) {
+        auto* window = qobject_cast<QWidget*>(object);
+        if (window && window->isWindow() && window != m_window && !event->spontaneous()) {
+            const Qt::WindowType type = window->windowType();
+            if (event->type() == QEvent::Hide)
+                windowClosed(window);
+            else if (type == Qt::Dialog || type == Qt::Popup || type == Qt::Window || type == Qt::Sheet)
+                windowOpened(window);
+        }
+    }
+    if (m_passing) {
+        // A key the control does not use must not travel on to the screen and window.
+        return event->type() == QEvent::KeyPress && object->isWidgetType() && object != current();
+    }
+    switch (event->type()) {
+    case QEvent::InputMethod:
+    case QEvent::InputMethodQuery:
+        if (object == activeWindow())
+            return passTextInput(event);
+        break;
+    case QEvent::KeyRelease: {
+        auto* key = static_cast<QKeyEvent*>(event);
+        if (m_holding && object->isWidgetType() && key->key() == m_holdKey && !key->isAutoRepeat()) {
+            stopHolding("endHold");
+            return true;
+        }
+        break;
+    }
+    case QEvent::WindowDeactivate:
+        if (object == activeWindow())
+            stopHolding("cancelHold"); // the release would go to another window
+        break;
+    case QEvent::WindowActivate:
+        if (object == activeWindow())
+            QTimer::singleShot(0, this, [this] {
+                if (current())
+                    tellScreenReader();
+                else
+                    repair(); // the first screen can be set up before its window is shown
+            });
+        break;
+    case QEvent::MouseButtonPress:
+        if (auto* control = qobject_cast<QWidget*>(object))
+            focusOn(control);
+        break;
+    case QEvent::EnabledChange:
+    case QEvent::Hide:
+        if (object == current())
+            QTimer::singleShot(0, this, &AACFocusManager::repair);
+        break;
+    case QEvent::KeyPress:
+        if (object == activeWindow())
+            return handleKey(static_cast<QKeyEvent*>(event));
+        break;
+    default:
+        break;
+    }
+    return false;
+}
+
+bool AACFocusManager::handleKey(QKeyEvent* event)
+{
+    if (passToControl(event))
+        return true;
+    if (event->modifiers() == Qt::ControlModifier && current()
+        && (event->key() == Qt::Key_Home || event->key() == Qt::Key_End)) {
+        moveToEnd(event->key() == Qt::Key_End, nullptr);
+        return true;
+    }
+    // Leave Windows, screen reader and app shortcuts alone.
+    if (event->modifiers() & (Qt::ControlModifier | Qt::AltModifier | Qt::MetaModifier))
+        return false;
+    if (m_windows.isEmpty() && textHandler && textHandler(event))
+        return true;
+    if (!current())
+        repair();
+    if (!current())
+        return false;
+
+    const QWidget* list = listAround(current());
+    switch (event->key()) {
+    case Qt::Key_Tab: next(); return true;
+    case Qt::Key_Backtab: previous(); return true;
+    case Qt::Key_Up: moveRow(-1, list); return true;
+    case Qt::Key_Down: moveRow(1, list); return true;
+    case Qt::Key_Left: left(); return true;
+    case Qt::Key_Right: right(); return true;
+    case Qt::Key_Home: moveToEnd(false, list); return true;
+    case Qt::Key_End: moveToEnd(true, list); return true;
+    case Qt::Key_Return:
+    case Qt::Key_Enter:
+    case Qt::Key_Space:
+        if (event->isAutoRepeat()) // holding the key must not press again
+            return true;
+        {
+            // Some buttons do something else when held, so wait to see
+            bool canHold = false;
+            if (current()->metaObject()->indexOfMethod("usesLongPress()") >= 0)
+                QMetaObject::invokeMethod(current(), "usesLongPress", Qt::DirectConnection, Q_RETURN_ARG(bool, canHold));
+            if (canHold) {
+                stopHolding("cancelHold");
+                m_holding = current();
+                m_holdKey = event->key();
+                QMetaObject::invokeMethod(current(), "startHold", Qt::DirectConnection);
+            } else {
+                choose();
+            }
+        }
+        return true;
+    case Qt::Key_Escape:
+        // A pop-up or dialog closes itself.
+        if (!m_windows.isEmpty() && !isPanelOpen())
+            return false;
+        // With nothing here to cancel, the window decides what Escape does.
+        if (!isPanelOpen() && !isSignalConnected(QMetaMethod::fromSignal(&AACFocusManager::cancelRequested)))
+            return false;
+        if (!event->isAutoRepeat())
+            cancel();
+        return true;
+    default:
+        return false;
+    }
+}

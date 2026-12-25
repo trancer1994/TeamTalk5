@@ -10,6 +10,7 @@
 #include "AACReplayLastNScreen.h"
 #include "AACSemanticTimelineScreen.h"
 #include "AACKeyButton.h"
+#include "AACTextField.h"
 #include <QFileDialog>
 #include <QFile>
 
@@ -36,14 +37,17 @@ AACConversationRecorderViewer::AACConversationRecorderViewer(
 auto* controls = new QVBoxLayout();
 
 // --- Search bar ---
-auto* searchField = new QLineEdit(this);
+auto* searchField = new AACTextField(m_aac, this);
+searchField->setAccessibleName(tr("Search"));
 auto* searchButton = new AACKeyButton(QString(), m_aac, this);
 searchButton->setText(tr("Search"));
 
-connect(searchButton, &AACKeyButton::keyActivated, this, [this, searchField]() {
+auto search = [this, searchField]() {
     QList<int> hits = m_recorder->searchText(searchField->text());
     rebuildListFromIndices(hits);
-});
+};
+connect(searchButton, &AACKeyButton::keyActivated, this, search);
+connect(searchField, &AACTextField::enterPressed, this, search);
 
 controls->addWidget(searchField);
 controls->addWidget(searchButton);

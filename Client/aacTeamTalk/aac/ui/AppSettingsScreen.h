@@ -2,7 +2,7 @@
 
 #include "AACScreenBase.h"
 
-class QLineEdit;
+class AACTextField;
 class QSpinBox;
 class QComboBox;
 
@@ -28,7 +28,7 @@ private slots:
 
 private:
     // --- Interactive fields ---
-    QLineEdit*  m_nickname      = nullptr;
+    AACTextField* m_nickname      = nullptr;
 
     AACToggle*  m_autoReconnect = nullptr;
 AACToggle* m_helpMode = nullptr;

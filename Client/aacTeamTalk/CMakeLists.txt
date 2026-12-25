@@ -54,14 +54,20 @@ set (SHARED_SOURCES
 # NicknameScreen and models/serverentry.h. Add them here when they are used.
 # The haptics files are included by AACFramework.cpp.
 set (AAC_SOURCES
+  aac/AACAccessibleControls.cpp
+  aac/AACAccessibleControls.h
   aac/AACComboBox.cpp
   aac/AACComboBox.h
+  aac/AACFocusManager.cpp
+  aac/AACFocusManager.h
   aac/AACFramework.cpp
   aac/AACFramework.h
   aac/AACInputController.cpp
   aac/AACInputController.h
   aac/channelinfo.h
   aac/events.h
+  aac/backend/AACSoundDevices.cpp
+  aac/backend/AACSoundDevices.h
   aac/backend/BackendAdapter.cpp
   aac/backend/BackendAdapter.h
   aac/backend/BackendEvents.h
@@ -88,6 +94,7 @@ set (AAC_SOURCES
   aac/core/AACProfile.h
   aac/core/AACProfileConfigTable.h
   aac/core/AACRole.h
+  aac/core/AACSetupConfig.h
   aac/models/AACMessage.h
   aac/models/serverinfo.h
   aac/services/serverservice.cpp
@@ -198,6 +205,10 @@ set (AAC_SOURCES
   aac/ui/ConnectingScreen.h
   aac/ui/InChannelScreen.cpp
   aac/ui/InChannelScreen.h
+  aac/ui/AACMessageLog.cpp
+  aac/ui/AACMessageLog.h
+  aac/ui/UserListWidget.cpp
+  aac/ui/UserListWidget.h
   aac/ui/connect/AACServerDiscoveryScreen.cpp
   aac/ui/connect/AACServerDiscoveryScreen.h
   aac/ui/connect/ConnectionHubScreen.cpp

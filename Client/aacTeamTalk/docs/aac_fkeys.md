@@ -54,7 +54,7 @@ F7 — Clear Message
 
 These keys control voice transmission and audio output.
 
-F8 — Toggle Transmit
+F8 — Toggle Transmit (microphone on or off, in every transmit mode while in a channel)
 F9 — Mute / Unmute Self
 F10 — Silence Output
 F11 — Clear Text Buffer

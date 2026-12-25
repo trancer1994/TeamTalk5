@@ -11,12 +11,11 @@ public:
                          QWidget* parent = nullptr);
 
 signals:
-    void focused();
+    void focused(); // AAC focus, sent by AACFocusManager
     void hovered(AACComboBox* self);
 
 protected:
     void enterEvent(QEnterEvent* event) override;
-    void focusInEvent(QFocusEvent* event) override;
 
 private:
     AACAccessibilityManager* m_aac = nullptr;

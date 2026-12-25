@@ -4,6 +4,7 @@
 #include "AACFramework.h" // for AACAccessibilityManager, AACSpeechEngine, AACMessageHistory
 #include <QHBoxLayout>
 #include <QLabel>
+#include <QRegularExpression>
 
 AACTextBar::AACTextBar(AACAccessibilityManager* mgr, QWidget* parent)
     : QWidget(parent),
@@ -12,7 +13,6 @@ AACTextBar::AACTextBar(AACAccessibilityManager* mgr, QWidget* parent)
       m_history(mgr ? mgr->history() : nullptr)
 {
 setFocusPolicy(Qt::NoFocus);
-setAttribute(Qt::WA_NoFocus);
 
     buildUi();
     connectSignals();
@@ -34,19 +34,21 @@ QString AACTextBar::text() const
 void AACTextBar::setText(const QString& t)
 {
     m_edit->setText(t);
-    emit textChanged(t);
 }
 
 void AACTextBar::buildUi()
 {
     m_edit = new AACTextField(m_mgr, this);
+    m_edit->setSeveralLines(true);
+    m_edit->setEnterSends(true);
+    m_edit->setDoubleSpaceFullStop(true);
+    m_edit->setCursorAlwaysShown(true); // the AAC keyboard and symbols write here too
 
 m_speakBtn = new AACKeyButton(tr("Speak"), m_mgr, this);
 m_stopBtn  = new AACKeyButton(tr("Stop"), m_mgr, this);
 
 m_sayAsTypeToggle = new AACToggle(tr("Speak as you type"), m_mgr, this);
     m_sayAsTypeToggle->setText("🔊");
-    m_sayAsTypeToggle->setCheckable(true);
     m_sayAsTypeToggle->setChecked(m_speech && m_speech->speakAsYouType());
 
     auto* layout = new QHBoxLayout(this);
@@ -64,7 +66,9 @@ connect(m_edit, &AACTextField::cursorMoved, this, &AACTextBar::cursorMoved);
 connect(m_edit, &AACTextField::textChanged, this, &AACTextBar::textChanged);
 connect(m_speakBtn, &AACKeyButton::clicked, this, &AACTextBar::onSpeak);
 connect(m_stopBtn, &AACKeyButton::clicked, this, &AACTextBar::onStop);
-connect(m_edit, &AACTextField::textEdited, this, &AACTextBar::onSpeakAsYouTypeChanged);
+connect(m_edit, &AACTextField::textEdited, this, &AACTextBar::textEdited);
+connect(m_edit, &AACTextField::enterPressed, this, &AACTextBar::enterPressed);
+connect(m_edit, &AACTextField::typed, this, &AACTextBar::onTyped);
 }
 
 void AACTextBar::onSpeak()
@@ -82,23 +86,23 @@ void AACTextBar::onStop()
         m_speech->stop();
 }
 
-void AACTextBar::onSpeakAsYouTypeChanged(const QString& text)
+void AACTextBar::onTyped(const QString& text)
 {
     if (!m_speech)
         return;
 
     if (m_sayAsTypeToggle->isChecked())
-        m_speech->speakLetter(text.right(1));
+        m_speech->speakLetter(text);
 }
 
 void AACTextBar::insertCharacter(QChar ch)
 {
-    int pos = m_edit->cursorPosition();
-    QString t = m_edit->text();
-    t.insert(pos, ch);
-    m_edit->setText(t);
-    m_edit->setCursorPosition(pos + 1);
-    emit textChanged(t);
+    insertText(QString(ch));
+}
+
+void AACTextBar::insertText(const QString& text)
+{
+    m_edit->insertText(text);
 }
 
 void AACTextBar::insertSpace()
@@ -110,43 +114,50 @@ void AACTextBar::insertSpace()
             m_mgr->predictionEngine()->learnUtterance(w);
     }
 
-    // Insert the space...
-    if (m_edit) {
-        int pos = m_edit->cursorPosition();
-        QString t = m_edit->text();
-        t.insert(pos, QLatin1Char(' '));
-        m_edit->setText(t);
-        m_edit->setCursorPosition(pos + 1);
+    m_edit->insertText(QStringLiteral(" "));
+}
 
-        emit textChanged(t);
-    }
+// Double space: "word " becomes "word. ", as one change
+void AACTextBar::replaceSpaceWithFullStop()
+{
+    m_edit->fullStopForDoubleSpace();
 }
 
 void AACTextBar::backspace()
 {
-    int pos = m_edit->cursorPosition();
-    if (pos == 0)
-        return;
-
-    QString t = m_edit->text();
-    t.remove(pos - 1, 1);
-    m_edit->setText(t);
-    m_edit->setCursorPosition(pos - 1);
-    emit textChanged(t);
+    m_edit->deleteLeft();
 }
 
+// The last word of the message, with the space or line break before it
+void AACTextBar::deleteLastWord()
+{
+    static const QRegularExpression word("\\s*\\S+\\s*$");
+    const auto found = word.match(m_edit->text());
+    if (found.hasMatch())
+        m_edit->replaceText(int(found.capturedStart()), int(found.capturedEnd()), QString());
+}
+
+bool AACTextBar::deleteSentence() { return m_edit->deleteSentence(); }
 
 void AACTextBar::appendWord(const QString& word)
 {
-    QString t = m_edit->text();
-    if (!t.isEmpty())
-        t += " ";
-    t += word;
-
-    m_edit->setText(t);
-    m_edit->setCursorPosition(t.length());
-    emit textChanged(t);
+    const QString t = m_edit->text();
+    const bool space = !t.isEmpty() && !t.back().isSpace();
+    m_edit->replaceText(int(t.size()), int(t.size()), space ? QLatin1Char(' ') + word : word);
 }
+
+int AACTextBar::cursorPosition() const { return m_edit->cursorPosition(); }
+void AACTextBar::setCursorPosition(int pos) { m_edit->setCursorPosition(pos); }
+void AACTextBar::moveCursorLeft() { m_edit->moveCursorLeft(); }
+void AACTextBar::moveCursorRight() { m_edit->moveCursorRight(); }
+void AACTextBar::moveCursorWordLeft() { m_edit->moveCursorWordLeft(); }
+void AACTextBar::moveCursorWordRight() { m_edit->moveCursorWordRight(); }
+void AACTextBar::extendSelectionLeft() { m_edit->extendSelectionLeft(); }
+void AACTextBar::extendSelectionRight() { m_edit->extendSelectionRight(); }
+void AACTextBar::extendSelectionWordLeft() { m_edit->extendSelectionWordLeft(); }
+void AACTextBar::extendSelectionWordRight() { m_edit->extendSelectionWordRight(); }
+void AACTextBar::setSemanticTag(const QString& tag) { m_edit->setSemanticTag(tag); }
+
 QString AACTextBar::lastWord() const
 {
     if (!m_edit)
@@ -156,7 +167,7 @@ QString AACTextBar::lastWord() const
     if (t.isEmpty())
         return QString();
 
-    const QStringList parts = t.split(' ', Qt::SkipEmptyParts);
+    const QStringList parts = t.split(QRegularExpression("\\s+"), Qt::SkipEmptyParts);
     return parts.isEmpty() ? QString() : parts.last();
 }
 void AACTextBar::updateCursorBreadcrumb(const QString& token, const QString& tag)

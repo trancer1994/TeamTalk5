@@ -13,8 +13,9 @@ enum class ConnectMode {
     Manual
 };
 
-class QLineEdit;
+class AACTextField;
 class AACKeyButton;
+class QLabel;
 
 class ConnectScreen : public AACScreenBase
 {
@@ -27,6 +28,8 @@ public:
 void showReconnectSpinner();
 void hideReconnectSpinner();
     void setUiEnabled(bool enabled);
+    // Shows what went wrong and says it. An empty message clears it.
+    void setErrorMessage(const QString& message);
 
 protected:
     void keyPressEvent(QKeyEvent* e) override;
@@ -43,10 +46,11 @@ private:
     void speak(const QString& text);
     ConnectMode m_mode = ConnectMode::Manual;
 
-    QLineEdit* m_hostEdit = nullptr;
-    QLineEdit* m_portEdit = nullptr;
-    QLineEdit* m_userEdit = nullptr;
-    QLineEdit* m_passEdit = nullptr;
+    AACTextField* m_hostEdit = nullptr;
+    AACTextField* m_portEdit = nullptr;
+    AACTextField* m_userEdit = nullptr;
+    AACTextField* m_passEdit = nullptr;
+    QLabel* m_errorLabel = nullptr;
 QWidget* m_reconnectOverlay = nullptr;
 QLabel*  m_reconnectLabel   = nullptr;
 

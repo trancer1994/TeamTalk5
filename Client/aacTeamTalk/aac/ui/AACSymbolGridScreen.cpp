@@ -1,5 +1,6 @@
 #include "AACSymbolGridScreen.h"
 #include <QStyle>
+#include "AACFocusManager.h"
 #include "AACKeyButton.h"
 #include "AACSymbolButton.h"
 #include "AACFramework.h"
@@ -27,10 +28,13 @@ connect(keyboardBtn, &AACKeyButton::keyActivated,
         this, [this]() { emit keyboardRequested(); });
 
 // Grid layout
-m_layout = new QGridLayout();
+// AACFocus keeps the arrow keys, Home and End inside it
+auto* grid = new QWidget(this);
+grid->setProperty("aacList", true);
+m_layout = new QGridLayout(grid);
     m_layout->setSpacing(12);
     m_layout->setContentsMargins(12, 12, 12, 12);
-root->addLayout(m_layout);
+root->addWidget(grid);
 
 if (m_aac) {
     connect(m_aac, &AACAccessibilityManager::highContrastChanged,
@@ -144,13 +148,14 @@ void AACSymbolGridScreen::rebuildGrid()
             itemData.label,
             itemData.iconPath,
             m_aac,
-            this
+            m_layout->parentWidget()
         );
 
         connect(btn, &AACSymbolButton::symbolActivated,
                 this, &AACSymbolGridScreen::onSymbolClicked);
 
         m_layout->addWidget(btn, row, col);
+        btn->show();
         m_buttons.append(btn);
 
         col++;
@@ -159,6 +164,7 @@ void AACSymbolGridScreen::rebuildGrid()
             row++;
         }
     }
+    m_aac->focusManager()->controlsChanged();
 }
 
 void AACSymbolGridScreen::publishScanningLayout()
@@ -204,17 +210,7 @@ void AACSymbolGridScreen::onSymbolClicked(const QString& label)
 }
 void AACSymbolGridScreen::advanceSymbolHighlight()
 {
-    static int idx = -1;
-
-    // Clear previous highlight
-    if (idx >= 0 && idx < m_buttons.size())
-        m_buttons[idx]->setHighlighted(false);
-
-    // Advance
-    idx++;
-    if (idx >= m_buttons.size())
-        idx = 0;
-
-    // Highlight new
-    m_buttons[idx]->setHighlighted(true);
+    // Scanning moves AACFocus, so there is only one position
+    if (isVisible())
+        m_aac->focusManager()->next();
 }

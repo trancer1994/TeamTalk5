@@ -92,11 +92,6 @@ void SipPuffManager::activateQt()
 {
 m_qt = new SipPuffQtDevice(m_controller, this);
 
-    // Example: keyboard simulation
-    connect(qApp, &QApplication::focusChanged, this, [this] {
-        emit m_qt->sip();
-    });
-
     // Example: gamepad
     connect(gamepad, &QGamepad::buttonAChanged, this, [this](bool pressed){
         if (pressed) emit m_qt->sip();

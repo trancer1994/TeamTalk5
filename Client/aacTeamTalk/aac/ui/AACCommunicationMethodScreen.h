@@ -1,7 +1,6 @@
 #pragma once
 #include "AACScreenBase.h"
-
-enum class CommMethod { TouchClick, GazeDwell, SwitchScanning };
+#include "core/AACSetupConfig.h"
 
 class AACCommunicationMethodScreen : public AACScreenBase
 {

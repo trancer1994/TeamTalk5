@@ -1,9 +1,9 @@
 #include "NicknameScreen.h"
 #include "AACKeyButton.h"
+#include "AACTextField.h"
 #include <QVBoxLayout>
 #include <QHBoxLayout>
 #include <QLabel>
-#include <QLineEdit>
 
 NicknameScreen::NicknameScreen(AACAccessibilityManager* aac, QWidget* parent)
     : AACScreenBase(aac, parent)
@@ -12,7 +12,8 @@ NicknameScreen::NicknameScreen(AACAccessibilityManager* aac, QWidget* parent)
     auto* label = new QLabel(tr("Nickname"), this);
     main->addWidget(label);
 
-    m_edit = new QLineEdit(this);
+    m_edit = new AACTextField(aac, this);
+    m_edit->setAccessibleName(label->text());
     main->addWidget(m_edit);
 
     auto* row = new QHBoxLayout();
@@ -22,9 +23,11 @@ NicknameScreen::NicknameScreen(AACAccessibilityManager* aac, QWidget* parent)
     row->addWidget(m_cancelBtn);
     main->addLayout(row);
 
-    connect(m_okBtn, &AACKeyButton::keyActivated, this, [this]() {
+    auto finish = [this]() {
         emit nicknameChosen(m_edit->text());
-    });
+    };
+    connect(m_okBtn, &AACKeyButton::keyActivated, this, finish);
+    connect(m_edit, &AACTextField::enterPressed, this, finish);
     connect(m_cancelBtn, &AACKeyButton::keyActivated, this, [this]() {
         emit cancelled();
     });

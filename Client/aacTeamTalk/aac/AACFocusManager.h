@@ -1,0 +1,148 @@
+#pragma once
+
+#include <QHash>
+#include <QObject>
+#include <QPointer>
+#include <QVector>
+#include <QWidget>
+#include <functional>
+
+class QEvent;
+class QKeyEvent;
+class AACTextField;
+
+// The one AAC focus for the whole app. It replaces Qt focus completely:
+// no control ever has Qt focus, and only this class decides where the person is.
+// Keyboard, switches, dwell and eye gaze all end up in the same few actions.
+//
+// A container with the property "aacList" set to true is a list. Up, Down, Home and End
+// stay inside it. Tab, and Control with Home or End, leave it. If it is set to "rows",
+// End goes to the first control of the last row, such as a person and not their volume.
+//
+// The app's own pop-ups and dialogs are followed automatically while they are open.
+class AACFocusManager : public QObject
+{
+    Q_OBJECT
+public:
+    using Rows = QVector<QVector<QWidget*>>;
+
+    explicit AACFocusManager(QObject* parent = nullptr);
+
+    // The main window. It receives every key press and all dictated text.
+    void setWindow(QWidget* window);
+
+    // Gives a screen or panel its controls, in order. Call it again when they change.
+    void setControls(QWidget* root, const Rows& rows);
+    // The same, for a screen whose controls come and go. It is asked before every move.
+    void setControls(QWidget* root, std::function<Rows()> source);
+    // Arranges controls into rows by where they are on the screen.
+    static Rows rowsFor(const QList<QWidget*>& controls);
+    // Every control inside a screen, for screens that do not list their own.
+    static QList<QWidget*> controlsIn(QWidget* root);
+
+    // Call this after a screen has changed its controls. If the current one has gone,
+    // focus moves to the nearest one left.
+    void controlsChanged();
+
+    // Shows AAC focus on a screen: the control last used there, or the first one.
+    void enterScreen(QWidget* screen);
+    // The next visit to this screen starts at its first control, with no panel open.
+    void forgetScreen(QWidget* screen);
+
+    // A panel keeps focus inside it until it closes. Focus then goes back to where it was.
+    void openPanel(QWidget* panel, const Rows& rows);
+    void closePanel();
+    bool isPanelOpen() const;
+
+    QWidget* current() const;
+    void focusOn(QWidget* control);
+    // True if the control is on the current screen or panel and can be used now.
+    bool canFocus(QWidget* control);
+
+    void next();
+    void previous();
+    void up();
+    void down();
+    void left();
+    void right();
+    // The first and last control on the screen.
+    void first();
+    void last();
+    void choose();
+    void cancel();
+    // Presses a button in the one way every kind of input uses.
+    static void press(QWidget* button);
+
+    // Tells the screen reader something that is not a change of focus.
+    void announce(const QString& message);
+    // Says what was just typed, pasted or dictated, or deleted. Never call these for passwords.
+    void announceTyped(const QString& text);
+    void announceDeleted(const QString& text);
+    // The words for a piece of text. A space, capital or full stop on its own gets a name.
+    static QString spokenText(const QString& text);
+
+    // Lets the current screen take typed text before it is used for moving.
+    std::function<bool(QKeyEvent*)> textHandler;
+
+    // True if this control has AAC focus and the window is active.
+    static bool hasFocus(const QWidget* control);
+
+signals:
+    void focusChanged(QWidget* control);
+    void wrapped();
+    void cancelRequested();
+
+protected:
+    bool eventFilter(QObject* object, QEvent* event) override;
+
+private:
+    struct Layer {
+        QPointer<QWidget> root;
+        QVector<QVector<QPointer<QWidget>>> rows;
+        std::function<Rows()> source;
+        QPointer<QWidget> current;
+        int index = 0;
+    };
+
+    Layer* top();
+    const Layer* top() const;
+    static bool usable(const Layer& layer, const QWidget* control);
+    static QVector<QWidget*> flat(const Layer& layer);
+    static void setRows(Layer& layer, const Rows& rows);
+    static bool position(const Layer& layer, int& row, int& column);
+    void moveTo(QWidget* control);
+    void moveBy(int step);
+    void moveRow(int step, const QWidget* inside = nullptr);
+    void moveToEnd(bool last, const QWidget* inside);
+    static QWidget* listAround(QWidget* control);
+    void moveColumn(int step);
+    void repair();
+    void refresh();
+    void tellScreenReader();
+    static void showFocus(QWidget* control, bool on);
+    static AACTextField* textBox(QWidget* control);
+    void finishWriting();
+    bool passToControl(QKeyEvent* event);
+    bool passTextInput(QEvent* event);
+    bool handleKey(QKeyEvent* event);
+
+    // A pop-up or dialog of ours, and the screen to go back to when it closes.
+    struct OpenWindow {
+        QPointer<QWidget> window;
+        QPointer<QWidget> screenBehind;
+    };
+    QWidget* activeWindow() const;
+    void windowOpened(QWidget* window);
+    void windowClosed(QWidget* window);
+    QVector<OpenWindow> m_windows;
+
+    // Enter or Space being held on a button with a long press
+    void stopHolding(const char* how);
+    QPointer<QWidget> m_holding;
+    int m_holdKey = 0;
+
+    QPointer<QWidget> m_window;
+    bool m_passing = false;
+    QPointer<QWidget> m_screen;
+    QHash<QWidget*, QVector<Layer>> m_layers;
+};

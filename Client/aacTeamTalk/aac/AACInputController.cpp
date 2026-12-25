@@ -1,4 +1,5 @@
 #include "AACInputController.h"
+#include "AACFocusManager.h"
 #include "AACFramework.h"
 #include "AACElementRegistry.h"
 #include "AACKeyButton.h"
@@ -6,10 +7,11 @@
 
 #include <QGridLayout>
 #include <QHBoxLayout>
+#include <QPointer>
 #include <QDebug>
 
 // Simple map between AACNode and AACKeyButton (Qt side)
-static QHash<AACNode*, AACKeyButton*> g_nodeToButton;
+static QHash<AACNode*, QPointer<AACKeyButton>> g_nodeToButton;
 
 AACInputController::AACInputController(AACAccessibilityManager* accessibility,
                                        QObject* parent)
@@ -25,6 +27,19 @@ AACInputController::AACInputController(AACAccessibilityManager* accessibility,
     //
     // Wire core callbacks to Qt signals
     //
+    m_core.readFocus = [this]() { return readFocus(); };
+    m_core.focusNode = [this](AACNode* node) { return focusNode(node); };
+
+    // If something else moves AACFocus, a dwell that was running must not press the new control
+    if (focus()) {
+        connect(focus(), &AACFocusManager::focusChanged, this, [this]() {
+            if (m_movingFocus)
+                return;
+            m_dwellTimer.stop();
+            m_core.dwellOriginNode = nullptr;
+        });
+    }
+
     m_core.onHighlightChanged = [this](AACNode* node) {
         QWidget* w = nodeToWidget(node);
 
@@ -69,6 +84,11 @@ if (m_core.dwellEnabled &&
     m_dwellElapsed.restart();      // NEW: track elapsed dwell time
     m_dwellTimer.start(30);        // NEW: tick every 30ms instead of once
 }
+    };
+
+    m_core.onChoose = [this](AACNode* node) {
+        if (auto* btn = qobject_cast<AACKeyButton*>(nodeToWidget(node)))
+            btn->choose();
     };
 
     m_core.onActivationRequested = [this](AACNode* node) {
@@ -126,6 +146,58 @@ m_core.onMotorPlanConfirm = [this](const QString& phrase) {
 }
 
 //
+// AACFocus
+//
+AACFocusManager* AACInputController::focus() const
+{
+    return m_accessibility ? m_accessibility->focusManager() : nullptr;
+}
+
+bool AACInputController::readFocus()
+{
+    QWidget* current = focus() ? focus()->current() : nullptr;
+    if (!current)
+        return false;
+    for (int r = 0; r < m_core.layout.size(); ++r) {
+        for (int c = 0; c < m_core.layout[r].size(); ++c) {
+            if (nodeToWidget(m_core.layout[r][c]) == current) {
+                m_core.row = r;
+                m_core.col = c;
+                return true;
+            }
+        }
+    }
+    return false;
+}
+
+bool AACInputController::focusNode(AACNode* node)
+{
+    QWidget* w = nodeToWidget(node);
+    if (!w || !focus())
+        return false;
+    if (focus()->current() != w) {
+        m_movingFocus = true;
+        focus()->focusOn(w);
+        m_movingFocus = false;
+    }
+    if (focus()->current() == w)
+        return true;
+    readFocus(); // it could not have focus, so stay where AACFocus is
+    return false;
+}
+
+void AACInputController::moveFocus(void (AACFocusManager::*step)())
+{
+    if (!focus())
+        return;
+    m_movingFocus = true;
+    (focus()->*step)();
+    m_movingFocus = false;
+    if (readFocus())
+        m_core.updateHighlight();
+}
+
+//
 // Qt ↔ AAC mapping
 //
 AACNode* AACInputController::widgetToNode(QWidget* w)
@@ -152,7 +224,7 @@ QWidget* AACInputController::nodeToWidget(AACNode* n)
     if (n->widget)
         return n->widget;
 
-    return g_nodeToButton.value(n, nullptr);
+    return g_nodeToButton.value(n).data();
 }
 
 void AACInputController::rebuildCoreLayout(QGridLayout* grid,
@@ -458,7 +530,7 @@ void AACInputController::rebuildCoreLayout(QGridLayout* grid,
     m_core.col = 0;
     m_core.applyProfileSettings();
     m_core.applySafetyModes();
-    m_core.updateHighlight();
+    readFocus(); // a new layout does not move the person
 }
 
 //
@@ -496,31 +568,34 @@ void AACInputController::handleIntent(InputIntent intent)
     case InputIntent::MoveNext:
         m_dwellTimer.stop();   // ⭐ REQUIRED
         m_core.setState(Core::ControllerState::Navigation);
-        m_core.moveRight();
+        moveFocus(&AACFocusManager::next);
         break;
 
     case InputIntent::MovePrev:
         m_dwellTimer.stop();   // ⭐ REQUIRED
         m_core.setState(Core::ControllerState::Navigation);
-        m_core.moveLeft();
+        moveFocus(&AACFocusManager::previous);
         break;
 
     case InputIntent::MoveUp:
         m_dwellTimer.stop();   // ⭐ REQUIRED
         m_core.setState(Core::ControllerState::Navigation);
-        m_core.moveUp();
+        moveFocus(&AACFocusManager::up);
         break;
 
     case InputIntent::MoveDown:
         m_dwellTimer.stop();   // ⭐ REQUIRED
         m_core.setState(Core::ControllerState::Navigation);
-        m_core.moveDown();
+        moveFocus(&AACFocusManager::down);
         break;
 
     case InputIntent::Activate:
         m_dwellTimer.stop();   // ⭐ REQUIRED
         m_core.setState(Core::ControllerState::Navigation);
-        m_core.activateCurrent();
+        if (readFocus())
+            m_core.activateCurrent();
+        else if (focus())
+            focus()->choose(); // a control outside this layout
         break;
 
     case InputIntent::Cancel:
@@ -546,6 +621,10 @@ m_core.dwellOriginNode = nullptr;
 void AACInputController::handleHoverKey(AACKeyButton* btn)
 {
     if (!btn)
+        return;
+
+    // Pointing only moves AACFocus for people who use dwell
+    if (!m_core.dwellEnabled && !(m_accessibility && m_accessibility->modes().dwell))
         return;
 
     // Convert button → AACNode
@@ -655,6 +734,13 @@ void AACInputController::setSwitchControlEnabled(bool enabled)
 //
 void AACInputController::onDwellTimeout()
 {
+    // Never press something the person was not dwelling on
+    if (!readFocus()) {
+        m_dwellTimer.stop();
+        m_core.dwellOriginNode = nullptr;
+        return;
+    }
+
     // --- Semantic‑Aware Dwell Timing ---
     AACNode* node = m_core.layout[m_core.row][m_core.col];
     int dwellMs = m_core.dwellTimeMs;
@@ -799,7 +885,21 @@ float p = float(m_dwellElapsed.elapsed()) / float(dwellMs);
 void AACInputController::onScanStepTimeout()
 {
     m_dwellTimer.stop();
-    m_core.advanceScanPosition();
+    if (!readFocus()) {
+        moveFocus(&AACFocusManager::next); // a control outside this layout
+        return;
+    }
+
+    // Move on from where AACFocus is, passing anything that cannot be used now
+    int tries = 0;
+    for (const auto& cells : m_core.layout)
+        tries += int(cells.size());
+    do {
+        m_core.advanceScanPosition();
+        m_core.clampPosition();
+    } while (--tries > 0
+             && !(m_core.col < m_core.layout[m_core.row].size()
+                  && focus()->canFocus(nodeToWidget(m_core.layout[m_core.row][m_core.col]))));
     m_core.updateHighlight();
 
     // --- Semantic‑Aware Scan Speed ---
@@ -931,6 +1031,10 @@ void AACInputController::Core::updateHighlight()
     }
 
     if (!node)
+        return;
+
+    // --- AACFocus moves first. If it can't go there, nothing is highlighted ---
+    if (focusNode && !focusNode(node))
         return;
 
     // --- Item highlight callback ---
@@ -1134,6 +1238,8 @@ navigationHistory.append({row, col});
 
 void AACInputController::Core::moveLeft()
 {
+    if (readFocus && !readFocus())
+        return;
     --col;
     clampPosition();
     updateHighlight();
@@ -1141,6 +1247,8 @@ void AACInputController::Core::moveLeft()
 
 void AACInputController::Core::moveRight()
 {
+    if (readFocus && !readFocus())
+        return;
     ++col;
     clampPosition();
     updateHighlight();
@@ -1148,6 +1256,8 @@ void AACInputController::Core::moveRight()
 
 void AACInputController::Core::moveUp()
 {
+    if (readFocus && !readFocus())
+        return;
     --row;
     clampPosition();
     updateHighlight();
@@ -1155,6 +1265,8 @@ void AACInputController::Core::moveUp()
 
 void AACInputController::Core::moveDown()
 {
+    if (readFocus && !readFocus())
+        return;
     ++row;
     clampPosition();
     updateHighlight();
@@ -1162,6 +1274,8 @@ void AACInputController::Core::moveDown()
 
 void AACInputController::Core::activateCurrent()
 {
+    if (readFocus && !readFocus())
+        return;
     clampPosition();
 
     if (row < 0 || row >= layout.size())
@@ -1220,14 +1334,14 @@ if (semantics.contains(node)) {
     const auto& d = semantics[node];
 
     if (d.tag == "control_word_left") {
-        if (onActivationRequested)
-            onActivationRequested(node);  // triggers AACKeyboardScreen
+        if (onChoose)
+            onChoose(node);
         return;
     }
 
     if (d.tag == "control_word_right") {
-        if (onActivationRequested)
-            onActivationRequested(node);
+        if (onChoose)
+            onChoose(node);
         return;
     }
 }
@@ -1244,13 +1358,13 @@ if (semantics.contains(node)) {
         return;
     }
 }
-    // Actual activation
-    if (onActivationRequested)
-        onActivationRequested(node);
-    if (onItemActivated)
-        onItemActivated(node);
+    // Press the button, exactly as Enter, a click or a touch would
+    const int countedBefore = usage.totalActivations;
+    if (onChoose)
+        onChoose(node);
 
-    if (semantics.contains(node)) {
+    // Some buttons report back here when pressed, and have been counted already
+    if (usage.totalActivations == countedBefore && semantics.contains(node)) {
         const auto& d = semantics[node];
         usage.totalActivations++;
         usage.activationsByTag[d.tag]++;
@@ -1957,7 +2071,8 @@ void AACInputController::Core::compileLayoutFromGrid(const AACGrid& grid)
     row = 0;
     col = 0;
     notifyLayoutChanged();
-    updateHighlight();
+    if (readFocus)
+        readFocus();
 }
 
 void AACInputController::Core::compileLayoutFromStrip(const AACStrip& strip)
@@ -1967,7 +2082,8 @@ void AACInputController::Core::compileLayoutFromStrip(const AACStrip& strip)
     row = 0;
     col = 0;
     notifyLayoutChanged();
-    updateHighlight();
+    if (readFocus)
+        readFocus();
 }
 
 void AACInputController::Core::compileLayoutFromJson(const QString& jsonText)

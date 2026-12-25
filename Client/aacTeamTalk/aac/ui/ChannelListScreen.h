@@ -1,12 +1,9 @@
 #pragma once
 #include "AACScreenBase.h"
-
-struct ChannelInfo {
-    QString id;
-    QString name;
-};
+#include "aac/channelinfo.h"
 
 class AACKeyButton;
+class QVBoxLayout;
 
 class ChannelListScreen : public AACScreenBase
 {
@@ -14,6 +11,7 @@ class ChannelListScreen : public AACScreenBase
 public:
     explicit ChannelListScreen(AACAccessibilityManager* aac, QWidget* parent = nullptr);
 
+    QString contextualHelp() const override;
     void setChannels(const QList<ChannelInfo>& channels);
 
 signals:
@@ -27,6 +25,6 @@ protected:
 private:
     QList<ChannelInfo> m_channels;
     QVector<AACKeyButton*> m_channelButtons;
-int m_currentIndex = -1;
+    QVBoxLayout* m_list = nullptr;
     void announceChannelCount(int count);
 };

@@ -1,6 +1,7 @@
 #include "AACScreenBase.h"
 #include "AACFramework.h"
 #include "AACElementRegistry.h"
+#include "AACFocusManager.h"
 #include <QKeyEvent>
 
 AACScreenBase::AACScreenBase(AACAccessibilityManager* aac,
@@ -44,7 +45,7 @@ QString help = contextualHelp();
 
 // If helpMode is on, override with AAC metadata for focused widget
 if (m_aac->modes().helpMode) {
-    QWidget* f = focusWidget();
+    QWidget* f = m_aac->focusManager()->current();
     if (f && m_aac->registry()) {
         AACElementMetadata md = m_aac->registry()->metadata(f);
         if (!md.helpText.isEmpty())

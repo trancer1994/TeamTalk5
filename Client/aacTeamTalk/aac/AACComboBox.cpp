@@ -5,14 +5,13 @@
 #include "AACFramework.h"
 
 #include <QEnterEvent>
-#include <QFocusEvent>
 
 AACComboBox::AACComboBox(AACAccessibilityManager* aac,
                          QWidget* parent)
     : QComboBox(parent)
     , m_aac(aac)
 {
-    setFocusPolicy(Qt::StrongFocus);
+    setFocusPolicy(Qt::NoFocus);
 }
 
 void AACComboBox::enterEvent(QEnterEvent* event)
@@ -41,10 +40,4 @@ void AACComboBox::enterEvent(QEnterEvent* event)
     {
         m_aac->inputController()->startDwellOn(this);
     }
-}
-
-void AACComboBox::focusInEvent(QFocusEvent* event)
-{
-    emit focused();
-    QComboBox::focusInEvent(event);
 }

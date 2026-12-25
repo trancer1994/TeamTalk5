@@ -1,20 +1,44 @@
 #include "BackendAdapter.h"
 #include "aac/core/AACMessageCodec.h"
 #include "AACFramework.h"
+#include "utilsound.h"
+#include "utiltt.h"
+#include <QCoreApplication>
 #include <QTextStream>
-#include <cstring>
+#include <algorithm>
+#include <utility>
 
 BackendAdapter::BackendAdapter(QObject* parent)
     : QObject(parent)
 {
     // Initialise TeamTalk instance
     m_tt = TT_InitTeamTalkPoll();
+    TT_EnableWholeTextMessages(m_tt, TRUE);
 
     // Auto‑silence timer
     m_autoSilenceTimer = new QTimer(this);
     m_autoSilenceTimer->setInterval(1000); // 1s tick
     connect(m_autoSilenceTimer, &QTimer::timeout,
             this, &BackendAdapter::onAutoSilenceTick);
+
+    // Plugging in one device gives several events, so wait for the last one
+    m_sound = std::make_unique<AACSoundDevices>(m_tt);
+    m_soundTimer = new QTimer(this);
+    m_soundTimer->setSingleShot(true);
+    m_soundTimer->setInterval(500);
+    connect(m_soundTimer, &QTimer::timeout,
+            this, &BackendAdapter::openSoundDevices);
+
+    // The first time as soon as the application is ready to hear the result
+    QTimer::singleShot(0, this, &BackendAdapter::openSoundDevices);
+}
+
+BackendAdapter::~BackendAdapter()
+{
+    // Lets go of the microphone and speakers
+    m_sound->close();
+    if (m_tt)
+        TT_CloseTeamTalk(m_tt);
 }
 
 //
@@ -23,35 +47,35 @@ BackendAdapter::BackendAdapter(QObject* parent)
 // ------------------------------------------------------------
 //
 
-void BackendAdapter::connectToServer(const QString& host, int port, const QString& username)
+void BackendAdapter::connectToServer(const QString& host, int port,
+                                     const QString& username, const QString& password)
 {
     if (!m_tt)
         return;
 
-    m_lastHost     = host;
-    m_lastPort     = port;
-    m_lastUsername = username;
-    m_state.username = username;
+    if (TT_GetFlags(m_tt) & CLIENT_CONNECTION)
+        disconnectFromServer();
+
+    m_login = {host, port, username, password};
 
     log(QString("Connecting to %1:%2 as %3")
         .arg(host).arg(port).arg(username));
 
-    TT_Connect(
-        m_tt,
-        host.toUtf8().constData(),
-        port,
-        0, 0,
-        username.toUtf8().constData(),
-        ""
-    );
+    emit connectionStateChanged(ConnectionState::Connecting);
+
+    // Logs in once CLIENTEVENT_CON_SUCCESS arrives
+    if (!TT_Connect(m_tt, _W(host), port, port, 0, 0, FALSE))
+        connectionFailed(tr("Could not find the server. Please check its address."));
 }
 
 void BackendAdapter::reconnectLastServer()
 {
-    if (m_lastHost.isEmpty() || m_lastPort == 0 || m_lastUsername.isEmpty())
+    if (!m_aacFramework || !m_aacFramework->accessibilityManager())
         return;
 
-    connectToServer(m_lastHost, m_lastPort, m_lastUsername);
+    const auto* acc = m_aacFramework->accessibilityManager();
+    if (!acc->lastHost().isEmpty())
+        connectToServer(acc->lastHost(), acc->lastPort(), acc->lastUsername(), acc->lastPassword());
 }
 
 void BackendAdapter::disconnectFromServer()
@@ -60,8 +84,80 @@ void BackendAdapter::disconnectFromServer()
         return;
 
     log("Disconnecting from server");
+    const bool connected = TT_GetFlags(m_tt) & CLIENT_CONNECTION;
+    m_connectionLost = false;
+    forgetServer();
+
+    // TeamTalk does not tell us when we disconnect ourselves
+    if (connected)
+        emit connectionStateChanged(ConnectionState::Disconnected);
+}
+
+void BackendAdapter::shutdown()
+{
+    disconnectFromServer();
+    m_soundTimer->stop();
+    m_sound->close();
+}
+
+void BackendAdapter::onLoggedIn()
+{
+    m_loginCommand = 0;
+    log("Logged in");
+
+    // Only remember a server which let us in
+    if (m_aacFramework && m_aacFramework->accessibilityManager()) {
+        auto* acc = m_aacFramework->accessibilityManager();
+        acc->setLastHost(m_login.host);
+        acc->setLastPort(static_cast<quint16>(m_login.port));
+        acc->setLastUsername(m_login.username);
+        acc->setLastPassword(m_login.password);
+        acc->saveProfile();
+    }
+
+    if (std::exchange(m_connectionLost, false) &&
+        m_aacFramework && m_aacFramework->earcons() &&
+        !m_aacFramework->modes().fatigueMode)
+        m_aacFramework->earcons()->playConnectionRestored();
+
+    emit connectionStateChanged(ConnectionState::Connected);
+}
+
+// Could not get in
+void BackendAdapter::connectionFailed(const QString& reason)
+{
+    forgetServer();
+    reportError(reason);
+    emit connectionStateChanged(ConnectionState::Error);
+}
+
+// Was in, and now is not
+void BackendAdapter::connectionEnded(const QString& reason)
+{
+    m_connectionLost = true;
+    forgetServer();
+
+    if (m_aacFramework && m_aacFramework->earcons() &&
+        !m_aacFramework->modes().fatigueMode)
+        m_aacFramework->earcons()->playConnectionLost();
+
+    reportError(reason);
+    emit connectionStateChanged(ConnectionState::Disconnected);
+}
+
+void BackendAdapter::forgetServer()
+{
     TT_Disconnect(m_tt);
+    m_loginCommand = 0;
+    m_joinCommand = 0;
+    m_leaveCommand = 0;
+    m_leaveReason.clear();
+    m_removedFromServer = false;
+    m_joinedChannel = false;
     m_users.clear();
+    sendChannelUsers();
+    updateSelfVoice();
+    giveBackMessagesOnTheWay();
 }
 
 //
@@ -75,27 +171,212 @@ void BackendAdapter::refreshChannels()
     if (!m_tt)
         return;
 
-    log("Requesting channel list");
-    TT_DoChannelList(m_tt);
+    // TeamTalk keeps the list up to date by itself. It is only sent on when
+    // asked for, because showing it takes people away from what they are doing.
+    INT32 count = 0;
+    TT_GetServerChannels(m_tt, nullptr, &count);
+    QList<Channel> channels(std::max(count, 0));
+    if (count > 0 && !TT_GetServerChannels(m_tt, channels.data(), &count))
+        count = 0;
+    channels.resize(std::min<qsizetype>(count, channels.size()));
+
+    // Each channel is followed by the channels inside it
+    QList<ChannelInfo> list;
+    const auto addInside = [&](const auto& self, int parentId) -> void {
+        for (const Channel& channel : std::as_const(channels)) {
+            if (channel.nParentID != parentId || channel.nChannelID == parentId)
+                continue;
+
+            ChannelInfo info;
+            info.id = QString::number(channel.nChannelID);
+            info.name = channelName(channel.nChannelID);
+            list.append(info);
+            self(self, channel.nChannelID);
+        }
+    };
+    addInside(addInside, 0);
+
+    emit channelsEnumerated(list);
 }
 
-void BackendAdapter::joinChannel(int channelId)
+void BackendAdapter::joinChannel(const QString& channelId, const QString& password)
+{
+    joinChannel(channelId.toInt(), password);
+}
+
+void BackendAdapter::joinChannel(int channelId, const QString& password)
 {
     if (!m_tt)
         return;
 
+    Channel channel = {};
+    if (!TT_GetChannel(m_tt, channelId, &channel)) {
+        reportError(mapErrorCode(CMDERR_CHANNEL_NOT_FOUND));
+        return;
+    }
+
+    if (channel.bPassword && password.isEmpty()) {
+        emit channelPasswordRequired(QString::number(channelId));
+        return;
+    }
+
     log(QString("Joining channel %1").arg(channelId));
-    TT_JoinChannelByID(m_tt, channelId, "");
+    m_joinCommand = std::max(0, TT_DoJoinChannelByID(m_tt, channelId, _W(password)));
+    if (m_joinCommand == 0)
+        reportError(mapErrorCode(CMDERR_NOT_LOGGEDIN));
 }
 
 void BackendAdapter::leaveChannel()
 {
-    if (!m_tt)
+    if (!m_tt || currentChannelId() <= 0)
         return;
 
-    m_userInitiatedLeave = true;
     log("Leaving channel");
-    TT_LeaveChannel(m_tt);
+    m_leaveCommand = std::max(0, TT_DoLeaveChannel(m_tt));
+}
+
+int BackendAdapter::currentChannelId() const
+{
+    return m_tt ? TT_GetMyChannelID(m_tt) : 0;
+}
+
+QString BackendAdapter::channelName(int channelId) const
+{
+    Channel channel = {};
+    if (!m_tt || !TT_GetChannel(m_tt, channelId, &channel))
+        return QString();
+    if (channel.szName[0])
+        return _Q(channel.szName);
+
+    // The first channel has no name of its own, so use the server's
+    ServerProperties server = {};
+    if (TT_GetServerProperties(m_tt, &server) && server.szServerName[0])
+        return _Q(server.szServerName);
+    return tr("Main channel");
+}
+
+QList<ChannelUser> BackendAdapter::channelUsers() const
+{
+    QList<ChannelUser> users;
+    const int channelId = currentChannelId();
+    if (channelId <= 0)
+        return users;
+
+    for (const auto& user : m_users)
+        if (user.channelId == channelId)
+            users.append({user.userId, user.username, user.userId == selfUserId()});
+    return users;
+}
+
+void BackendAdapter::sendChannelUsers()
+{
+    // Wait until everybody who was already there is known
+    if (!m_joinedChannel)
+        emit channelUsersChanged(channelUsers());
+}
+
+int BackendAdapter::selfUserId() const
+{
+    return m_tt ? TT_GetMyUserID(m_tt) : 0;
+}
+
+QString BackendAdapter::selfNickname() const
+{
+    return usernameForId(selfUserId());
+}
+
+void BackendAdapter::onUserJoined(const User& user)
+{
+    const QString name = nameOf(user);
+    upsertUser(user.nUserID, name, user.nChannelID);
+
+    if (user.nUserID == selfUserId()) {
+        Channel channel = {};
+        if (TT_GetChannel(m_tt, user.nChannelID, &channel))
+            m_sound->enterChannel(channel);
+
+        if (m_aacFramework && m_aacFramework->earcons() &&
+            !m_aacFramework->modes().fatigueMode)
+            m_aacFramework->earcons()->playUserJoin();
+
+        // If somebody moved us, there is no command to wait for
+        m_joinedChannel = true;
+        if (m_joinCommand == 0)
+            onJoinFinished();
+        return;
+    }
+
+    // AAC: restore per-user volume on join (keyed by username)
+    if (m_aacFramework && m_aacFramework->accessibilityManager()) {
+        const auto volumes = m_aacFramework->accessibilityManager()->allUserVolumes();
+        if (volumes.contains(name))
+            setUserVolume(user.nUserID, volumes.value(name));
+    }
+
+    // While we are joining, TeamTalk tells us who was already there
+    if (user.nChannelID == currentChannelId() && m_joinCommand == 0) {
+        sendChannelUsers();
+        emit userJoinedAAC(name);
+    }
+}
+
+void BackendAdapter::onJoinFinished()
+{
+    m_joinCommand = 0;
+    if (!std::exchange(m_joinedChannel, false))
+        return;
+
+    const int channelId = currentChannelId();
+    sendChannelUsers();
+    emit channelEvent({ChannelEventType::Joined, channelId});
+    emit channelJoined(QString::number(channelId));
+    updateSelfVoice();
+}
+
+void BackendAdapter::onUserLeft(const User& user, int channelId)
+{
+    if (user.nUserID != selfUserId()) {
+        // Still on the server, so private messages can still reach them
+        upsertUser(user.nUserID, nameOf(user), 0);
+        if (channelId == currentChannelId()) {
+            sendChannelUsers();
+            emit userLeftAAC(nameOf(user));
+        }
+        return;
+    }
+
+    upsertUser(user.nUserID, nameOf(user), 0);
+    m_joinedChannel = false;
+    sendChannelUsers();
+    updateSelfVoice();
+
+    // The connection ends next, and says why
+    if (m_removedFromServer) {
+        emit channelEvent({ChannelEventType::Left, channelId});
+        return;
+    }
+
+    const QString reason = std::exchange(m_leaveReason, QString());
+
+    // Joining another channel also leaves this one
+    if (reason.isEmpty() && (m_leaveCommand > 0 || m_joinCommand > 0)) {
+        if (m_leaveCommand > 0 && m_aacFramework && m_aacFramework->earcons() &&
+            !m_aacFramework->modes().fatigueMode)
+            m_aacFramework->earcons()->playUserLeave();
+
+        emit channelEvent({ChannelEventType::Left, channelId});
+        return;
+    }
+
+    emit channelForcedLeave(reason.isEmpty() ? tr("Channel closed") : reason);
+}
+
+void BackendAdapter::onKicked(bool fromChannel)
+{
+    // TeamTalk then tells us that we left
+    m_removedFromServer = !fromChannel;
+    m_leaveReason = fromChannel ? tr("You were removed from the channel.")
+                                : tr("You were removed from the server.");
 }
 
 //
@@ -113,41 +394,30 @@ void BackendAdapter::setTransmitMode(AACTransmitMode mode)
     if (m_mode == AACTransmitMode::AutoSilence &&
         mode != AACTransmitMode::AutoSilence)
     {
-        m_autoSilenceTimer->stop();
-        m_autoSilenceElapsedMs = 0;
         setTransmitEnabled(false);
     }
 
     m_mode = mode;
 
-    // Reset Auto‑Silence state
-    m_autoSilenceTimer->stop();
-    m_autoSilenceElapsedMs = 0;
-
-    switch (mode) {
-
-    case AACTransmitMode::TapToToggle:
+    // Voice activation and the other modes switch the microphone in different ways
+    if (mode == AACTransmitMode::VoiceActivation)
+        TT_EnableVoiceTransmission(m_tt, false);
+    else
         TT_EnableVoiceActivation(m_tt, false);
-        setTransmitEnabled(false);
-        break;
 
-    case AACTransmitMode::Continuous:
-        TT_EnableVoiceActivation(m_tt, false);
-        setTransmitEnabled(true);
-        break;
+    // Only Toggle transmit waits for you to turn the microphone on
+    setTransmitEnabled(mode != AACTransmitMode::TapToToggle);
+    updateSelfVoice();
+}
 
-    case AACTransmitMode::VoiceActivation:
-        TT_EnableVoiceActivation(m_tt, true);
-        setTransmitEnabled(false);
-        break;
+bool BackendAdapter::transmitEnabled() const
+{
+    if (!m_tt)
+        return false;
 
-    case AACTransmitMode::AutoSilence:
-        TT_EnableVoiceActivation(m_tt, false);
-        setTransmitEnabled(true);
-        m_autoSilenceElapsedMs = 0;
-        m_autoSilenceTimer->start();
-        break;
-    }
+    const UINT32 flag = m_mode == AACTransmitMode::VoiceActivation
+        ? CLIENT_SNDINPUT_VOICEACTIVATED : CLIENT_TX_VOICE;
+    return TT_GetFlags(m_tt) & flag;
 }
 
 void BackendAdapter::setTransmitEnabled(bool enabled)
@@ -159,21 +429,153 @@ void BackendAdapter::setTransmitEnabled(bool enabled)
 
     // AAC feedback for transmit on/off
     if (m_aacFramework &&
-        m_aacFramework->feedbackEngine() &&
+        m_aacFramework->earcons() &&
         !m_aacFramework->modes().fatigueMode)
     {
         if (enabled)
-            m_aacFramework->feedbackEngine()->playTransmitOn();
+            m_aacFramework->earcons()->playTransmitOn();
         else
-            m_aacFramework->feedbackEngine()->playTransmitOff();
+            m_aacFramework->earcons()->playTransmitOff();
     }
 
     emit transmitStateChanged(enabled);
 
-    TT_SetTransmissionMode(
-        m_tt,
-        enabled ? TRANSMIT_AUDIO : TRANSMIT_NONE
-    );
+    // The time limit starts again whenever the microphone is turned on
+    if (m_mode == AACTransmitMode::AutoSilence) {
+        m_autoSilenceElapsedMs = 0;
+        if (enabled)
+            m_autoSilenceTimer->start();
+        else
+            m_autoSilenceTimer->stop();
+    }
+
+    // Turning it on again would start a new voice stream each time
+    if (transmitEnabled() == enabled)
+        return;
+
+    const bool changed = m_mode == AACTransmitMode::VoiceActivation
+        ? TT_EnableVoiceActivation(m_tt, enabled)
+        : TT_EnableVoiceTransmission(m_tt, enabled);
+    if (!changed) {
+        log("Transmit could not be changed");
+        emit transmitStateChanged(transmitEnabled());
+        return;
+    }
+
+    updateSelfVoice();
+
+    // TeamTalk does not say that nobody can hear you
+    if (enabled && (m_microphoneFailed || !m_sound->microphoneOpen()))
+        reportMicrophoneFailed();
+}
+
+//
+// ------------------------------------------------------------
+// Microphone and speakers
+// ------------------------------------------------------------
+//
+
+QList<AACSoundDevice> BackendAdapter::microphones() const
+{
+    return m_sound->microphones();
+}
+
+QList<AACSoundDevice> BackendAdapter::speakers() const
+{
+    return m_sound->speakers();
+}
+
+void BackendAdapter::chooseSoundDevices(const QString& microphoneId, const QString& speakersId)
+{
+    m_sound->choose(microphoneId, speakersId);
+    openSoundDevices();
+}
+
+void BackendAdapter::setAACFramework(AACFramework* fw)
+{
+    m_aacFramework = fw;
+    if (fw && fw->accessibilityManager())
+        setListeningVolume(fw->accessibilityManager()->globalListeningVolume());
+}
+
+void BackendAdapter::setListeningVolume(int percent)
+{
+    m_listeningVolume = std::clamp(percent, 0, 100);
+    if (m_tt)
+        TT_SetSoundOutputVolume(m_tt, refVolume(m_listeningVolume));
+}
+
+void BackendAdapter::setUserVolume(int userId, int percent)
+{
+    if (m_tt)
+        TT_SetUserVolume(m_tt, userId, STREAMTYPE_VOICE, refVolume(percent));
+}
+
+void BackendAdapter::openSoundDevices()
+{
+    if (!m_tt)
+        return;
+
+    m_soundTimer->stop();
+    m_microphoneFailed = false;
+    m_speakersFailed = false;
+    m_sound->open();
+    setListeningVolume(m_listeningVolume);
+    log(QString("Microphone: %1. Speakers: %2")
+        .arg(m_sound->microphoneName(), m_sound->speakersName()));
+
+    if (!m_sound->microphoneOpen())
+        reportMicrophoneFailed();
+    if (!m_sound->speakersOpen())
+        reportSpeakersFailed();
+    if (m_sound->microphoneOpen() && m_sound->speakersOpen()) {
+        const QString message = tr("Using microphone %1 and speakers %2")
+            .arg(m_sound->microphoneName(), m_sound->speakersName());
+
+        // Only worth hearing after hearing that something was wrong
+        if (std::exchange(m_soundProblemSpoken, false))
+            speakProblem(message);
+        emit audioDeviceEvent({AudioDeviceEventType::Ready, message});
+    }
+}
+
+void BackendAdapter::onSoundDeviceFailed(int error)
+{
+    if (error != INTERR_SNDINPUT_FAILURE && error != INTERR_SNDOUTPUT_FAILURE)
+        return;
+
+    if (m_sound->giveUpEchoRemoval()) {
+        log("Echo removal does not work with these sound devices");
+        openSoundDevices();
+    }
+    else if (error == INTERR_SNDINPUT_FAILURE)
+        reportMicrophoneFailed();
+    else
+        reportSpeakersFailed();
+}
+
+void BackendAdapter::reportMicrophoneFailed()
+{
+    log("Microphone is not working");
+    m_microphoneFailed = true;
+    m_soundProblemSpoken = true;
+    const QString message = tr("Your microphone is not working, so nobody can hear you.");
+    speakProblem(message);
+    emit audioDeviceEvent({AudioDeviceEventType::MicrophoneFailed, message});
+}
+
+void BackendAdapter::reportSpeakersFailed()
+{
+    // TeamTalk reports it again for every user in the channel
+    if (m_speakersFailed)
+        return;
+
+    log("Speakers are not working");
+    m_speakersFailed = true;
+    m_soundProblemSpoken = true;
+    const QString message = tr("Your speakers are not working, so you cannot hear anybody.");
+    speakProblem(message);
+    emit audioDeviceEvent({AudioDeviceEventType::SpeakersFailed, message});
 }
 
 void BackendAdapter::onAutoSilenceTick()
@@ -189,7 +591,6 @@ void BackendAdapter::onAutoSilenceTick()
     if (m_autoSilenceElapsedMs >= AutoSilenceTimeoutMs) {
         log("Auto‑silence timeout reached, stopping transmit");
         setTransmitEnabled(false);
-        m_autoSilenceTimer->stop();
     }
 }
 
@@ -201,14 +602,9 @@ void BackendAdapter::resetAutoSilence()
     if (m_mode != AACTransmitMode::AutoSilence)
         return;
 
-    m_autoSilenceElapsedMs = 0;
-
     // In Auto‑Silence, we assume the user is still in a “speaking session”.
     // Ensure transmit is ON while they are active.
     setTransmitEnabled(true);
-
-    if (!m_autoSilenceTimer->isActive())
-        m_autoSilenceTimer->start();
 }
 
 void BackendAdapter::endAutoSilenceSession()
@@ -220,8 +616,6 @@ void BackendAdapter::endAutoSilenceSession()
         return;
 
     log("Auto‑silence session ended explicitly");
-    m_autoSilenceTimer->stop();
-    m_autoSilenceElapsedMs = 0;
     setTransmitEnabled(false);
 }
 
@@ -231,47 +625,82 @@ void BackendAdapter::endAutoSilenceSession()
 // ------------------------------------------------------------
 //
 
-void BackendAdapter::sendChannelMessage(const AACMessage& aac)
+bool BackendAdapter::sendChannelMessage(const AACMessage& aac)
 {
     if (!m_tt)
-        return;
+        return false;
 
-    TextMessage msg;
-    std::memset(&msg, 0, sizeof(msg));
+    AACMessage msg = aac;
+    msg.isPrivate = false;
+    if (msg.channelId == 0)
+        msg.channelId = TT_GetMyChannelID(m_tt);
 
-    AACMessageCodec::encodeToTeamTalk(aac, msg, m_tt);
-
-    if (msg.nChannelID == 0)
-        msg.nChannelID = TT_GetMyChannelID(m_tt);
-
-    msg.nMsgType = MSGTYPE_CHANNEL;
-
-    TT_DoTextMessage(m_tt, &msg);
+    return sendWholeMessage(msg);
 }
 
-void BackendAdapter::sendPrivateMessage(const AACMessage& aac)
+bool BackendAdapter::sendPrivateMessage(const AACMessage& aac)
 {
     if (!m_tt)
-        return;
+        return false;
 
-    int targetUserId = aac.toUserId;
+    AACMessage msg = aac;
+    msg.isPrivate = true;
 
     // Fallback: resolve by username if ID is not set
-    if (targetUserId == 0 && !aac.toUsername.isEmpty())
-        targetUserId = resolveUserId(aac.toUsername);
+    if (msg.toUserId == 0 && !msg.toUsername.isEmpty())
+        msg.toUserId = resolveUserId(msg.toUsername);
 
-    if (targetUserId == 0)
-        return;
+    // Never to somebody else, if the person has gone
+    if (msg.toUserId == 0 || usernameForId(msg.toUserId).isEmpty())
+        return false;
 
-    TextMessage msg;
-    std::memset(&msg, 0, sizeof(msg));
+    return sendWholeMessage(msg);
+}
 
-    AACMessageCodec::encodeToTeamTalk(aac, msg, m_tt);
+bool BackendAdapter::sendWholeMessage(const AACMessage& msg)
+{
+    const TextMessage to = AACMessageCodec::address(msg);
+    const int command = TT_DoWholeTextMessage(m_tt, &to, AACMessageCodec::encodeText(msg.text).c_str());
+    if (command <= 0)
+        return false;
 
-    msg.nMsgType  = MSGTYPE_USER;
-    msg.nToUserID = targetUserId;
+    m_messagesOnTheWay.append({command, msg});
+    return true;
+}
 
-    TT_DoTextMessage(m_tt, &msg);
+bool BackendAdapter::takeMessageOnTheWay(int command, AACMessage* msg)
+{
+    for (int i = 0; i < m_messagesOnTheWay.size(); ++i) {
+        if (m_messagesOnTheWay.at(i).first == command) {
+            *msg = m_messagesOnTheWay.takeAt(i).second;
+            return true;
+        }
+    }
+    return false;
+}
+
+void BackendAdapter::giveBackMessagesOnTheWay()
+{
+    const auto messages = std::exchange(m_messagesOnTheWay, {});
+    for (const auto& message : messages) {
+        AACMessage msg = message.second;
+        msg.toUserId = 0; // ids mean nothing to the next connection
+        emit messageNotSent(msg);
+    }
+}
+
+void BackendAdapter::receiveMessages()
+{
+    INT64 length = 0;
+    while (TT_GetWholeTextMessage(m_tt, nullptr, nullptr, &length)) {
+        AACMessageCodec::Text text(size_t(length), 0);
+        TextMessage from = {};
+        if (!TT_GetWholeTextMessage(m_tt, &from, text.data(), &length))
+            break;
+        text.resize(size_t(length) - 1);
+        emit aacMessageReceived(
+            AACMessageCodec::decode(from, text, usernameForId(from.nFromUserID)));
+    }
 }
 
 //
@@ -285,249 +714,210 @@ void BackendAdapter::processEvents()
     if (!m_tt)
         return;
 
-    TTMessage msg;
-    while (TT_GetMessage(m_tt, &msg)) {
+    TTMessage msg = {};
+    INT32 wait = 0;
+    while (TT_GetMessage(m_tt, &msg, &wait)) {
 
         switch (msg.nClientEvent) {
 
         // --------------------------------------------------------
-        // Connection state
+        // Connecting and logging in
         // --------------------------------------------------------
-        case CLIENTEVENT_CON_CONNECTING:
-            emit connectionStateChanged(ConnectionState::Connecting);
-            break;
-
         case CLIENTEVENT_CON_SUCCESS:
         {
-            emit connectionStateChanged(ConnectionState::Connected);
+            QString nickname;
+            if (m_aacFramework && m_aacFramework->accessibilityManager())
+                nickname = m_aacFramework->accessibilityManager()->userProfile().nickname;
 
-            // Persist last successful connection into AAC layer
-            if (m_aacFramework && m_aacFramework->accessibilityManager()) {
-                auto* acc = m_aacFramework->accessibilityManager();
-                acc->setLastHost(m_lastHost);
-                acc->setLastPort(static_cast<quint16>(m_lastPort));
-                acc->setLastUsername(m_lastUsername);
-                // Optional: acc->setLastPassword(...);
-            }
-
-            // Optional: connection restored earcon
-            if (m_aacFramework && m_aacFramework->earcons())
-                m_aacFramework->earcons()->play(Earcon::ConnectionRestored);
-
+            m_loginCommand = TT_DoLoginEx(m_tt, _W(nickname), _W(m_login.username), _W(m_login.password),
+                                          _W(QCoreApplication::applicationName()));
+            if (m_loginCommand <= 0)
+                connectionFailed(tr("Could not log in to the server."));
             break;
         }
 
         case CLIENTEVENT_CON_FAILED:
+            connectionFailed(tr("The server did not respond. Please check your connection."));
+            break;
+
+        case CLIENTEVENT_CON_CRYPT_ERROR:
+            connectionFailed(tr("Could not make a secure connection to the server."));
+            break;
+
         case CLIENTEVENT_CON_LOST:
-            emit connectionStateChanged(ConnectionState::Disconnected);
-            m_users.clear();
+            if (m_loginCommand > 0)
+                connectionFailed(tr("The server closed the connection."));
+            else
+                connectionEnded(m_removedFromServer ? m_leaveReason
+                                                    : tr("The connection to the server was lost."));
+            break;
+
+        case CLIENTEVENT_CMD_MYSELF_LOGGEDOUT:
+            connectionEnded(m_removedFromServer ? m_leaveReason
+                                                : tr("You were logged out of the server."));
+            break;
+
+        case CLIENTEVENT_CMD_MYSELF_KICKED:
+            onKicked(msg.nSource > 0);
             break;
 
         // --------------------------------------------------------
-        // Channel list
+        // Answers to commands
         // --------------------------------------------------------
-        case CLIENTEVENT_CMD_CHANNEL_LIST:
+        case CLIENTEVENT_CMD_SUCCESS:
         {
-            QList<ChannelInfo> list;
+            AACMessage sent;
+            takeMessageOnTheWay(msg.nSource, &sent);
 
-            for (int i = 0; i < msg.channel.nChannels; ++i) {
-                const TTChannel* ch = msg.channel.lpChannels[i];
-
-                ChannelInfo info;
-                info.id       = ch->nChannelID;
-                info.parentId = ch->nParentID;
-                info.name     = QString::fromUtf8(ch->szName);
-
-                list.append(info);
-            }
-
-            emit channelsEnumerated(list);
+            // The server sends the channels before it answers the login
+            if (msg.nSource == m_loginCommand)
+                onLoggedIn();
+            else if (msg.nSource == m_joinCommand)
+                onJoinFinished();
+            else if (msg.nSource == m_leaveCommand)
+                m_leaveCommand = 0;
             break;
         }
 
-        // --------------------------------------------------------
-        // Join / leave channel (self)
-        // --------------------------------------------------------
-        case CLIENTEVENT_CMD_MYSELF_JOINED_CHANNEL:
-        {
-            if (m_aacFramework &&
-                m_aacFramework->feedbackEngine() &&
-                !m_aacFramework->modes().fatigueMode)
-            {
-                m_aacFramework->feedbackEngine()->playUserJoin();
-            }
+        case CLIENTEVENT_CMD_ERROR:
+            onCommandFailed(msg.nSource, msg.clienterrormsg);
+            break;
 
-            ChannelEvent ev;
-            ev.type      = ChannelEventType::Joined;
-            ev.channelId = msg.channel.nChannelID;
-            emit channelEvent(ev);
+        // --------------------------------------------------------
+        // Users
+        // --------------------------------------------------------
+        case CLIENTEVENT_CMD_USER_LOGGEDIN:
+            upsertUser(msg.user.nUserID, nameOf(msg.user), msg.user.nChannelID);
+            break;
+
+        case CLIENTEVENT_CMD_USER_UPDATE:
+        {
+            const bool renamed = usernameForId(msg.user.nUserID) != nameOf(msg.user);
+            upsertUser(msg.user.nUserID, nameOf(msg.user), msg.user.nChannelID);
+            if (renamed && msg.user.nChannelID > 0 && msg.user.nChannelID == currentChannelId())
+                sendChannelUsers();
             break;
         }
 
-        case CLIENTEVENT_CMD_MYSELF_LEFT_CHANNEL:
-        {
-            bool userLeft = m_userInitiatedLeave;
-            m_userInitiatedLeave = false; // reset for next time
-
-            if (userLeft) {
-                // User pressed “Leave channel”
-                if (m_aacFramework &&
-                    m_aacFramework->feedbackEngine() &&
-                    !m_aacFramework->modes().fatigueMode)
-                {
-                    m_aacFramework->feedbackEngine()->playUserLeave();
-                }
-
-                ChannelEvent ev;
-                ev.type      = ChannelEventType::Left;
-                ev.channelId = msg.channel.nChannelID;
-                emit channelEvent(ev);
-            }
-            else {
-                // Server forced us out
-                QString reason = QStringLiteral("Channel closed");
-                emit channelForcedLeave(reason);
-            }
-
+        case CLIENTEVENT_CMD_USER_LOGGEDOUT:
+            removeUser(msg.user.nUserID);
             break;
-        }
 
-        // --------------------------------------------------------
-        // User join/leave (others) for tracking
-        // --------------------------------------------------------
         case CLIENTEVENT_CMD_USER_JOINED:
-        {
-            int userId = msg.user.nUserID;
-            QString nick = QString::fromUtf8(msg.user.szNickname);
-            int chId = msg.user.nChannelID;
-            upsertUser(userId, nick, chId);
-
-            // AAC: restore per-user volume on join (keyed by username)
-            if (m_aacFramework && m_aacFramework->accessibilityManager()) {
-                auto* acc = m_aacFramework->accessibilityManager();
-                auto vols = acc->allUserVolumes();
-                if (vols.contains(nick)) {
-                    int percent = vols.value(nick);
-                    int vol = refVolume(percent);
-                    TT_SetUserVolume(m_tt, userId, STREAMTYPE_VOICE, vol);
-                }
-            }
-
+            onUserJoined(msg.user);
             break;
-        }
 
         case CLIENTEVENT_CMD_USER_LEFT:
-        {
-            int userId = msg.user.nUserID;
-            removeUser(userId);
+            onUserLeft(msg.user, msg.nSource);
             break;
-        }
 
         // --------------------------------------------------------
-        // Errors
+        // Voice
         // --------------------------------------------------------
-        case CLIENTEVENT_CMD_ERROR:
-        {
-            ErrorEvent err;
-            err.message = mapErrorCode(
-                msg.clienterrormsg.nErrorNo,
-                QString::fromUtf8(msg.clienterrormsg.szErrorMsg)
-            );
-
-            log(QString("Error: %1").arg(err.message));
-            emit backendError(err);
-            break;
-        }
-
-        // --------------------------------------------------------
-        // Voice state (self + others)
-// --------------------------------------------------------
         case CLIENTEVENT_USER_STATECHANGE:
-        {
-            int myId = TT_GetMyUserID(m_tt);
+            onUserStateChanged(msg.user);
+            break;
 
-            // Track user info
-            {
-                int userId = msg.user.nUserID;
-                QString nick = QString::fromUtf8(msg.user.szNickname);
-                int chId = msg.user.nChannelID;
-                upsertUser(userId, nick, chId);
-            }
+        case CLIENTEVENT_VOICE_ACTIVATION:
+            updateSelfVoice();
+            break;
 
-            // Self
-            if (msg.user.nUserID == myId) {
-                SelfVoiceEvent ev;
-                ev.state = (msg.user.uUserState & USERSTATE_VOICE)
-                    ? SelfVoiceState::Transmitting
-                    : SelfVoiceState::Silent;
-
-                emit selfVoiceEvent(ev);
-            }
-            // Others
-            else {
-                OtherUserVoiceEvent ev;
-                ev.userId   = msg.user.nUserID;
-                ev.username = QString::fromUtf8(msg.user.szNickname);
-                ev.state    = (msg.user.uUserState & USERSTATE_VOICE)
-                    ? OtherUserVoiceState::Speaking
-                    : OtherUserVoiceState::Silent;
-
-                emit otherUserVoiceEvent(ev);
+        // Only sent for users given to TT_EnableAudioBlockEvent. Nobody is yet,
+        // because what the conversation recorder should record is not decided.
+        case CLIENTEVENT_USER_AUDIOBLOCK:
+            while (AudioBlock* block = TT_AcquireUserAudioBlock(m_tt, STREAMTYPE_VOICE, msg.nSource)) {
+                // PCM is 16-bit signed
+                const QByteArray pcm(static_cast<const char*>(block->lpRawAudio),
+                                     block->nSamples * block->nChannels * qsizetype(sizeof(short)));
+                const int sampleRate = block->nSampleRate;
+                const int channels = block->nChannels;
+                TT_ReleaseUserAudioBlock(m_tt, block);
+                emit userAudioFrame(msg.nSource, pcm, sampleRate, channels);
             }
             break;
-        }
 
         // --------------------------------------------------------
         // Text messages (channel + private)
-// --------------------------------------------------------
-        case CLIENTEVENT_CMD_USER_TEXTMSG:
-        case CLIENTEVENT_CMD_CHANNEL_TEXTMSG:
-        {
-            const TextMessage& tm = msg.textmsg;
-
-            AACMessage aac = AACMessageCodec::decodeFromTeamTalk(
-                tm,
-                usernameForId(tm.nFromUserID)
-            );
-
-            if (msg.nClientEvent == CLIENTEVENT_CMD_CHANNEL_TEXTMSG) {
-                aac.isPrivate = false;
-                aac.channelId = tm.nChannelID;
-            } else {
-                aac.isPrivate = true;
-                aac.channelId = 0;
-            }
-
-            emit aacMessageReceived(aac);
+        // --------------------------------------------------------
+        case CLIENTEVENT_CMD_USER_WHOLETEXTMSG:
+            receiveMessages();
             break;
-        }
+
+        // --------------------------------------------------------
+        // Microphone and speakers
+        // --------------------------------------------------------
+        case CLIENTEVENT_INTERNAL_ERROR:
+            onSoundDeviceFailed(msg.clienterrormsg.nErrorNo);
+            break;
+
+        case CLIENTEVENT_SOUNDDEVICE_ADDED:
+        case CLIENTEVENT_SOUNDDEVICE_REMOVED:
+        case CLIENTEVENT_SOUNDDEVICE_UNPLUGGED:
+        case CLIENTEVENT_SOUNDDEVICE_NEW_DEFAULT_INPUT:
+        case CLIENTEVENT_SOUNDDEVICE_NEW_DEFAULT_OUTPUT:
+        case CLIENTEVENT_SOUNDDEVICE_NEW_DEFAULT_INPUT_COMDEVICE:
+        case CLIENTEVENT_SOUNDDEVICE_NEW_DEFAULT_OUTPUT_COMDEVICE:
+            if (m_sound->mustReopen(msg))
+                m_soundTimer->start();
+            break;
 
         default:
             break;
         }
     }
-// --------------------------------------------------------
-// PCM audio polling (TeamTalk voice packets)
-// --------------------------------------------------------
-int userCount = TT_GetUserCount(m_tt);
-for (int i = 0; i < userCount; ++i) {
-    int userId = TT_GetUserID(m_tt, i);
-
-    TTUserAudioPacket* pkt = nullptr;
-    while (TT_GetUserAudioPacket(m_tt, userId, STREAMTYPE_VOICE, &pkt)) {
-
-        // PCM is 16-bit signed
-        int bytes = pkt->nSamples * pkt->nChannels * sizeof(short);
-
-        QByteArray pcm(reinterpret_cast<const char*>(pkt->lpRawAudio),
-                       bytes);
-
-        emit userAudioFrame(userId,
-                            pcm,
-                            pkt->nSampleRate,
-                            pkt->nChannels);
-    }
+    // TeamTalk drops events when too many are waiting, but it keeps the messages
+    receiveMessages();
 }
+
+void BackendAdapter::onCommandFailed(int command, const ClientErrorMsg& error)
+{
+    const QString reason = mapErrorCode(error.nErrorNo, _Q(error.szErrorMsg));
+    log(QString("Error: %1").arg(reason));
+
+    AACMessage refused;
+    if (takeMessageOnTheWay(command, &refused)) {
+        // Whoever shows the message again also says that it was not sent
+        emit backendError({reason});
+        emit messageNotSent(refused);
+        return;
+    }
+
+    if (command > 0 && command == m_loginCommand) {
+        connectionFailed(reason);
+        return;
+    }
+
+    if (command == m_joinCommand)
+        m_joinCommand = 0;
+    else if (command == m_leaveCommand)
+        m_leaveCommand = 0;
+    reportError(reason);
+}
+
+void BackendAdapter::onUserStateChanged(const User& user)
+{
+    upsertUser(user.nUserID, nameOf(user), user.nChannelID);
+
+    OtherUserVoiceEvent event;
+    event.userId   = user.nUserID;
+    event.username = nameOf(user);
+    event.state    = (user.uUserState & USERSTATE_VOICE)
+        ? OtherUserVoiceState::Speaking
+        : OtherUserVoiceState::Silent;
+    emit otherUserVoiceEvent(event);
+}
+
+// TeamTalk has no event for our own voice
+void BackendAdapter::updateSelfVoice()
+{
+    const UINT32 flags = TT_GetFlags(m_tt);
+    const bool activated = (flags & CLIENT_SNDINPUT_VOICEACTIVATED) && (flags & CLIENT_SNDINPUT_VOICEACTIVE);
+    const bool talking = currentChannelId() > 0 && ((flags & CLIENT_TX_VOICE) || activated);
+    if (talking == m_selfTalking)
+        return;
+
+    m_selfTalking = talking;
+    emit selfVoiceEvent({talking ? SelfVoiceState::Transmitting : SelfVoiceState::Silent});
 }
 
 //
@@ -536,43 +926,62 @@ for (int i = 0; i < userCount; ++i) {
 // ------------------------------------------------------------
 //
 
+void BackendAdapter::reportError(const QString& message)
+{
+    log(message);
+    emit backendError({message});
+    speakProblem(message);
+}
+
+// Spoken in fatigue mode too, only more softly. Otherwise nobody would know
+// why nothing happens.
+void BackendAdapter::speakProblem(const QString& message)
+{
+    if (m_aacFramework && m_aacFramework->speechEngine())
+        m_aacFramework->speechEngine()->speakNotification(message, SpeechPriority::Critical);
+}
+
 QString BackendAdapter::mapErrorCode(int code, const QString& raw)
 {
     switch (code) {
 
-    case TT_CMDERR_TIMEOUT:
-        return "The server did not respond. Please check your connection.";
+    case CMDERR_INVALID_USERNAME:
+        return tr("Incorrect username.");
 
-    case TT_CMDERR_SERVER_FULL:
-        return "The server is full. Try again later.";
+    case CMDERR_INVALID_ACCOUNT:
+        // The server does not say which one
+        return tr("Incorrect username or password.");
 
-    case TT_CMDERR_NOT_LOGGEDIN:
-        return "You are not connected to the server.";
+    case CMDERR_INCORRECT_CHANNEL_PASSWORD:
+        return tr("Incorrect password.");
 
-    case TT_CMDERR_CHANNEL_NOT_FOUND:
-        return "The channel no longer exists.";
+    case CMDERR_MAX_SERVER_USERS_EXCEEDED:
+        return tr("The server is full. Try again later.");
 
-    case TT_CMDERR_ALREADY_IN_CHANNEL:
-        return "You are already in this channel.";
+    case CMDERR_SERVER_BANNED:
+        return tr("You are banned from this server.");
 
-    case TT_CMDERR_CHANNEL_FULL:
-        return "The channel is full.";
+    case CMDERR_NOT_LOGGEDIN:
+        return tr("You are not connected to the server.");
 
-    case TT_CMDERR_CHANNEL_BANNED:
-        return "You are banned from this channel.";
+    case CMDERR_NOT_AUTHORIZED:
+        return tr("You are not allowed to do that.");
 
-    case TT_CMDERR_CHANNEL_KICKED:
-        return "You were removed from the channel.";
+    case CMDERR_CHANNEL_NOT_FOUND:
+        return tr("The channel no longer exists.");
 
-    case TT_CMDERR_CHANNEL_PASSWORD:
-        return "Incorrect password.";
+    case CMDERR_ALREADY_IN_CHANNEL:
+        return tr("You are already in this channel.");
 
-    case TT_CMDERR_INVALID_USERNAME:
-        return "Invalid username.";
+    case CMDERR_MAX_CHANNEL_USERS_EXCEEDED:
+        return tr("The channel is full.");
+
+    case CMDERR_CHANNEL_BANNED:
+        return tr("You are banned from this channel.");
 
     default:
         return raw.isEmpty()
-            ? "An unknown error occurred."
+            ? tr("An unknown error occurred.")
             : raw;
     }
 }
@@ -605,6 +1014,12 @@ int BackendAdapter::findUserIndexByName(const QString& name) const
     return -1;
 }
 
+QString BackendAdapter::nameOf(const User& user) const
+{
+    const QString nickname = _Q(user.szNickname);
+    return nickname.isEmpty() ? tr("User %1").arg(user.nUserID) : nickname;
+}
+
 QString BackendAdapter::usernameForId(int userId) const
 {
     int idx = findUserIndex(userId);
@@ -612,9 +1027,9 @@ QString BackendAdapter::usernameForId(int userId) const
         return m_users[idx].username;
 
     // Fallback: ask TT directly if our table is stale
-    TTUser* u = nullptr;
-    if (TT_GetUser(m_tt, userId, &u) && u)
-        return QString::fromUtf8(u->szNickname);
+    User user = {};
+    if (m_tt && TT_GetUser(m_tt, userId, &user))
+        return nameOf(user);
 
     return QString();
 }
@@ -643,30 +1058,19 @@ void BackendAdapter::removeUser(int userId)
 
 int BackendAdapter::resolveUserId(const QString& username) const
 {
-    int idx = findUserIndexByName(username);
-    if (idx >= 0)
-        return m_users[idx].userId;
-
-    if (!m_tt)
-        return 0;
-
-    int userCount = TT_GetUserCount(m_tt);
-    for (int i = 0; i < userCount; ++i) {
-        int userId = TT_GetUserID(m_tt, i);
-        TTUser* u = nullptr;
-        if (TT_GetUser(m_tt, userId, &u) && u) {
-            QString nick = QString::fromUtf8(u->szNickname);
-            if (nick == username)
-                return userId;
-        }
+    // If two people have the name, nobody can tell which one is meant
+    int found = 0;
+    for (const auto& user : m_users) {
+        if (user.username != username || user.userId == selfUserId())
+            continue;
+        if (found != 0)
+            return 0;
+        found = user.userId;
     }
-    return 0;
+    return found;
 }
 
 int BackendAdapter::refVolume(int percent) const
 {
-    // Simple mapping: 0–100% → 0–100 TT volume
-    if (percent < 0) percent = 0;
-    if (percent > 100) percent = 100;
-    return percent;
+    return ::refVolume(std::clamp(percent, 0, 100));
 }

@@ -14,7 +14,7 @@ public:
                  AACAccessibilityManager* aac,
                  QWidget* parent = nullptr);
 
-    void setHighlighted(bool on);
+    Q_INVOKABLE void setHighlighted(bool on);
     bool isHighlighted() const { return m_highlighted; }
 
     void setVariants(const QStringList& v) { m_variants = v; }
@@ -24,6 +24,17 @@ void setSemanticPulse(bool on) { m_semanticPulse = on; update(); }
     bool isDeepWell() const { return m_deepWell; }
 
     void setDwellProgress(float p);
+
+    // The one way to press this button. AACFocus, switches, dwell and screen readers call it,
+    // and the mouse and touch end up in the same place.
+    Q_INVOKABLE void choose();
+
+    // For someone holding a key or switch down. If the hold is long enough it is a long press,
+    // otherwise letting go is a normal press.
+    Q_INVOKABLE bool usesLongPress() const { return hasLongPress(); }
+    Q_INVOKABLE void startHold();
+    Q_INVOKABLE void endHold();
+    Q_INVOKABLE void cancelHold();
 
 void setSemanticHighlighted(bool on, const QColor& color) {
     m_semanticHighlighted = on;
@@ -36,8 +47,9 @@ signals:
     void keyActivated(const QString& text);
     void variantChosen(const QString& text);
     void hovered(AACKeyButton* self);
-    void focused();
-    void longPressed();
+    void focused(); // AAC focus, sent by AACFocusManager
+    void longPressed();     // only buttons with this connected have a long press
+    void doubleActivated(); // only buttons with this connected wait for a second press
     void deepWellActivated(const QString& text);
 
 protected:
@@ -45,10 +57,14 @@ protected:
     void paintEvent(QPaintEvent* event) override;
     void mousePressEvent(QMouseEvent* e) override;
     void mouseReleaseEvent(QMouseEvent* e) override;
+    void hideEvent(QHideEvent* e) override;
+
+    virtual void onActivated() {}         // the button was pressed
+    virtual void onDeepWellTriggered() {} // a deep well button was held
+    virtual bool hasLongPress() const;
 
 private:
     AACAccessibilityManager* m_aac = nullptr;
-    QString m_keyText;
     bool m_highlighted = false;
 bool m_semanticHighlighted = false;
 bool m_semanticPulse = false;
@@ -59,6 +75,14 @@ bool m_semanticPulse = false;
     QStringList m_variants;
     QTimer *m_longPressTimer = nullptr;
     bool m_isLongPressActive = false;
+    bool m_held = false;
+    QTimer* m_doubleTimer = nullptr;
+
+    void beginPress();
+    bool finishPress(); // true if it was a long press
+    void handleChosen();
+    void activate();
+    bool tooSoon() const;
 
     bool m_deepWell = false;
 

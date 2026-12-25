@@ -21,6 +21,7 @@
 #include "storage/aacstorage.h"
 #include "core/AACProfile.h"
 #include "core/AACProfileConfigTable.h"
+#include "core/AACSetupConfig.h"
 #include "ui/AACVocabularyManager.h"
 
 using AAC::Core::AACProfile;
@@ -48,7 +49,7 @@ struct SpeechItem {
 class QWidget;
 class QLayout;
 class QEnterEvent;
-class QFocusEvent;
+class AACFocusManager;
 class QMouseEvent;
 class QPaintEvent;
 class QTextToSpeech;
@@ -88,8 +89,6 @@ enum class SipPuffTransport {
     QtDevice,
     Thread
 };
-
-inline SipPuffTransport sipPuffTransport = SipPuffTransport::None;
 
 enum class SipPuffMapping {
     SipNext_PuffActivate,
@@ -162,6 +161,7 @@ int sipPuffHoldBehaviour = 0;   // 0=none, 1=sip-hold stop, 2=puff-hold cancel
 int dualSwitchAssignment = 0;   // 0=Next=1, Activate=2; 1=Next=2, Activate=1
 
 SipPuffMapping sipPuffMapping = SipPuffMapping::SipNext_PuffActivate;
+    SipPuffTransport sipPuffTransport = SipPuffTransport::None;
 };
 struct UserProfile {
     QString nickname;
@@ -186,6 +186,12 @@ public:
     void setUserVolume(const QString& userId, int volume);
     QMap<QString,int> allUserVolumes() const { return m_userVolumes; }
 
+    // How loud the person listens to the channel, in percent. They choose it
+    // with "Set as normal", and each user's Normal button goes back to it.
+    static constexpr int NormalVolume = 50; // TeamTalk's own volume, unchanged
+    int globalListeningVolume() const { return m_globalListeningVolume; }
+    void setGlobalListeningVolume(int percent) { m_globalListeningVolume = qBound(0, percent, 100); }
+
     QStringList categories() const;
     QVector<AACVocabItem> words(const QString& category) const;
 
@@ -196,6 +202,9 @@ public:
 
 QString activeCategory() const          { return m_activeCategory; }
 AACProfile profile() const              { return m_profile; }
+    // What was chosen in the setup screens, and whether setup has been finished
+    const AACSetupConfig& setup() const { return m_setup; }
+    bool isSetUp() const { return m_setUp; }
 AACModeFlags modes() const              { return m_modes; }
 AACSpeechConfig speechConfig() const    { return m_speechConfig; }
 bool predictionEnabled() const          { return m_predictionEnabled; }
@@ -229,10 +238,15 @@ AACAudioEngine* audioEngine() const { return m_audioEngine; }
 
     AACElementRegistry* registry() const { return m_registry; }
 
+    // The one focus for the whole app. Qt focus is not used.
+    AACFocusManager* focusManager() const { return m_focusManager; }
+
 public slots:
     void setActiveCategory(const QString& category);
     void setProfile(AACProfile profile);
     void setModes(const AACModeFlags& modes);
+    // Setup is finished: use the choices and keep them for next time
+    void finishSetup(const AACSetupConfig& setup);
     void setSpeechConfig(const AACSpeechConfig& config);
     void setPredictionEnabled(bool enabled);
 
@@ -258,9 +272,14 @@ signals:
     void keyboardScanningLayoutChanged(const QVector<QVector<QWidget*>>& layout);
 
 private:
+    void applySetup();
+
     QMap<QString,int> m_userVolumes;
+    int m_globalListeningVolume = NormalVolume;
     QString m_activeCategory;
     AACProfile m_profile = AACProfile::CoreVocabulary;
+    AACSetupConfig m_setup;
+    bool m_setUp = false;
     AACModeFlags m_modes;
 UserProfile m_userProfile;
 
@@ -301,6 +320,7 @@ bool m_globalFeedbackEnabled = false;
     // Singleton pointer for JNI access
     static AACAccessibilityManager* s_instance;
     AACElementRegistry* m_registry = nullptr;
+    AACFocusManager* m_focusManager = nullptr;
 };
 
 

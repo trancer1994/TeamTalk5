@@ -33,6 +33,7 @@
 
 #include "aac_server_discovery.h"
 #include "aac_server_discovery_model.h"
+#include "AACFocusManager.h"
 #include "serverservice.h"
 
 #include <QCloseEvent>
@@ -50,6 +51,17 @@ AACMainWindow::AACMainWindow(AACAccessibilityManager* aac,
       m_stack(new QStackedWidget(this))
 {
     m_earcons = new AACEarconRouter(m_aac, this);
+
+    AACFocusManager* focus = m_aac->focusManager();
+    focus->setWindow(this);
+    connect(focus, &AACFocusManager::wrapped, this, [this]() {
+        if (m_aac->feedbackEngine())
+            m_aac->feedbackEngine()->playFocus();
+    });
+    connect(focus, &AACFocusManager::focusChanged, this, [this]() {
+        if (m_aac->modes().helpMode && !m_skipNextContextualHelp)
+            speakContextualHelp();
+    });
 
     m_central = new QWidget(this);
     setCentralWidget(m_central);
@@ -71,13 +83,11 @@ AACMainWindow::AACMainWindow(AACAccessibilityManager* aac,
     SipPuffTransport t = m_inputManager->autoDetect();
     m_inputManager->activate(t);
 
-    if (!m_aac->profile().isConfigured()) {
+    if (!m_aac->isSetUp()) {
         showScreen(Screen_AACCommMethod);
     } else {
         showScreen(Screen_ConnectionHub);
     }
-
-    qApp->installEventFilter(this);
 }
 
 AACMainWindow::~AACMainWindow() = default;
@@ -98,11 +108,11 @@ m_stack->addWidget(m_aacVocabularyScreen);
 m_aacSummaryScreen = new AACSetupSummaryScreen(m_aac, this);
 m_stack->addWidget(m_aacSummaryScreen);
 
-m_AACServerDiscoveryScreen = new AACServerDiscoveryScreen(m_aac, this);
-m_stack->addWidget(m_AACServerDiscoveryScreen);
-
 m_connectionHubScreen = new ConnectionHubScreen(m_aac, this);
 m_stack->addWidget(m_connectionHubScreen);
+
+m_AACServerDiscoveryScreen = new AACServerDiscoveryScreen(m_aac, this);
+m_stack->addWidget(m_AACServerDiscoveryScreen);
 
     m_ConnectScreen = new ConnectScreen(m_aac, this);
     m_stack->addWidget(m_ConnectScreen);
@@ -153,6 +163,9 @@ connect(m_backend, &BackendAdapter::channelForcedLeave,
 
 connect(m_backend, &BackendAdapter::aacMessageReceived,
         this, &AACMainWindow::onAACMessageReceived);
+
+connect(m_backend, &BackendAdapter::messageNotSent,
+        this, &AACMainWindow::onMessageNotSent);
 
 // --- PCM audio → conversation recorder ---
 connect(m_backend, &BackendAdapter::userAudioFrame,
@@ -248,6 +261,7 @@ void AACMainWindow::showConversationRecorder()
 
     m_stack->addWidget(viewer);
     m_stack->setCurrentWidget(viewer);
+    giveControlsToFocus(viewer);
 }
 void AACMainWindow::showRecorderEventDetails(const AACConversationRecorderQtAdapter::Event& ev)
 {
@@ -309,6 +323,9 @@ m_helpRegistry[Screen_InChannel].elementHelp["historyButton"] =
 
 m_helpRegistry[Screen_InChannel].elementHelp["sendToButton"] =
     tr("Choose whether to send your message to the channel or a specific user.");
+
+m_helpRegistry[Screen_InChannel].elementHelp["talkButton"] =
+    tr("Turns your microphone on or off, the same as F8.");
 
 m_helpRegistry[Screen_InChannel].elementHelp["transmitModeLabel"] =
     tr("Shows the current transmit mode.");
@@ -378,7 +395,7 @@ void AACMainWindow::wireNavigation()
 connect(m_aacCommMethodScreen, &AACCommunicationMethodScreen::communicationMethodChosen,
         this, [this](CommMethod method) {
 
-    m_pendingProfile.commMethod = method;
+    m_pendingSetup.commMethod = method;
     showScreen(Screen_AACTypingMethod);
 });
 
@@ -386,101 +403,45 @@ connect(m_aacCommMethodScreen, &AACCommunicationMethodScreen::communicationMetho
 connect(m_aacTypingMethodScreen, &AACTypingMethodScreen::typingMethodChosen,
         this, [this](TypingMethod method) {
 
-    m_pendingProfile.typingMethod = method;
+    m_pendingSetup.typingMethod = method;
 
     if (method == TypingMethod::SymbolGrid || method == TypingMethod::Both)
         showScreen(Screen_AACVocabulary);
     else
-        showScreen(Screen_AACSummary);
+        showSetupSummary();
 });
 
 // 3. Vocabulary → Summary
 connect(m_aacVocabularyScreen, &AACVocabularyScreen::vocabularyChosen,
         this, [this](const QString& vocabId) {
 
-    m_pendingProfile.vocabId = vocabId;
-    showScreen(Screen_AACSummary);
+    m_pendingSetup.vocabId = vocabId;
+    showSetupSummary();
 });
 
 // 4. Summary → Finish onboarding → Connect
 connect(m_aacSummaryScreen, &AACSetupSummaryScreen::setupComplete,
-        this, [this](const AACProfileConfig& cfg) {
+        this, [this](const AACSetupConfig& cfg) {
 
-    m_aac->profile().commMethod   = cfg.commMethod;
-    m_aac->profile().typingMethod = cfg.typingMethod;
-    m_aac->profile().vocabId      = cfg.vocabId;
-    m_aac->profile().configured = true;
+    m_aac->finishSetup(cfg);
+    m_aacMainScreen->applyTypingMethod();
 
-    // Apply to AACAccessibilityManager
-    AACModeFlags modes = m_aac->modes();
-
-    switch (cfg.commMethod) {
-    case CommMethod::TouchClick:
-        modes.dwell = false;
-        modes.scanning = false;
-        break;
-    case CommMethod::GazeDwell:
-        modes.dwell = true;
-        modes.scanning = false;
-        break;
-    case CommMethod::SwitchScanning:
-        modes.dwell = false;
-        modes.scanning = true;
-        break;
-    }
-modes.helpMode = cfg.helpMode;
-m_aac->setModes(modes);
-
-// ⭐ System‑priority announcements for mode changes
-const AACModeFlags newModes = m_aac->modes();
-if (m_aac->speechEngine() && !newModes.fatigueMode) {
-
-    // Scanning
-    m_aac->speechEngine()->speakNotification(
-        newModes.scanning ? tr("Scanning enabled")
-                          : tr("Scanning disabled"),
-        SpeechPriority::System
-    );
-
-    // Dwell
-    m_aac->speechEngine()->speakNotification(
-        newModes.dwell ? tr("Dwell enabled")
-                       : tr("Dwell disabled"),
-        SpeechPriority::System
-    );
-}
-
-    // Prediction + symbol grid logic
-    m_aac->setPredictionEnabled(cfg.typingMethod != TypingMethod::SymbolGrid);
-// ⭐ Prediction mode announcement
-bool pred = (cfg.typingMethod != TypingMethod::SymbolGrid);
-if (m_aac->speechEngine() && !newModes.fatigueMode) {
-    m_aac->speechEngine()->speakNotification(
-        pred ? tr("Prediction enabled")
-             : tr("Prediction disabled"),
-        SpeechPriority::System
-    );
-}
-
-    // Vocabulary
-    m_aac->setActiveCategory(cfg.vocabId);
-
-    m_aac->saveProfile();
 m_skipNextContextualHelp = true;
     // Onboarding complete → go to ConnectionHub
     showScreen(Screen_ConnectionHub);
-// ⭐ First‑time orientation message (only if Help Mode enabled)
-if (cfg.helpMode &&
-    m_aac->speechEngine() &&
-    !m_aac->modes().fatigueMode)
-{
-    m_aac->speechEngine()->speakNotification(
-        tr("You are now on the Connect screen. "
-           "Press F12 at any time for help."),
-        SpeechPriority::System
-    );
-}
 
+    // One message, because each new one would cut off the one before
+    const AACModeFlags modes = m_aac->modes();
+    if (m_aac->speechEngine() && !modes.fatigueMode) {
+        QStringList changes;
+        changes << (modes.scanning ? tr("Scanning enabled.") : tr("Scanning disabled."))
+                << (modes.dwell ? tr("Dwell enabled.") : tr("Dwell disabled."))
+                << (m_aac->predictionEnabled() ? tr("Prediction enabled.") : tr("Prediction disabled."));
+        // First‑time orientation (only if Help Mode enabled)
+        if (modes.helpMode)
+            changes << tr("You are now on the Connect screen. Press F12 at any time for help.");
+        m_aac->speechEngine()->speakNotification(changes.join(QLatin1Char(' ')), SpeechPriority::System);
+    }
 });
 connect(m_connectionHubScreen, &ConnectionHubScreen::findServersRequested,
         this, [this]() {
@@ -514,7 +475,9 @@ connect(m_connectionHubScreen, &ConnectionHubScreen::qrScanRequested,
 });
 connect(m_connectionHubScreen, &ConnectionHubScreen::backRequested,
         this, [this]() {
-    showScreen(Screen_AACSummary);
+    m_pendingSetup = m_aac->setup();
+    m_pendingSetup.helpMode = m_aac->modes().helpMode; // it can also be changed in App Settings
+    showSetupSummary();
 });
 
 connect(m_AACServerDiscoveryScreen, &AACServerDiscoveryScreen::qrScanRequested,
@@ -574,17 +537,15 @@ connect(m_stateMachine, &StateMachine::reconnectStopped,
         m_ConnectScreen, &ConnectScreen::hideReconnectSpinner);
 
 connect(m_ConnectScreen, &ConnectScreen::connectRequested,
-        this, [this](const ServerInfo& info) {
+        this, [this](const ConnectDetails& info) {
 
-        bool ok = false;
-        int portNum = info.port.toInt(&ok);
-        if (!ok) {
+        if (info.port == 0) {
             m_ConnectScreen->setErrorMessage(tr("Invalid port"));
             return;
         }
 
         m_ConnectScreen->setErrorMessage(QString());
-    m_backend->connectToServer(info.host, portNum, info.username, info.password);
+    m_backend->connectToServer(info.host, info.port, info.username, info.password);
     });
 
 connect(m_ConnectScreen, &ConnectScreen::reconnectCancelled,
@@ -634,7 +595,7 @@ if (m_aac->speechEngine() && !modes.fatigueMode)
                 UnifiedServerEntry e;
                 e.name         = s.name;
                 e.host         = s.host;
-                e.port         = QString::number(s.port);
+                e.port         = QString::number(s.tcpPort);
                 e.accountBased = false;
                 entries.push_back(e);
             }
@@ -662,7 +623,7 @@ if (m_aac->speechEngine() && !modes.fatigueMode)
                 UnifiedServerEntry e;
                 e.name         = s.name;
                 e.host         = s.host;
-                e.port         = QString::number(s.port);
+                e.port         = QString::number(s.tcpPort);
                 e.accountBased = false;
                 entries.push_back(e);
             }
@@ -695,7 +656,7 @@ if (m_aac->speechEngine() && !modes.fatigueMode)
             m_ConnectScreen->configureForMetadata(
                 s.name,
                 s.host,
-                QString::number(s.port),
+                QString::number(s.tcpPort),
                 false
             );
         });
@@ -744,7 +705,7 @@ if (m_aac->speechEngine() && !modes.fatigueMode)
                 UnifiedServerEntry e;
                 e.name         = s.name;
                 e.host         = s.host;
-                e.port         = QString::number(s.port);
+                e.port         = QString::number(s.tcpPort);
                 e.accountBased = false;
                 entries.push_back(e);
             }
@@ -868,8 +829,9 @@ m_ConnectScreen->setErrorMessage(QString());
         if (!m_channelPasswordScreen)
             return;
         m_channelPasswordScreen->setChannel(id);
+        m_aac->focusManager()->forgetScreen(m_channelPasswordScreen);
 m_aac->speechEngine()->speakNotification(
-    tr("Password required"),
+    tr("%1 needs a password").arg(m_backend->channelName(id.toInt())),
     SpeechPriority::System
 );
         showScreen(Screen_ChannelPassword);
@@ -880,30 +842,47 @@ m_aac->speechEngine()->speakNotification(
     //
 connect(m_backend, &BackendAdapter::channelJoined,
         this, [this](const QString& id) {
-    Q_UNUSED(id);
+    const QString name = m_backend->channelName(id.toInt());
+    m_inChannelScreen->setChannelName(name);
+    m_inChannelScreen->sendToChannel();
 
     const AACModeFlags modes = m_aac->modes();
 
     if (m_earcons && !modes.fatigueMode)
         m_earcons->channelJoin();
 
-    if (m_aac->speechEngine() && !modes.fatigueMode)
-        m_aac->speechEngine()->speakNotification(
-            tr("Joined channel"),
-            SpeechPriority::System
-        );
+    if (m_aac->speechEngine() && !modes.fatigueMode) {
+        QString joined = tr("Joined %1. %2").arg(name, m_inChannelScreen->whoIsHere());
+        // TeamTalk leaves the microphone on between channels, so people can hear you already
+        if (m_backend->transmitEnabled())
+            joined = tr("%1 Transmit on").arg(joined);
+        m_aac->speechEngine()->speakNotification(joined, SpeechPriority::System);
+    }
 
-    // Step 1: show channel context
+    // Start with who is here. The AAC keyboard opens when somebody chooses to write.
+    m_aac->focusManager()->forgetScreen(m_inChannelScreen);
     showScreen(Screen_InChannel);
-
-    // Step 2: auto-open AAC composition
-    showScreen(Screen_AACMain);
-
-    if (m_lastUsedAACInput == AACInput::Keyboard)
-        showScreen(Screen_AACKeyboard);
-    else
-        showScreen(Screen_AACSymbolGrid);
 });
+
+connect(m_inChannelScreen, &InChannelScreen::writeRequested,
+        this, [this](int userId, const QString& username) {
+    const TypingMethod method = m_aac->setup().typingMethod;
+    AACInput input = m_lastUsedAACInput;
+    if (method == TypingMethod::KeyboardOnly)
+        input = AACInput::Keyboard;
+    else if (method == TypingMethod::SymbolGrid)
+        input = AACInput::SymbolGrid;
+    startWriting(userId, username, input);
+});
+
+connect(m_backend, &BackendAdapter::connectionStateChanged,
+        this, [this](BackendAdapter::ConnectionState state) {
+    if (state == BackendAdapter::ConnectionState::Disconnected)
+        m_aacMainScreen->forgetUserIds();
+});
+
+connect(m_backend, &BackendAdapter::channelUsersChanged,
+        m_inChannelScreen, &InChannelScreen::setUsers);
 
     connect(m_inChannelScreen, &InChannelScreen::leaveChannelRequested,
             this, [this] {
@@ -985,10 +964,13 @@ connect(m_aacKeyboardScreen, &AACKeyboardScreen::doneRequested,
 
 // In AACMainWindow::wireNavigation()
 connect(m_aacKeyboardScreen, &AACKeyboardScreen::characterTyped,
-        this, [this](QChar c) {
+        this, [this](const QString& text) {
     if (m_earcons) m_earcons->activate();
-    m_aacMainScreen->onCharacterTyped(c);
+    m_aacMainScreen->onCharacterTyped(text);
 });
+
+connect(m_aacMainScreen, &AACMainScreen::cursorContextChanged,
+        m_aacKeyboardScreen, &AACKeyboardScreen::updateCursorContext);
 
 connect(m_aacKeyboardScreen, &AACKeyboardScreen::backspacePressed,
         this, [this]() {
@@ -1000,6 +982,12 @@ connect(m_aacKeyboardScreen, &AACKeyboardScreen::spacePressed,
         this, [this]() {
     if (m_earcons) m_earcons->activate();
     m_aacMainScreen->onSpace();
+});
+
+connect(m_aacKeyboardScreen, &AACKeyboardScreen::doubleSpacePressed,
+        this, [this]() {
+    if (m_earcons) m_earcons->activate();
+    m_aacMainScreen->onDoubleSpace();
 });
 
 connect(m_aacKeyboardScreen, &AACKeyboardScreen::enterPressed,
@@ -1018,6 +1006,12 @@ connect(m_aacKeyboardScreen, &AACKeyboardScreen::deleteWordRequested,
         this, [this]() {
     if (m_earcons) m_earcons->activate();
     m_aacMainScreen->onDeleteWord();
+});
+
+connect(m_aacKeyboardScreen, &AACKeyboardScreen::clearSentenceRequested,
+        this, [this]() {
+    if (m_earcons) m_earcons->activate();
+    m_aacMainScreen->onClearSentence();
 });
 
 connect(m_aacKeyboardScreen, &AACKeyboardScreen::moveCursorLeft,
@@ -1124,6 +1118,12 @@ connect(m_backend, &BackendAdapter::userAudioFrame,
     );
 });
 }
+void AACMainWindow::showSetupSummary()
+{
+    m_aacSummaryScreen->setConfig(m_pendingSetup);
+    showScreen(Screen_AACSummary);
+}
+
 void AACMainWindow::showScreen(ScreenId id)
 {
     QWidget* screen = m_stack->widget(static_cast<int>(id));
@@ -1141,6 +1141,7 @@ m_earcons) {
     }
 
     m_stack->setCurrentWidget(screen);
+    giveControlsToFocus(screen);
 
     if (auto* base = qobject_cast<AACScreenBase*>(screen)) {
         connect(base, &AACScreenBase::requestTitleChange,
@@ -1150,6 +1151,24 @@ m_earcons) {
     }
 
     applyInitialFocus(id);
+}
+
+// Screens that list their controls decide the order. Any they leave out come after,
+// so there is never a control that AACFocus can't reach.
+void AACMainWindow::giveControlsToFocus(QWidget* screen)
+{
+    if (!screen)
+        return;
+    m_aac->focusManager()->setControls(screen, [screen]() {
+        QList<QWidget*> controls;
+        if (auto* adapter = dynamic_cast<AACScreenAdapter*>(screen))
+            controls = adapter->interactiveWidgets();
+        for (QWidget* control : AACFocusManager::controlsIn(screen))
+            if (!controls.contains(control))
+                controls << control;
+        return AACFocusManager::rowsFor(controls);
+    });
+    m_aac->focusManager()->enterScreen(screen);
 }
 
 void AACMainWindow::applyInitialFocus(ScreenId id)
@@ -1166,7 +1185,8 @@ if (m_skipNextContextualHelp) {
             m_earcons->focusInit();
 
 AACModeFlags modes = m_aac->modes();
-if (modes.helpMode) {
+// If a control got AAC focus, its help has already been spoken
+if (modes.helpMode && !m_aac->focusManager()->current()) {
     speakContextualHelp();
 }
     }
@@ -1174,18 +1194,7 @@ if (modes.helpMode) {
 
 AACScreenAdapter* AACMainWindow::currentAACScreen() const
 {
-    return qobject_cast<AACScreenAdapter*>(m_stack->currentWidget());
-}
-bool AACMainWindow::eventFilter(QObject* obj, QEvent* event)
-{
-    if (event->type() == QEvent::FocusIn) {
-        AACModeFlags modes = m_aac->modes();
-        if (modes.helpMode && !m_skipNextContextualHelp) {
-            speakContextualHelp();
-        }
-    }
-
-    return QMainWindow::eventFilter(obj, event);
+    return dynamic_cast<AACScreenAdapter*>(m_stack->currentWidget());
 }
 bool AACMainWindow::isCommunicationContext() const {
     ScreenId id = static_cast<ScreenId>(m_stack->currentIndex());
@@ -1242,8 +1251,20 @@ void AACMainWindow::keyPressEvent(QKeyEvent* e)
             m_aac->feedbackEngine()->hapticStrong();
     };
 
+    // Turns the microphone on or off in every transmit mode, also while writing.
+    // It comes first, because any other key closes an open panel instead.
+    if (e->key() == Qt::Key_F8) {
+        if (e->isAutoRepeat()) // holding the key must not switch it back
+            return;
+        if (m_backend->currentChannelId() > 0)
+            m_inChannelScreen->toggleTransmit();
+        else if (m_aac->speechEngine() && !modes.fatigueMode)
+            m_aac->speechEngine()->speakNotification(tr("You are not in a channel."));
+        return;
+    }
+
 // Close InChannelScreen modals first
-if (auto* scr = qobject_cast<InChannelScreen*>(currentAACScreen())) {
+if (auto* scr = qobject_cast<InChannelScreen*>(m_stack->currentWidget())) {
     if (scr->isHistoryOpen()) {
         scr->closeHistory();
         hapticNav();
@@ -1263,7 +1284,15 @@ if (auto* scr = qobject_cast<InChannelScreen*>(currentAACScreen())) {
     // ────────────────────────────────────────────────
     //
     if (e->key() == Qt::Key_Escape) {
-        if (m_titleBar)
+        // Writing goes back to the channel, and keeps the message.
+        // From the symbols, the next screen has the buttons to send it.
+        QWidget* now = m_stack->currentWidget();
+        if (now == m_aacSymbolGridScreen)
+            showScreen(Screen_AACMain);
+        else if (m_backend->currentChannelId() > 0
+                 && (now == m_aacKeyboardScreen || now == m_aacMainScreen))
+            showScreen(Screen_InChannel);
+        else if (m_titleBar)
             m_titleBar->triggerBack();
         if (m_earcons) m_earcons->navBack();
         hapticNav();
@@ -1324,6 +1353,11 @@ if (auto* scr = qobject_cast<InChannelScreen*>(currentAACScreen())) {
             hapticNav();
 
             m_lastUsedAACInput = AACInput::Keyboard;
+            if (m_stack->currentWidget() == m_inChannelScreen) {
+                startWriting(m_inChannelScreen->recipientId(), m_inChannelScreen->recipientName(),
+                             AACInput::Keyboard);
+                return;
+            }
             showScreen(Screen_AACKeyboard);
 
             // Announce current AAC input mode
@@ -1338,6 +1372,11 @@ if (auto* scr = qobject_cast<InChannelScreen*>(currentAACScreen())) {
             hapticNav();
 
             m_lastUsedAACInput = AACInput::SymbolGrid;
+            if (m_stack->currentWidget() == m_inChannelScreen) {
+                startWriting(m_inChannelScreen->recipientId(), m_inChannelScreen->recipientName(),
+                             AACInput::SymbolGrid);
+                return;
+            }
             showScreen(Screen_AACSymbolGrid);
 
             // Announce current AAC input mode
@@ -1350,7 +1389,7 @@ if (auto* scr = qobject_cast<InChannelScreen*>(currentAACScreen())) {
         if (isCommunicationContext() && m_aacMainScreen) {
             if (m_earcons) m_earcons->navForward();
             hapticActivate();
-            m_aacMainScreen->commitText();
+            m_aacMainScreen->speakMessage();
             speakNav(tr("Speak message"));
         }
         return;
@@ -1360,7 +1399,7 @@ if (auto* scr = qobject_cast<InChannelScreen*>(currentAACScreen())) {
         if (isCommunicationContext() && m_aacMainScreen) {
             if (m_earcons) m_earcons->navForward();
             hapticActivate();
-            m_aacMainScreen->clearText();
+            m_aacMainScreen->onClear();
             speakNav(tr("Clear message"));
         }
         return;
@@ -1413,7 +1452,7 @@ void AACMainWindow::speakContextualHelp()
     ScreenId id = static_cast<ScreenId>(m_stack->currentIndex());
 
     QString focusId;
-    if (QWidget* f = focusWidget())
+    if (QWidget* f = m_aac->focusManager()->current())
         focusId = f->objectName();
 
     QString text;
@@ -1448,22 +1487,56 @@ void AACMainWindow::speakContextualHelp()
         );
     }
 }
+void AACMainWindow::startWriting(int userId, const QString& username, AACInput input)
+{
+    const ScreenId id = input == AACInput::Keyboard ? Screen_AACKeyboard : Screen_AACSymbolGrid;
+    m_aac->focusManager()->forgetScreen(m_stack->widget(id));
+    showScreen(id);
+    m_aacMainScreen->writeTo(userId, username);
+}
+
+// Clears the message box only when the whole message has gone
+bool AACMainWindow::finishSending(bool sent, const AACMessage& msg)
+{
+    if (!sent) {
+        if (m_earcons) m_earcons->error();
+        const int to = msg.toUserId ? msg.toUserId : m_backend->userIdForName(msg.toUsername);
+        const bool gone = msg.isPrivate && m_backend->usernameForId(to).isEmpty();
+        m_aacMainScreen->tell(gone
+            ? tr("%1 has left. Your message was not sent, and is still in the message box.").arg(msg.toUsername)
+            : tr("Not sent. Your message is still in the message box."), true);
+        return false;
+    }
+    if (m_earcons) m_earcons->messageSent();
+    // Back to where the person chose to write
+    if (m_backend->currentChannelId() > 0)
+        showScreen(Screen_InChannel);
+    m_aacMainScreen->messageSent();
+    return true;
+}
+
+// A message that was on its way, but did not arrive
+void AACMainWindow::onMessageNotSent(const AACMessage& msg)
+{
+    if (m_earcons) m_earcons->error();
+    m_aacMainScreen->messageReturned(msg);
+}
+
 void AACMainWindow::onSendToChannel(const AACMessage& msg)
 {
-    if (m_earcons) m_earcons->messageSent();
     if (!m_backend)
         return;
 
     AACMessage enriched = msg;
 
-    m_backend->sendChannelMessage(enriched);
+    if (!finishSending(m_backend->sendChannelMessage(enriched), enriched))
+        return;
 
 // Auto-collapse send-to panel
 if (m_inChannelScreen && m_inChannelScreen->isSendToPanelOpen())
     m_inChannelScreen->closeSendToPanel();
 
-    if (m_aac && m_aac->history())
-        m_aac->history()->addMessage(enriched.text);
+    // The log and history get it when the server sends it back to everybody in the channel
 
     // --- Recorder wiring ---
     if (m_aac && m_aac->recorder()) {
@@ -1476,20 +1549,22 @@ if (m_inChannelScreen && m_inChannelScreen->isSendToPanelOpen())
 }
 void AACMainWindow::onSendToUser(const AACMessage& msg)
 {
-    if (m_earcons) m_earcons->messageSent();
     if (!m_backend)
         return;
 
     AACMessage enriched = msg;
 
-    m_backend->sendPrivateMessage(enriched);
+    if (!finishSending(m_backend->sendPrivateMessage(enriched), enriched))
+        return;
 
 // Auto-collapse send-to panel
 if (m_inChannelScreen && m_inChannelScreen->isSendToPanelOpen())
     m_inChannelScreen->closeSendToPanel();
 
-    if (m_aac && m_aac->history())
-        m_aac->history()->addMessage(enriched.text);
+    // The server does not send private messages back to us
+    enriched.fromUserId = m_backend->selfUserId();
+    enriched.fromUsername = m_backend->selfNickname();
+    m_inChannelScreen->onAACMessageReceived(enriched);
 
     // --- Recorder wiring ---
     if (m_aac && m_aac->recorder()) {
@@ -1511,7 +1586,14 @@ void AACMainWindow::onSpeakMessage(const AACMessage& msg)
     );
 
     if (m_aac->history())
-        m_aac->history()->addMessage(msg.text);
+    {
+        AACMessageEvent ev;
+        ev.text = msg.text;
+        ev.fromUser = m_backend->selfNickname();
+        ev.timestamp = QDateTime::currentDateTime();
+        ev.spoken = true;
+        m_aac->history()->addMessage(ev);
+    }
 
     // --- Recorder wiring ---
     if (m_aac && m_aac->recorder()) {
@@ -1524,6 +1606,8 @@ void AACMainWindow::onSpeakMessage(const AACMessage& msg)
 }
 void AACMainWindow::onAACMessageReceived(const AACMessage& aac)
 {
+    m_inChannelScreen->onAACMessageReceived(aac);
+
     if (!m_aac || !m_aac->recorder())
         return;
 

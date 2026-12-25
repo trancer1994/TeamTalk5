@@ -12,8 +12,7 @@ class AACComboBox;
 class AACSlider;
 class QLabel;
 class QTableWidget;
-class QLineEdit;
-class QTextEdit;
+class AACTextField;
 
 class AACKeyButton;
 class AACToggle;
@@ -118,7 +117,7 @@ private:
     QLabel    *m_engineLabel = nullptr;
     QLabel    *m_categoryLabel = nullptr;
     QLabel    *m_regionalLabel = nullptr;
-    QTextEdit *m_notesEdit = nullptr;
+    AACTextField *m_notesEdit = nullptr;
 };
 
 class AACSpeechPresetsBlock : public QWidget

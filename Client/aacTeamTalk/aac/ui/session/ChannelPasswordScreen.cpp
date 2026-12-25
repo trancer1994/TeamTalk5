@@ -1,9 +1,9 @@
 #include "ChannelPasswordScreen.h"
 #include "AACKeyButton.h"
+#include "AACTextField.h"
 #include <QVBoxLayout>
 #include <QHBoxLayout>
 #include <QLabel>
-#include <QLineEdit>
 
 ChannelPasswordScreen::ChannelPasswordScreen(AACAccessibilityManager* aac, QWidget* parent)
     : AACScreenBase(aac, parent)
@@ -12,8 +12,9 @@ ChannelPasswordScreen::ChannelPasswordScreen(AACAccessibilityManager* aac, QWidg
     auto* label = new QLabel(tr("Channel password"), this);
     main->addWidget(label);
 
-    m_edit = new QLineEdit(this);
-    m_edit->setEchoMode(QLineEdit::Password);
+    m_edit = new AACTextField(aac, this);
+    m_edit->setAccessibleName(label->text());
+    m_edit->setHidesText(true);
     main->addWidget(m_edit);
 
     auto* row = new QHBoxLayout();
@@ -23,15 +24,28 @@ ChannelPasswordScreen::ChannelPasswordScreen(AACAccessibilityManager* aac, QWidg
     row->addWidget(m_cancelBtn);
     main->addLayout(row);
 
-    connect(m_joinBtn, &AACKeyButton::keyActivated, this, [this]() {
-        emit passwordEntered(m_edit->text());
-    });
+    auto finish = [this]() {
+        // Empty for the next try, because a wrong password can't be read back
+        const QString password = m_edit->text();
+        m_edit->setText(QString());
+        emit passwordEntered(m_channelId, password);
+    };
+    connect(m_joinBtn, &AACKeyButton::keyActivated, this, finish);
+    connect(m_edit, &AACTextField::enterPressed, this, finish);
     connect(m_cancelBtn, &AACKeyButton::keyActivated, this, [this]() {
-        emit cancelled();
+        m_edit->setText(QString());
+        emit backRequested();
     });
 
     setLayout(main);
 }
+
+void ChannelPasswordScreen::setChannel(const QString& id)
+{
+    m_channelId = id;
+    m_edit->setText(QString());
+}
+
 QString ChannelPasswordScreen::contextualHelp() const
 {
     return tr("ChannelPassword. "
