@@ -255,11 +255,11 @@
 #define SETTINGS_SOUND_VOICEACTIVATIONLEVEL         "soundsystem/voice-activation-level"
 #define SETTINGS_SOUND_VOICEACTIVATIONLEVEL_DEFAULT 2
 #define SETTINGS_SOUND_ECHOCANCEL                   "soundsystem/echocancellation"
-#define SETTINGS_SOUND_ECHOCANCEL_DEFAULT           DEFAULT_ECHO_ENABLE
+#define SETTINGS_SOUND_ECHOCANCEL_DEFAULT           true /* automatic, not in Preferences */
 #define SETTINGS_SOUND_AGC                          "soundsystem/agc"
 #define SETTINGS_SOUND_AGC_DEFAULT                  DEFAULT_AGC_ENABLE
 #define SETTINGS_SOUND_DENOISING                    "soundsystem/denoising"
-#define SETTINGS_SOUND_DENOISING_DEFAULT            DEFAULT_DENOISE_ENABLE
+#define SETTINGS_SOUND_DENOISING_DEFAULT            true /* automatic, not in Preferences */
 #define SETTINGS_SOUND_SOUNDOUT_MUTE_LEFT           "soundsystem/sndoutput-mute-left"
 #define SETTINGS_SOUND_SOUNDOUT_MUTE_LEFT_DEFAULT   false
 #define SETTINGS_SOUND_SOUNDOUT_MUTE_RIGHT          "soundsystem/sndoutput-mute-right"

@@ -290,12 +290,7 @@ void PreferencesDlg::initDevices()
 
     showDevices(sndsys);
 
-    ui.echocancelBox->setChecked(ttSettings->value(SETTINGS_SOUND_ECHOCANCEL,
-                                                   SETTINGS_SOUND_ECHOCANCEL_DEFAULT).toBool());
     ui.agcBox->setChecked(ttSettings->value(SETTINGS_SOUND_AGC, SETTINGS_SOUND_AGC_DEFAULT).toBool());
-    ui.denoisingBox->setChecked(ttSettings->value(SETTINGS_SOUND_DENOISING,
-                                                  SETTINGS_SOUND_DENOISING_DEFAULT).toBool());
-    slotUpdateSoundCheckBoxes();
 }
 
 SoundSystem PreferencesDlg::getSoundSystem()
@@ -387,29 +382,6 @@ void PreferencesDlg::showDevices(SoundSystem snd)
     index = ui.outputdevBox->findData(devid);
     if(index >= 0)
         ui.outputdevBox->setCurrentIndex(index);
-}
-
-void PreferencesDlg::slotUpdateSoundCheckBoxes()
-{
-    int inputid = TT_SOUNDDEVICE_ID_TEAMTALK_VIRTUAL, outputid = TT_SOUNDDEVICE_ID_TEAMTALK_VIRTUAL;
-    if(ui.inputdevBox->count())
-        inputid = getCurrentItemData(ui.inputdevBox, inputid).toInt();
-    if(ui.outputdevBox->count())
-        outputid = getCurrentItemData(ui.outputdevBox, outputid).toInt();
-
-    //if user selected SOUNDDEVICEID_DEFAULT then get the default device
-    if(inputid == SOUNDDEVICEID_DEFAULT)
-        TT_GetDefaultSoundDevicesEx(getSoundSystem(), &inputid, nullptr);
-    if(outputid == SOUNDDEVICEID_DEFAULT)
-        TT_GetDefaultSoundDevicesEx(getSoundSystem(), nullptr, &outputid);
-
-    SoundDevice in_dev = {}, out_dev = {};
-    getSoundDevice(inputid, m_sounddevices, in_dev);
-    getSoundDevice(outputid, m_sounddevices, out_dev);
-
-    bool echocapable = isSoundDeviceEchoCapable(in_dev, out_dev);
-    ui.echocancelBox->setEnabled(echocapable);
-    ui.echocancelBox->setChecked(ui.echocancelBox->isEnabled() && ui.echocancelBox->isChecked());
 }
 
 bool PreferencesDlg::getSoundFile(QString& filename)
@@ -953,16 +925,12 @@ void PreferencesDlg::slotSaveChanges()
         bool sndsysinit = oldsndsys != ttSettings->value(SETTINGS_SOUND_SOUNDSYSTEM).toInt();
         sndsysinit |= ttSettings->value(SETTINGS_SOUND_INPUTDEVICE, SETTINGS_SOUND_INPUTDEVICE_DEFAULT).toInt() != inputid;
         sndsysinit |= ttSettings->value(SETTINGS_SOUND_OUTPUTDEVICE, SETTINGS_SOUND_OUTPUTDEVICE_DEFAULT).toInt() != outputid;
-        // Sound devices that has SoundDeviceEffects must also be restarted if AGC, AEC or denoise has changed
-        sndsysinit |= ttSettings->value(SETTINGS_SOUND_ECHOCANCEL, SETTINGS_SOUND_ECHOCANCEL_DEFAULT).toBool() != ui.echocancelBox->isChecked();
+        // Sound devices that has SoundDeviceEffects must also be restarted if AGC has changed
         sndsysinit |= ttSettings->value(SETTINGS_SOUND_AGC, SETTINGS_SOUND_AGC_DEFAULT).toBool() != ui.agcBox->isChecked();
-        sndsysinit |= ttSettings->value(SETTINGS_SOUND_DENOISING, SETTINGS_SOUND_DENOISING_DEFAULT).toBool() != ui.denoisingBox->isChecked();
 
         ttSettings->setValueOrClear(SETTINGS_SOUND_INPUTDEVICE, inputid, SETTINGS_SOUND_INPUTDEVICE_DEFAULT);
         ttSettings->setValueOrClear(SETTINGS_SOUND_OUTPUTDEVICE, outputid, SETTINGS_SOUND_OUTPUTDEVICE_DEFAULT);
-        ttSettings->setValueOrClear(SETTINGS_SOUND_ECHOCANCEL, ui.echocancelBox->isChecked(), SETTINGS_SOUND_ECHOCANCEL_DEFAULT);
         ttSettings->setValueOrClear(SETTINGS_SOUND_AGC, ui.agcBox->isChecked(), SETTINGS_SOUND_AGC_DEFAULT);
-        ttSettings->setValueOrClear(SETTINGS_SOUND_DENOISING, ui.denoisingBox->isChecked(), SETTINGS_SOUND_DENOISING_DEFAULT);
 
         ttSettings->setValueOrClear(SETTINGS_SOUND_MEDIASTREAM_VOLUME, ui.mediavsvoiceSlider->value(), SETTINGS_SOUND_MEDIASTREAM_VOLUME_DEFAULT);
 
@@ -1229,7 +1197,6 @@ void PreferencesDlg::slotSoundInputChange(int index)
     }
     ui.inputinfoLabel->setText(devinfo);
     ui.inputinfoLabel->setAccessibleName(devinfo);
-    slotUpdateSoundCheckBoxes();
 }
 
 void PreferencesDlg::slotSoundOutputChange(int index)
@@ -1253,7 +1220,6 @@ void PreferencesDlg::slotSoundOutputChange(int index)
     }
     ui.outputinfoLabel->setText(devinfo);
     ui.outputinfoLabel->setAccessibleName(devinfo);
-    slotUpdateSoundCheckBoxes();
 }
 
 void PreferencesDlg::slotSoundRestart()
@@ -1304,29 +1270,26 @@ void PreferencesDlg::slotSoundTestDevices(bool checked)
         if (samplerate == 0)
             samplerate = out_dev.nDefaultSampleRate;
         int channels = 1;
+        bool echocancel = ttSettings->value(SETTINGS_SOUND_ECHOCANCEL, SETTINGS_SOUND_ECHOCANCEL_DEFAULT).toBool();
 
         AudioPreprocessor preprocessor = initDefaultAudioPreprocessor(WEBRTC_AUDIOPREPROCESSOR);
         preprocessor.webrtc.gaincontroller2.bEnable = ui.agcBox->isChecked();
-        preprocessor.webrtc.noisesuppression.bEnable = ui.denoisingBox->isChecked();
+        preprocessor.webrtc.noisesuppression.bEnable = ttSettings->value(SETTINGS_SOUND_DENOISING, SETTINGS_SOUND_DENOISING_DEFAULT).toBool();
 
-        if (!duplex && (in_dev.uSoundDeviceFeatures & SOUNDDEVICEFEATURE_AEC))
+        if (echocancel && ttSettings->contains(SETTINGS_SOUND_ECHOCANCEL) && !duplex && (in_dev.uSoundDeviceFeatures & SOUNDDEVICEFEATURE_AEC))
         {
             SoundDeviceEffects effects = {};
-            effects.bEnableEchoCancellation = ui.echocancelBox->isChecked();
+            effects.bEnableEchoCancellation = TRUE;
             preprocessor.webrtc.echocanceller.bEnable = FALSE;
 
-            duplex = effects.bEnableEchoCancellation && in_dev.nSoundSystem == SOUNDSYSTEM_WASAPI;
-
-            QMessageBox::information(this, tr("Test Selected"),
-                tr("This sound device configuration gives suboptimal echo cancellation. Check manual for details."));
+            duplex = in_dev.nSoundSystem == SOUNDSYSTEM_WASAPI;
 
             m_sndloop = TT_StartSoundLoopbackTestEx(inputid, outputid, samplerate,
                                                     channels, duplex, &preprocessor, &effects);
         }
         else
         {
-            Q_ASSERT((ui.echocancelBox->isChecked() && duplex) || !ui.echocancelBox->isChecked());
-            preprocessor.webrtc.echocanceller.bEnable = ui.echocancelBox->isChecked();
+            preprocessor.webrtc.echocanceller.bEnable = echocancel && duplex;
 
             //input and output devices MUST support the specified 'samplerate' in duplex mode
             m_sndloop = TT_StartSoundLoopbackTestEx(inputid, outputid, samplerate, channels,
@@ -1359,10 +1322,7 @@ void PreferencesDlg::slotSoundDefaults()
     setCurrentItemData(ui.inputdevBox, default_inputid);
     setCurrentItemData(ui.outputdevBox, default_outputid);
     
-    bool echocapable = isSoundDeviceEchoCapable(indev, outdev);
-    ui.echocancelBox->setChecked(DEFAULT_ECHO_ENABLE && echocapable);
     ui.agcBox->setChecked(DEFAULT_AGC_ENABLE);
-    ui.denoisingBox->setChecked(DEFAULT_DENOISE_ENABLE);
     ui.mediavsvoiceSlider->setValue(SETTINGS_SOUND_MEDIASTREAM_VOLUME_DEFAULT);
 }
 

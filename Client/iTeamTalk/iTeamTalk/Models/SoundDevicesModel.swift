@@ -102,7 +102,10 @@ final class SoundDevicesModel: ObservableObject {
     }
 
     func preferenceValue(forKey key: String) -> Bool {
-        UserDefaults.standard.object(forKey: key) != nil && UserDefaults.standard.bool(forKey: key)
+        if key == PREF_VOICEPROCESSINGIO {
+            return isVoiceProcessingEnabled()
+        }
+        return UserDefaults.standard.object(forKey: key) != nil && UserDefaults.standard.bool(forKey: key)
     }
 
     func setPreference(_ value: Bool, forKey key: String) {

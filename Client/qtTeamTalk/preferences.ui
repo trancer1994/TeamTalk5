@@ -1326,23 +1326,9 @@
            </layout>
           </item>
           <item>
-           <widget class="QCheckBox" name="echocancelBox">
-            <property name="text">
-             <string>Enable echo cancellation (remove echo from speakers)</string>
-            </property>
-           </widget>
-          </item>
-          <item>
            <widget class="QCheckBox" name="agcBox">
             <property name="text">
              <string>Enable automatic gain control (microphone level adjusted automatically)</string>
-            </property>
-           </widget>
-          </item>
-          <item>
-           <widget class="QCheckBox" name="denoisingBox">
-            <property name="text">
-             <string>Enable denoising (suppress noise from microphone)</string>
             </property>
            </widget>
           </item>

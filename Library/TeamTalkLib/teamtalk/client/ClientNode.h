@@ -51,6 +51,7 @@
 #include "teamtalk/PacketHelper.h"
 #include "teamtalk/PacketLayout.h"
 #include "teamtalk/StreamHandler.h"
+#include "teamtalk/WholeText.h"
 
 #include <ace/INET_Addr.h>
 #include <ace/Message_Queue.h>
@@ -418,6 +419,8 @@ namespace teamtalk {
         int DoChangeNickname(const tstring& newnick);
         int DoChangeStatus(int statusmode, const tstring& statusmsg);
         int DoTextMessage(const TextMessage& msg);
+        //message of any length. Never shortened and delivered as one message.
+        int DoWholeTextMessage(const TextMessage& msg);
         int DoKickUser(int userid, int channelid);
         int DoChannelOperator(int userid, int channelid, 
                               const tstring& oppasswd, bool op);
@@ -448,6 +451,11 @@ namespace teamtalk {
         void OnClosed();
         bool OnReceive(const char* buff, int len);
         bool OnSend(ACE_Message_Queue_Base& msgqueue);
+        int TransmitTextMessage(const TextMessage& msg, int cmdid);
+        //transmit the text messages which may be sent now
+        void TransmitTextParts();
+        //returns whether the application should hear of this reply
+        bool TextReply(TextSender::Reply reply);
         //Calls corresponding Handle* method
         bool ProcessCommand(const std::string& cmdline);
         //Command handlers (Server->Client)
@@ -547,6 +555,8 @@ namespace teamtalk {
 #endif
         //TCP send/receive buffer for StreamHandler
         std::string m_recvbuffer, m_sendbuffer;
+        int64_t m_sent_progress = 0; //bytes sent at last check
+        TextSender m_textsender;
 
         //The voice packet receiver
         PacketHandler m_packethandler;

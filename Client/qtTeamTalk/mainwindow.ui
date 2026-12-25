@@ -1346,9 +1346,7 @@
      <addaction name="menuInputDev"/>
      <addaction name="menuOutputDev"/>
      <addaction name="separator"/>
-     <addaction name="actionEnableEchoCancel"/>
      <addaction name="actionEnableAGC"/>
-     <addaction name="actionEnableDenoising"/>
     </widget>
     <addaction name="actionNewClient"/>
     <addaction name="separator"/>
@@ -1610,28 +1608,12 @@
     <string>F2</string>
    </property>
   </action>
-  <action name="actionEnableEchoCancel">
-   <property name="checkable">
-    <bool>true</bool>
-   </property>
-   <property name="text">
-    <string>&amp;Enable Echo Cancellation</string>
-   </property>
-  </action>
   <action name="actionEnableAGC">
    <property name="checkable">
     <bool>true</bool>
    </property>
    <property name="text">
     <string>Enable &amp;Automatic Gain Control</string>
-   </property>
-  </action>
-  <action name="actionEnableDenoising">
-   <property name="checkable">
-    <bool>true</bool>
-   </property>
-   <property name="text">
-    <string>Enable &amp;Denoising</string>
    </property>
   </action>
   <action name="actionPreferences">

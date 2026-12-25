@@ -3380,6 +3380,18 @@ extern "C" {
          * @see TT_GetUser To retrieve user.
          * @see TT_DoTextMessage() to send text message. */
         CLIENTEVENT_CMD_USER_TEXTMSG = CLIENTEVENT_NONE + 310,
+        /**
+         * @brief A whole text message, of any length, has arrived.
+         *
+         * Replaces #CLIENTEVENT_CMD_USER_TEXTMSG once
+         * TT_EnableWholeTextMessages() has been called.
+         *
+         * Attribute values in #TTMessage:
+         * - #TTMessage.nSource 0
+         * - #TTMessage.ttType #__NONE
+         *
+         * @see TT_GetWholeTextMessage() To take the message. */
+        CLIENTEVENT_CMD_USER_WHOLETEXTMSG = CLIENTEVENT_NONE + 315,
         /** 
          * @brief A new channel has been created.
          *
@@ -6427,6 +6439,66 @@ extern "C" {
      * @see USERRIGHT_TEXTMESSAGE_BROADCAST */
     TEAMTALKDLL_API INT32 TT_DoTextMessage(IN TTInstance* lpTTInstance,
                                            IN const TextMessage* lpTextMessage);
+
+    /**
+     * @brief Receive every text message as one whole message, no matter
+     * how long it is or how it travelled.
+     *
+     * Call this before connecting. #CLIENTEVENT_CMD_USER_WHOLETEXTMSG is
+     * then posted instead of #CLIENTEVENT_CMD_USER_TEXTMSG.
+     *
+     * @see TT_GetWholeTextMessage()
+     * @see TT_DoWholeTextMessage() */
+    TEAMTALKDLL_API TTBOOL TT_EnableWholeTextMessages(IN TTInstance* lpTTInstance,
+                                                      IN TTBOOL bEnable);
+
+    /**
+     * @brief Send a text message of any length.
+     *
+     * The text is never shortened. A server which supports it gets the
+     * message in one piece. For older servers and clients the message
+     * travels in parts which are joined again on arrival. This is not
+     * visible to the caller, for whom it is always one command.
+     *
+     * If the user's account has flood protection, #AbusePrevention, then
+     * parts are sent slowly enough to respect it.
+     *
+     * @param lpTTInstance Pointer to client instance created by
+     * #TT_InitTeamTalk.
+     * @param lpTextMessage Type and destination of the message.
+     * @c szMessage and @c bMore are ignored.
+     * @param szText The whole text.
+     * @return Returns command ID. #CLIENTEVENT_CMD_SUCCESS or
+     * #CLIENTEVENT_CMD_ERROR is posted once for the whole message. -1 is
+     * returned in case of error.
+     * @see TT_DoTextMessage() For possible errors. */
+    TEAMTALKDLL_API INT32 TT_DoWholeTextMessage(IN TTInstance* lpTTInstance,
+                                                IN const TextMessage* lpTextMessage,
+                                                IN const TTCHAR* szText);
+
+    /**
+     * @brief Take the oldest whole text message which has arrived.
+     *
+     * Messages wait here until they're taken, even if events have been
+     * dropped because the message queue was full.
+     *
+     * Call first with @c szText as NULL to get the length and then again
+     * with a buffer of that length to take the message.
+     *
+     * @param lpTTInstance Pointer to client instance created by
+     * #TT_InitTeamTalk.
+     * @param lpTextMessage Will receive sender, type and destination.
+     * @c szMessage is empty. @c bMore is TRUE if the sender disappeared
+     * before the rest of the text arrived. Can be NULL if @c szText is NULL.
+     * @param szText Will receive the whole text.
+     * @param lpnTextLength Number of TTCHAR in @c szText including zero
+     * termination.
+     * @return FALSE if there's no message or @c szText is too small. The
+     * message is not lost if @c szText is too small. */
+    TEAMTALKDLL_API TTBOOL TT_GetWholeTextMessage(IN TTInstance* lpTTInstance,
+                                                  OUT TextMessage* lpTextMessage,
+                                                  OUT TTCHAR* szText,
+                                                  IN OUT INT64* lpnTextLength);
 
     /**
      * @brief Make another user operator of a channel. 

@@ -209,6 +209,13 @@ func closeSoundDevices() {
     TeamTalkClient.shared.closeSoundDevices()
 }
 
+// Without voice processing the microphone picks up the speaker, so everyone else
+// in the channel hears themselves. Therefore it's on unless it has been turned off.
+func isVoiceProcessingEnabled() -> Bool {
+    let defaults = UserDefaults.standard
+    return defaults.object(forKey: PREF_VOICEPROCESSINGIO) == nil || defaults.bool(forKey: PREF_VOICEPROCESSINGIO)
+}
+
 func setupSoundDevices() {
     
     do {
@@ -220,7 +227,7 @@ func setupSoundDevices() {
         
         let defaults = UserDefaults.standard
         let speaker = defaults.object(forKey: PREF_SPEAKER_OUTPUT) != nil && defaults.bool(forKey: PREF_SPEAKER_OUTPUT)
-        let preprocess = defaults.object(forKey: PREF_VOICEPROCESSINGIO) != nil && defaults.bool(forKey: PREF_VOICEPROCESSINGIO)
+        let preprocess = isVoiceProcessingEnabled()
         let a2dp = defaults.object(forKey: PREF_BLUETOOTH_A2DP) != nil && defaults.bool(forKey: PREF_BLUETOOTH_A2DP)
         let headsettoggle = defaults.object(forKey: PREF_HEADSET_TXTOGGLE) != nil && defaults.bool(forKey: PREF_HEADSET_TXTOGGLE)
                 

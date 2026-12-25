@@ -61,6 +61,7 @@ namespace teamtalk {
         TIMER_TCPKEEPALIVE_ID                   = 2,
         TIMER_UDPCONNECT_ID                     = 3, //connect to server with UDP
         TIMER_UDPKEEPALIVE_ID                   = 4,
+        TIMER_TEXTPARTS_ID                      = 5, //parts of text messages held back
         TIMER_DESKTOPPACKET_RTX_TIMEOUT_ID      = 8,
         TIMER_DESKTOPNAKPACKET_TIMEOUT_ID       = 9,
         TIMER_BUILD_DESKTOPPACKETS_ID           = 10,

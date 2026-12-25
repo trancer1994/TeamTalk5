@@ -417,6 +417,10 @@ int ClientNode::TimerEvent(uint32_t timer_event_id, long userdata)
     case TIMER_UDPKEEPALIVE_ID :
         ret = TimerUdpKeepAlive();
         break;
+    case TIMER_TEXTPARTS_ID :
+        TransmitTextParts();
+        ret = m_textsender.Waiting() ? 0 : -1;
+        break;
     case TIMER_DESKTOPPACKET_RTX_TIMEOUT_ID :
         ret = TimerDesktopPacketRtx();
         break;
@@ -622,6 +626,26 @@ int ClientNode::TimerOneSecond()
     //Check server has replied to TCP keep alives and disconnect if inactive
     m_clientstats.tcp_silence_sec += 1;
     m_clientstats.udp_silence_sec += 1;
+
+    //the keep alives wait behind a long text message. The server is alive as
+    //long as it takes more of it.
+    int64_t sent = 0;
+    bool sending = false;
+#if defined(ENABLE_ENCRYPTION)
+    if (m_crypt_stream != nullptr)
+    {
+        sent = m_crypt_stream->sent_;
+        sending = !m_crypt_stream->msg_queue()->is_empty();
+    }
+#endif
+    if (m_def_stream != nullptr)
+    {
+        sent = m_def_stream->sent_;
+        sending = !m_def_stream->msg_queue()->is_empty();
+    }
+    if (sending && sent != m_sent_progress)
+        m_clientstats.tcp_silence_sec = 0;
+    m_sent_progress = sent;
 
     //check whether server has replied within the timeout limit on TCP and within
     //TIMER_UDPKEEPALIVE_INTERVAL_MS * 3 on UDP
@@ -1003,6 +1027,7 @@ void ClientNode::QueueAudioCapture(media::AudioFrame& audframe)
     bool const ptt_close = m_voice_tx_closed.exchange(false);
     audframe.force_enc = (((m_flags & CLIENT_TX_VOICE) != CLIENT_CLOSED) || ptt_close);
     audframe.voiceact_enc = ((m_flags & CLIENT_SNDINPUT_VOICEACTIVATED) != CLIENT_CLOSED);
+    audframe.microphone = true;
     audframe.sample_no = m_soundprop.samples_recorded;
     m_soundprop.samples_recorded += audframe.input_samples;
 
@@ -4180,6 +4205,8 @@ void ClientNode::LoggedOut()
 {
     ASSERT_CLIENTNODE_LOCKED(this);
 
+    m_textsender.Clear();
+
     //shutdown users' players
     clientchannel_t const chan = GetMyChannel();
     if (chan)
@@ -4247,6 +4274,7 @@ int ClientNode::DoLogin(const tstring& nickname,
     AppendProperty(TT_CLIENTNAME, clientname, command);
     AppendProperty(TT_PROTOCOL, tstring( TEAMTALK_PROTOCOL_VERSION ), command);
     AppendProperty(TT_VERSION, m_version, command);
+    AppendProperty(TT_WHOLETEXT, 1, command);
 
     AppendProperty(TT_CMDID, GEN_NEXT_ID(m_cmdid_counter), command);
     command += EOL;
@@ -4296,9 +4324,42 @@ int ClientNode::DoTextMessage(const TextMessage& msg)
     ASSERT_CLIENTNODE_LOCKED(this);
     ASSERT_NOT_REACTOR_THREAD(*GetEventLoop());
 
+    return TransmitTextMessage(msg, GEN_NEXT_ID(m_cmdid_counter));
+}
+
+int ClientNode::DoWholeTextMessage(const TextMessage& msg)
+{
+    ASSERT_CLIENTNODE_LOCKED(this);
+    ASSERT_NOT_REACTOR_THREAD(*GetEventLoop());
+
+    if ((m_flags & CLIENT_CONNECTED) == CLIENT_CLOSED)
+        return -1;
+
+    int const cmdid = GEN_NEXT_ID(m_cmdid_counter);
+    m_textsender.Add(cmdid, msg, m_serverinfo.wholetext);
+    TransmitTextParts();
+    return cmdid;
+}
+
+static int64_t TextClock()
+{
+    return std::chrono::duration_cast<std::chrono::milliseconds>(
+        std::chrono::steady_clock::now().time_since_epoch()).count();
+}
+
+void ClientNode::TransmitTextParts()
+{
+    ASSERT_CLIENTNODE_LOCKED(this);
+
+    while (auto next = m_textsender.Next(TextClock()))
+        TransmitTextMessage(next->msg, next->cmdid);
+}
+
+int ClientNode::TransmitTextMessage(const TextMessage& msg, int cmdid)
+{
     tstring command = CLIENT_MESSAGE;
     AppendProperty(TT_MSGTYPE, static_cast<int>(msg.msgType), command);
-    AppendProperty(TT_MSGCONTENT, msg.content, command);
+    AppendWholeProperty(TT_MSGCONTENT, msg.content, command);
     switch(msg.msgType)
     {
     case TTUserMsg :
@@ -4315,10 +4376,10 @@ int ClientNode::DoTextMessage(const TextMessage& msg)
         break;
     }
     AppendProperty(TT_TEXTMSG_MORE, static_cast<int64_t>(msg.more), command);
-    AppendProperty(TT_CMDID, GEN_NEXT_ID(m_cmdid_counter), command);
+    AppendProperty(TT_CMDID, cmdid, command);
     command += EOL;
 
-    return TransmitCommand(command, m_cmdid_counter);
+    return TransmitCommand(command, cmdid);
 }
 
 //Command handlers (Client -> Server)
@@ -4987,7 +5048,12 @@ bool ClientNode::OnReceive(const char* buff, int len)
     TTASSERT(len>0);
     if(len>0)
     {
+        m_clientstats.tcp_silence_sec = 0; //a reply may be behind a long text message
         m_recvbuffer.append(buff, len);
+
+        //no command can have been completed, so don't search it all again
+        if (std::memchr(buff, '\n', len) == nullptr)
+            return true;
         std::string cmd;
         std::string remain;
         while(GetCmdLine(m_recvbuffer, cmd, remain))
@@ -5018,13 +5084,10 @@ bool ClientNode::OnSend(ACE_Message_Queue_Base& msgqueue)
     if ((m_flags & (CLIENT_CONNECTING | CLIENT_CONNECTED)) != 0u)
     {
         ACE_Time_Value tm = ACE_Time_Value::zero;
-        if((!m_sendbuffer.empty()) &&
-           QueueStreamData(msgqueue, m_sendbuffer.c_str(), 
-                           static_cast<int>(m_sendbuffer.length()), &tm)<0)
+        if((!m_sendbuffer.empty()) && QueueStreamBuffer(msgqueue, m_sendbuffer, &tm) < 0)
         {
             return false;
         }
-        m_sendbuffer.clear();
         return true;
     }
     return false;
@@ -5055,7 +5118,7 @@ bool ClientNode::ProcessCommand(const std::string& cmdline)
 
 #if defined(UNICODE)
     tstring cmd = Utf8ToUnicode(tmp_cmd.c_str(), static_cast<int>(tmp_cmd.length()));
-    tstring command = Utf8ToUnicode(cmdline.c_str(), static_cast<int>(cmdline.length()));
+    tstring command = Utf8ToUnicode(cmdline);
 #else
     tstring const cmd = tmp_cmd.c_str();
     tstring const command = cmdline.c_str();
@@ -5124,6 +5187,8 @@ void ClientNode::HandleWelcome(const mstrings_t& properties)
         GetProperty(properties, TT_USERID, userid) )
     {
         m_myuserid = userid;//set my User ID
+        m_serverinfo.wholetext = false;
+        GetProperty(properties, TT_WHOLETEXT, m_serverinfo.wholetext);
         GetProperty(properties, TT_SERVERNAME, m_serverinfo.servername);
         GetProperty(properties, TT_MAXUSERS, m_serverinfo.maxusers);
         GetProperty(properties, TT_MAXLOGINSPERIP, m_serverinfo.max_logins_per_ipaddr);
@@ -5164,6 +5229,7 @@ void ClientNode::HandleAccepted(const mstrings_t& properties)
     {
         GetProperty(properties, TT_IPADDR, ipaddr);
         GetProperties(properties, m_myuseraccount);
+        m_textsender.SetFloodLimit(m_myuseraccount.abuse.n_cmds, m_myuseraccount.abuse.cmd_msec);
 
         TTASSERT(GetUserID() == userid);
         m_flags |= CLIENT_AUTHORIZED;
@@ -5727,6 +5793,20 @@ void ClientNode::HandleKicked(const mstrings_t& properties)
     m_listener->OnKicked(user, channelid);
 }
 
+bool ClientNode::TextReply(TextSender::Reply reply)
+{
+    if (reply == TextSender::Reply::NOT_TEXT)
+        return true;
+
+    TransmitTextParts();
+    if (m_textsender.Waiting() && !TimerExists(TIMER_TEXTPARTS_ID))
+    {
+        ACE_Time_Value const interval(0, 100 * 1000);
+        StartTimer(TIMER_TEXTPARTS_ID, 0, interval, interval);
+    }
+    return reply != TextSender::Reply::MORE;
+}
+
 void ClientNode::HandleCmdError(const mstrings_t& properties)
 {
     ASSERT_CLIENTNODE_LOCKED(this);
@@ -5739,6 +5819,15 @@ void ClientNode::HandleCmdError(const mstrings_t& properties)
     if(m_current_cmdid != 0u)
         m_waitingTransfers.erase(m_current_cmdid);
 
+    auto const reply = m_textsender.Error(m_current_cmdid, errnum, TextClock());
+    if (!TextReply(reply))
+        return;
+    if (reply == TextSender::Reply::FAILED && errnum != m_textsender.LastError())
+    {
+        errnum = m_textsender.LastError();
+        msg = GetErrorDescription(errnum);
+    }
+
     //notify parent application
     if(m_listener != nullptr)
         m_listener->OnCommandError(m_current_cmdid, errnum, msg);
@@ -5747,6 +5836,20 @@ void ClientNode::HandleCmdError(const mstrings_t& properties)
 void ClientNode::HandleOk(const mstrings_t& /*properties*/)
 {
     ASSERT_CLIENTNODE_LOCKED(this);
+
+    auto const reply = m_textsender.Ok(m_current_cmdid, TextClock());
+    if (!TextReply(reply))
+        return;
+    if (reply == TextSender::Reply::FAILED)
+    {
+        //the last part was accepted but an earlier one wasn't
+        if (m_listener != nullptr)
+        {
+            int const errnum = m_textsender.LastError();
+            m_listener->OnCommandError(m_current_cmdid, errnum, GetErrorDescription(errnum));
+        }
+        return;
+    }
 
     //notify parent application
     if(m_listener != nullptr)
@@ -5882,7 +5985,7 @@ void ClientNode::HandleBeginCmd(const mstrings_t& properties)
     int cmdid = 0;
     GetProperty(properties, TT_CMDID, cmdid);
     m_current_cmdid = cmdid;
-    if((cmdid != 0) && (m_listener != nullptr))
+    if((cmdid != 0) && (m_listener != nullptr) && m_textsender.Begin(cmdid))
         m_listener->OnCommandProcessing(cmdid, false);
 }
 
@@ -5893,7 +5996,7 @@ void ClientNode::HandleEndCmd(const mstrings_t& properties)
     int cmdid = 0;
     GetProperty(properties, TT_CMDID, cmdid);
     m_current_cmdid = 0;
-    if((cmdid != 0) && (m_listener != nullptr))
+    if((cmdid != 0) && (m_listener != nullptr) && !m_textsender.Busy(cmdid))
         m_listener->OnCommandProcessing(cmdid, true);
 }
 

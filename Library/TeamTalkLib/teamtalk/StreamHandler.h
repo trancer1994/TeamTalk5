@@ -239,6 +239,11 @@ public:
 int QueueStreamData(ACE_Message_Queue_Base& msg_q, 
                     const char* data, int len, ACE_Time_Value* tm = nullptr);
 
+//queue as much of 'buffer' as fits in the queue and remove it from
+//'buffer'. Call again, when the queue is empty, for the rest.
+int QueueStreamBuffer(ACE_Message_Queue_Base& msg_q,
+                      std::string& buffer, ACE_Time_Value* tm = nullptr);
+
 #if defined(ENABLE_ENCRYPTION)
 
 using ssl_ctx_t = std::map<ACE_Reactor*, std::shared_ptr<ACE_SSL_Context>>;

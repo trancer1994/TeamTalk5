@@ -90,7 +90,6 @@ private:
     void slotSoundRestart();
     void slotSoundTestDevices(bool checked);
     void slotSoundDefaults();
-    void slotUpdateSoundCheckBoxes();
     SoundDevice& m_devin, &m_devout;
     TTSoundLoop* m_sndloop;
 

@@ -31,6 +31,7 @@
 #include "avstream/MediaStreamer.h"
 #include "mystd/MyQueue.h"
 #include "teamtalk/Common.h"
+#include "teamtalk/WholeText.h"
 #include "teamtalk/client/Client.h"
 #include "teamtalk/client/ClientChannel.h"
 #include "teamtalk/client/ClientNodeBase.h"
@@ -43,7 +44,10 @@
 #include "win32/HotKey.h"
 #endif
 
+#include <atomic>
+#include <deque>
 #include <mutex>
+#include <optional>
 
 class TTMsgQueue
     : public teamtalk::ClientListener
@@ -61,6 +65,13 @@ class TTMsgQueue
     UINT m_EventHWndMsg;
     UINT m_EventHKeyWndMsg;
 #endif
+    // text messages of any length. Not in m_event_queue since it may drop events
+    std::atomic<bool> m_wholetext{false};
+    std::mutex m_wholetext_mutex;
+    teamtalk::TextJoiner m_textjoiner;
+    std::deque<teamtalk::TextMessage> m_wholetexts;
+    void PutUnfinishedTexts(int from_userid);
+
     void InitMsgQueue();
     void EnqueueMsg(std::unique_ptr<MsgBlock> mb);
 
@@ -74,6 +85,12 @@ public:
     ~TTMsgQueue() override;
 
     TTBOOL GetMessage(TTMessage& msg, std::chrono::milliseconds tv);
+
+    void EnableWholeText(bool enable);
+    // Length of the next message, including terminator. 0 if there's none.
+    size_t GetWholeTextLength();
+    // Takes the next message if it's less than 'maxlen' units
+    std::optional<teamtalk::TextMessage> TakeWholeText(size_t maxlen);
 
     TTBOOL IsSuspended() const { return static_cast<TTBOOL>(m_suspended); }
 

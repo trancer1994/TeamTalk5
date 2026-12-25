@@ -306,10 +306,14 @@ QStringList initSoundDevices(const SoundDevice& indev, const SoundDevice& outdev
     bool echocancel = ttSettings->value(SETTINGS_SOUND_ECHOCANCEL, SETTINGS_SOUND_ECHOCANCEL_DEFAULT).toBool();
 
     int samplerate = getSoundDuplexSampleRate(indev, outdev);
-    bool duplex = samplerate > 0 && echocancel;
+    // a real device cannot be in duplex mode with the "No sound device"
+    bool mixvirtual = (indev.nDeviceID == TT_SOUNDDEVICE_ID_TEAMTALK_VIRTUAL) != (outdev.nDeviceID == TT_SOUNDDEVICE_ID_TEAMTALK_VIRTUAL);
+    bool duplex = samplerate > 0 && echocancel && !mixvirtual;
 
-    // prefer WebRTC to echo cancel if duplex is available
-    if (echocancel && !duplex)
+    // Prefer WebRTC to echo cancel if duplex is available. Otherwise only use
+    // the sound device's echo canceller if the user has asked for it in an
+    // earlier version, since on Windows it lowers the microphone's quality.
+    if (echocancel && !duplex && !mixvirtual && ttSettings->contains(SETTINGS_SOUND_ECHOCANCEL))
     {
         // toggle sound device effect if it's supported by input device
         effects.bEnableEchoCancellation = (indev.uSoundDeviceFeatures & SOUNDDEVICEFEATURE_AEC) && echocancel;
@@ -330,13 +334,22 @@ QStringList initSoundDevices(const SoundDevice& indev, const SoundDevice& outdev
 
     if (duplex)
     {
-        if (!TT_InitSoundDuplexDevices(ttInst, indev.nDeviceID, outdev.nDeviceID))
+        duplex = TT_InitSoundDuplexDevices(ttInst, indev.nDeviceID, outdev.nDeviceID);
+        if (!duplex)
         {
-            result.append(QObject::tr("Failed to initialize sound duplex mode: %1 - %2")
-                              .arg(_Q(indev.szDeviceName), _Q(outdev.szDeviceName)));
+            // Echo cancellation is automatic, so rather continue without it
+            // than have no sound
+            effects.bEnableEchoCancellation = FALSE;
+            TT_SetSoundDeviceEffects(ttInst, &effects);
+            if (preprocess.nPreprocessor == WEBRTC_AUDIOPREPROCESSOR)
+            {
+                preprocess.webrtc.echocanceller.bEnable = FALSE;
+                TT_SetSoundInputPreprocessEx(ttInst, &preprocess);
+            }
         }
     }
-    else
+
+    if (!duplex)
     {
         if (!TT_InitSoundInputDevice(ttInst, indev.nDeviceID))
         {

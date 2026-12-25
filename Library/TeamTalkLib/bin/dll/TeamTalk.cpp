@@ -1530,6 +1530,62 @@ TEAMTALKDLL_API INT32 TT_DoTextMessage(IN TTInstance* lpTTInstance,
     return -1;
 }
 
+TEAMTALKDLL_API TTBOOL TT_EnableWholeTextMessages(IN TTInstance* lpTTInstance,
+                                                  IN TTBOOL bEnable)
+{
+    auto inst = GetClient(lpTTInstance);
+    if (!inst)
+        return FALSE;
+    inst->eventhandler->EnableWholeText(bEnable != 0);
+    return TRUE;
+}
+
+TEAMTALKDLL_API INT32 TT_DoWholeTextMessage(IN TTInstance* lpTTInstance,
+                                            IN const TextMessage* lpTextMessage,
+                                            IN const TTCHAR* szText)
+{
+    clientnode_t clientnode;
+    GET_CLIENTNODE_RET(clientnode, lpTTInstance, -1);
+
+    if (lpTextMessage == nullptr || szText == nullptr)
+        return -1;
+
+    teamtalk::TextMessage msg;
+    Convert(*lpTextMessage, msg);
+    msg.content = szText;
+    msg.more = false;
+    return clientnode->DoWholeTextMessage(msg);
+}
+
+TEAMTALKDLL_API TTBOOL TT_GetWholeTextMessage(IN TTInstance* lpTTInstance,
+                                              OUT TextMessage* lpTextMessage,
+                                              OUT TTCHAR* szText,
+                                              IN OUT INT64* lpnTextLength)
+{
+    auto inst = GetClient(lpTTInstance);
+    if (!inst || lpnTextLength == nullptr)
+        return FALSE;
+
+    if (szText == nullptr)
+    {
+        *lpnTextLength = static_cast<INT64>(inst->eventhandler->GetWholeTextLength());
+        return static_cast<TTBOOL>(*lpnTextLength > 0);
+    }
+
+    if (lpTextMessage == nullptr || *lpnTextLength <= 0)
+        return FALSE;
+
+    auto msg = inst->eventhandler->TakeWholeText(static_cast<size_t>(*lpnTextLength));
+    if (!msg)
+        return FALSE;
+
+    std::char_traits<TTCHAR>::copy(szText, msg->content.c_str(), msg->content.length() + 1);
+    *lpnTextLength = static_cast<INT64>(msg->content.length()) + 1;
+    msg->content.clear();
+    Convert(*msg, *lpTextMessage);
+    return TRUE;
+}
+
 TEAMTALKDLL_API INT32 TT_DoChannelOp(IN TTInstance* lpTTInstance,
                                      IN INT32 nUserID,
                                      IN INT32 nChannelID,
