@@ -1,4 +1,5 @@
 #include "HidReader.h"
+#include <QDebug>
 #include <QThread>
 
 HidReader::HidReader(QObject* parent)

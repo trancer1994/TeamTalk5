@@ -1,4 +1,5 @@
 #include "AACPredictionEngine.h"
+#include "AACKeyButton.h"
 #include "AACFramework.h"
 
 #include <QRegularExpression>

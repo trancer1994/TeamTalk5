@@ -101,7 +101,7 @@ class AACSpeechIdentityBlock : public QWidget
 {
     Q_OBJECT
 public:
-    explicit AACSpeechIdentityBlock(QWidget *parent = nullptr);
+    explicit AACSpeechIdentityBlock(AACAccessibilityManager *aac, QWidget *parent = nullptr);
 
     void setCurrentVoiceInfo(const QString &name,
                              const QString &locale,
@@ -112,6 +112,7 @@ public:
     QString identityNotes() const;
 
 private:
+    AACAccessibilityManager *m_aac = nullptr;
     QLabel    *m_voiceNameLabel = nullptr;
     QLabel    *m_localeLabel = nullptr;
     QLabel    *m_engineLabel = nullptr;
@@ -124,7 +125,7 @@ class AACSpeechPresetsBlock : public QWidget
 {
     Q_OBJECT
 public:
-    explicit AACSpeechPresetsBlock(QWidget *parent = nullptr);
+    explicit AACSpeechPresetsBlock(AACAccessibilityManager *aac, QWidget *parent = nullptr);
 
     void populatePresets(const AACPresetEngine &engine);
     void setCurrentPresetIndex(int index);
@@ -134,6 +135,7 @@ signals:
     void presetChanged(int index);
 
 private:
+    AACAccessibilityManager *m_aac = nullptr;
     QComboBox *m_presetCombo = nullptr;
     QLabel    *m_presetDescription = nullptr;
 
@@ -145,7 +147,7 @@ class AACSpeechVoiceBlock : public QWidget
 {
     Q_OBJECT
 public:
-    explicit AACSpeechVoiceBlock(QWidget *parent = nullptr);
+    explicit AACSpeechVoiceBlock(AACAccessibilityManager *aac, QWidget *parent = nullptr);
 
     void setVoices(const QVector<AACVoiceResolver::VoiceInfo> &infos);
     void setHasVoices(bool has);
@@ -162,10 +164,11 @@ signals:
     void recheckRequested();
 
 private:
+    AACAccessibilityManager *m_aac = nullptr;
     QComboBox  *m_voiceCombo = nullptr;
     QLabel     *m_stabilityLabel = nullptr;
     QLabel     *m_safeModeLabel = nullptr;
-    AACButton  *m_recheckButton = nullptr;
+    AACKeyButton  *m_recheckButton = nullptr;
     bool        m_locked = false;
 
 private slots:
@@ -177,7 +180,7 @@ class AACSpeechShapingBlock : public QWidget
 {
     Q_OBJECT
 public:
-    explicit AACSpeechShapingBlock(QWidget *parent = nullptr);
+    explicit AACSpeechShapingBlock(AACAccessibilityManager *aac, QWidget *parent = nullptr);
 
     void setRate(int v);
     void setPitch(int v);
@@ -192,14 +195,15 @@ signals:
     void previewRequested(double rate, double pitch, double volume, int speedPreset);
 
 private:
+    AACAccessibilityManager *m_aac = nullptr;
     QSlider *m_rateSlider = nullptr;
     QSlider *m_pitchSlider = nullptr;
     QSlider *m_volumeSlider = nullptr;
 
-    AACButton *m_previewButton = nullptr;
-    AACButton *m_previewSlowButton = nullptr;
-    AACButton *m_previewMediumButton = nullptr;
-    AACButton *m_previewFastButton = nullptr;
+    AACKeyButton *m_previewButton = nullptr;
+    AACKeyButton *m_previewSlowButton = nullptr;
+    AACKeyButton *m_previewMediumButton = nullptr;
+    AACKeyButton *m_previewFastButton = nullptr;
 
 private slots:
     void onSliderChanged();
@@ -211,7 +215,7 @@ class AACSpeechTypingBlock : public QWidget
 {
     Q_OBJECT
 public:
-    explicit AACSpeechTypingBlock(QWidget *parent = nullptr);
+    explicit AACSpeechTypingBlock(AACAccessibilityManager *aac, QWidget *parent = nullptr);
 
     void setMode(SpeakAsYouTypeMode mode);
     SpeakAsYouTypeMode mode() const;
@@ -224,6 +228,7 @@ signals:
     void fatigueModeChanged(bool on);
 
 private:
+    AACAccessibilityManager *m_aac = nullptr;
     QComboBox *m_modeCombo = nullptr;
     AACToggle *m_fatigueToggle = nullptr;
 
@@ -236,12 +241,13 @@ class AACSpeechPronunciationBlock : public QWidget
 {
     Q_OBJECT
 public:
-    explicit AACSpeechPronunciationBlock(QWidget *parent = nullptr);
+    explicit AACSpeechPronunciationBlock(AACAccessibilityManager *aac, QWidget *parent = nullptr);
 
     void setEntries(const QList<QPair<QString, QString>> &entries);
     QList<QPair<QString, QString>> entries() const;
 
 private:
+    AACAccessibilityManager *m_aac = nullptr;
     QTableWidget *m_table = nullptr;
 };
 
@@ -249,7 +255,7 @@ class AACSpeechPhrasesBlock : public QWidget
 {
     Q_OBJECT
 public:
-    explicit AACSpeechPhrasesBlock(QWidget *parent = nullptr);
+    explicit AACSpeechPhrasesBlock(AACAccessibilityManager *aac, QWidget *parent = nullptr);
 
 signals:
     void previewPhraseRequested(const QString &text);
@@ -262,18 +268,19 @@ private slots:
     void onEmergencyDangerClicked();
 
 private:
-    AACButton *m_identityBtn = nullptr;
-    AACButton *m_assistBtn = nullptr;
-    AACButton *m_waitBtn = nullptr;
-    AACButton *m_emergencyHelpBtn = nullptr;
-    AACButton *m_emergencyDangerBtn = nullptr;
+    AACAccessibilityManager *m_aac = nullptr;
+    AACKeyButton *m_identityBtn = nullptr;
+    AACKeyButton *m_assistBtn = nullptr;
+    AACKeyButton *m_waitBtn = nullptr;
+    AACKeyButton *m_emergencyHelpBtn = nullptr;
+    AACKeyButton *m_emergencyDangerBtn = nullptr;
 };
 
 class AACSpeechHistoryRecoveryBlock : public QWidget
 {
     Q_OBJECT
 public:
-    explicit AACSpeechHistoryRecoveryBlock(QWidget *parent = nullptr);
+    explicit AACSpeechHistoryRecoveryBlock(AACAccessibilityManager *aac, QWidget *parent = nullptr);
 
     void setHistory(const QStringList &items);
     void setLockEnabled(bool locked);
@@ -288,10 +295,11 @@ signals:
     void recoveryRequested();
 
 private:
+    AACAccessibilityManager *m_aac = nullptr;
     QComboBox  *m_historyCombo = nullptr;
     AACToggle  *m_lockToggle = nullptr;
     QComboBox  *m_lockTimerCombo = nullptr;
-    AACButton  *m_recoverButton = nullptr;
+    AACKeyButton  *m_recoverButton = nullptr;
 
 private slots:
     void onHistoryChanged(int index);
@@ -304,7 +312,7 @@ class AACSpeechExportBlock : public QWidget
 {
     Q_OBJECT
 public:
-    explicit AACSpeechExportBlock(QWidget *parent = nullptr);
+    explicit AACSpeechExportBlock(AACAccessibilityManager *aac, QWidget *parent = nullptr);
 
 signals:
     void exportRequested();
@@ -319,17 +327,18 @@ private slots:
     void onQrClicked();
 
 private:
-    AACButton *m_exportButton = nullptr;
-    AACButton *m_importButton = nullptr;
-    AACButton *m_snapshotButton = nullptr;
-    AACButton *m_qrButton = nullptr;
+    AACAccessibilityManager *m_aac = nullptr;
+    AACKeyButton *m_exportButton = nullptr;
+    AACKeyButton *m_importButton = nullptr;
+    AACKeyButton *m_snapshotButton = nullptr;
+    AACKeyButton *m_qrButton = nullptr;
 };
 
 class AACSpeechAnalyticsBlock : public QWidget
 {
     Q_OBJECT
 public:
-    explicit AACSpeechAnalyticsBlock(QWidget *parent = nullptr);
+    explicit AACSpeechAnalyticsBlock(AACAccessibilityManager *aac, QWidget *parent = nullptr);
 
     void setMostUsedPreset(const QString &id);
     void setMostUsedVoice(const QString &name);
@@ -338,6 +347,7 @@ public:
     void setAverageVolume(int v);
 
 private:
+    AACAccessibilityManager *m_aac = nullptr;
     QLabel *m_presetLabel = nullptr;
     QLabel *m_voiceLabel = nullptr;
     QLabel *m_rateLabel = nullptr;
@@ -349,7 +359,7 @@ class AACSpeechResetBlock : public QWidget
 {
     Q_OBJECT
 public:
-    explicit AACSpeechResetBlock(QWidget *parent = nullptr);
+    explicit AACSpeechResetBlock(AACAccessibilityManager *aac, QWidget *parent = nullptr);
 
 signals:
     void resetRequested();
@@ -358,19 +368,21 @@ private slots:
     void onResetClicked();
 
 private:
-    AACButton *m_resetButton = nullptr;
+    AACAccessibilityManager *m_aac = nullptr;
+    AACKeyButton *m_resetButton = nullptr;
 };
 
 class AACSpeechStatusBlock : public QWidget
 {
     Q_OBJECT
 public:
-    explicit AACSpeechStatusBlock(QWidget *parent = nullptr);
+    explicit AACSpeechStatusBlock(AACAccessibilityManager *aac, QWidget *parent = nullptr);
 
     void setStatusText(const QString &text);
     void setDetailText(const QString &text);
 
 private:
+    AACAccessibilityManager *m_aac = nullptr;
     QLabel *m_statusLabel = nullptr;
     QLabel *m_detailLabel = nullptr;
 };
@@ -382,7 +394,7 @@ class AACSpeechSettingsScreen : public AACScreenBase
 {
     Q_OBJECT
 public:
-    explicit AACSpeechSettingsScreen(QWidget *parent = nullptr);
+    explicit AACSpeechSettingsScreen(AACAccessibilityManager *aac, QWidget *parent = nullptr);
     ~AACSpeechSettingsScreen() override;
 
     void setProfileId(const QString &profileId);

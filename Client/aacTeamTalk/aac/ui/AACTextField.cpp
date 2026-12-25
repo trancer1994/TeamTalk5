@@ -1,4 +1,5 @@
 #include "AACTextField.h"
+#include <QStyle>
 #include "AACFramework.h"
 #include <QPainter>
 #include <QFontMetrics>

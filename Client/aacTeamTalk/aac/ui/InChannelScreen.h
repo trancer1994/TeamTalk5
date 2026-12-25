@@ -12,8 +12,9 @@
 
 class AACMainScreen;
 class UserListWidget;
+class QListWidget;
+class AACMessageHistoryViewer;
 
-struct SelfVoiceState;
 struct OtherUserVoiceEvent;
 
 class InChannelScreen : public AACScreenBase, public AACScreenAdapter

@@ -4,6 +4,7 @@
 #include <QString>
 #include <QRect>
 #include <QTimer>
+#include <QStack>
 
 class AACAccessibilityManager;
 

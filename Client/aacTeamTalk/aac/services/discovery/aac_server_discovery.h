@@ -31,7 +31,7 @@ public:
 
 signals:
     // Emitted once per discovery window when the final list is stable
-    void serversUpdated(const QVector<ServerInfo>& servers);
+    void serversUpdated(const QVector<DiscoveredServer>& servers);
 
     // AAC-friendly state signalling
     void isScanningChanged(bool scanning);
@@ -49,7 +49,7 @@ private:
 
     // Internal helpers
     void clearWindowBuffer();
-    void mergeIncremental(const QVector<ServerInfo>& partial);
+    void mergeIncremental(const QVector<DiscoveredServer>& partial);
 
     void ensureSocketBound();
     void sendProbe();
@@ -66,7 +66,7 @@ private:
     int m_discoveryWindowMs = 1800;    // 1.8s stable window
     int m_incrementalIntervalMs = 300; // 300ms incremental ticks
 
-    QVector<ServerInfo> m_windowBuffer; // accumulates results during window
+    QVector<DiscoveredServer> m_windowBuffer; // accumulates results during window
 
     QUdpSocket* m_udpSocket = nullptr;
     quint16 m_discoveryPort = 10333;

@@ -1,7 +1,9 @@
 #include "SipPuffBle.h"
+#include "SipPuffManager.h"
 
-SipPuffBle::SipPuffBle(AACInputController* c)
+SipPuffBle::SipPuffBle(AACInputController* c, SipPuffManager* manager)
     : controller(c)
+    , m_manager(manager)
 {
 }
 

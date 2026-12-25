@@ -1,4 +1,6 @@
 #include "AACToggle.h"
+#include "AACFramework.h"
+#include <QStyle>
 
 AACToggle::AACToggle(AACAccessibilityManager* mgr, QWidget* parent)
     : AACKeyButton("", mgr, parent)

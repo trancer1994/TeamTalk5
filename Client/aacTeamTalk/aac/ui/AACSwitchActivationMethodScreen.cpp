@@ -1,4 +1,6 @@
 #include "AACSwitchActivationMethodScreen.h"
+#include "AACFramework.h"
+#include "AACElementRegistry.h"
 #include "AACKeyButton.h"
 #include <QVBoxLayout>
 
@@ -16,7 +18,7 @@ AACSwitchActivationMethodScreen::AACSwitchActivationMethodScreen(AACAccessibilit
                    const QString& helpText,
                    SwitchActivationMethod method)
     {
-        auto* btn = new AACKeyButton(aac, text, this);
+        auto* btn = new AACKeyButton(text, aac, this);
 
         // --- AAC-native accessibility (safe: no Qt focus) ---
         btn->setAccessibleName(accessibleName);
@@ -34,7 +36,7 @@ AACSwitchActivationMethodScreen::AACSwitchActivationMethodScreen(AACAccessibilit
 
         layout->addWidget(btn);
 
-        connect(btn, &AACKeyButton::activated, this, [this, method]() {
+        connect(btn, &AACKeyButton::keyActivated, this, [this, method]() {
             emit activationMethodChosen(method);
         });
     };

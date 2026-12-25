@@ -1,4 +1,5 @@
 #include "SipPuffThread.h"
+#include "SipPuffManager.h"
 
 SipPuffThread::SipPuffThread(AACInputController* c,
                              SipPuffManager* manager)

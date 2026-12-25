@@ -5,14 +5,9 @@
 #include "SipPuffQtDevice.h"
 #include "SipPuffThread.h"
 
-enum class SipPuffTransport {
-    None,
-    Hid,
-    Serial,
-    Ble,
-    QtDevice,
-    Thread
-};
+#include "AACFramework.h"
+
+class HidReader;
 
 class SipPuffManager : public QObject
 {
@@ -41,21 +36,11 @@ private:
     void activateQt();
     void activateThread();
 SipPuffTransport autoDetect();
+    HidReader*           m_hidReader = nullptr;
 
+public:
 void handleRawSip(int value);
 void handleRawPuff(int value);
 void handleRawSipHold(int value);
 void handleRawPuffHold(int value);
 };
-
-class HidReader; // forward
-
-private:
-    AACInputController* m_controller;
-
-    SipPuffHidDevice*    m_hid = nullptr;
-    SipPuffSerial*       m_serial = nullptr;
-    SipPuffBle*          m_ble = nullptr;
-    SipPuffQtDevice*     m_qt = nullptr;
-    SipPuffThread*       m_thread = nullptr;
-    HidReader*           m_hidReader = nullptr;

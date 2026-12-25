@@ -1,4 +1,5 @@
 #include "ChannelListScreen.h"
+#include "AACFramework.h"
 #include "AACKeyButton.h"
 #include <QVBoxLayout>
 #include <QHBoxLayout>
@@ -39,30 +40,30 @@ void ChannelListScreen::setChannels(const QList<ChannelInfo>& channels)
 
     // Build channel buttons
     for (const auto& ch : m_channels) {
-        auto* btn = new AACKeyButton(aac(), ch.name, this);
+        auto* btn = new AACKeyButton(ch.name, aac(), this);
         main->addWidget(btn);
         m_channelButtons.append(btn);
 
-        connect(btn, &AACKeyButton::activated, this, [this, ch]() {
+        connect(btn, &AACKeyButton::keyActivated, this, [this, ch]() {
             emit channelChosen(ch.id);
         });
     }
 
     // Back + Refresh row
     auto* row = new QHBoxLayout();
-    auto* backBtn = new AACKeyButton(aac(), tr("Back"), this);
-    auto* refreshBtn = new AACKeyButton(aac(), tr("Refresh"), this);
+    auto* backBtn = new AACKeyButton(tr("Back"), aac(), this);
+    auto* refreshBtn = new AACKeyButton(tr("Refresh"), aac(), this);
     row->addWidget(backBtn);
     row->addWidget(refreshBtn);
     main->addLayout(row);
 
-    connect(backBtn, &AACKeyButton::activated, this, [this]() {
+    connect(backBtn, &AACKeyButton::keyActivated, this, [this]() {
         if (aac()->speechEngine())
             aac()->speechEngine()->speak(tr("Back"));
         emit backRequested();
     });
 
-    connect(refreshBtn, &AACKeyButton::activated, this, [this]() {
+    connect(refreshBtn, &AACKeyButton::keyActivated, this, [this]() {
         if (aac()->speechEngine())
             aac()->speechEngine()->speak(tr("Refreshing"));
         emit refreshRequested();

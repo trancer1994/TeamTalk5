@@ -1,4 +1,5 @@
 #pragma once
+#include "aac/models/AACMessage.h"
 
 #include <QObject>
 #include <QDateTime>
@@ -9,7 +10,7 @@
 
 #include "AACConversationRecorder.h"
 #include "AACAudioEngine.h"
-#include "AACAccessibilityManager.h"
+#include "AACFramework.h"
 
 class AACConversationRecorderQtAdapter : public QObject
 {

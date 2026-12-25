@@ -6,7 +6,7 @@ class QLineEdit;
 class QSpinBox;
 class QComboBox;
 
-class AACButton;
+class AACKeyButton;
 class AACToggle;
 
 // Top-level App Settings screen (AAC-native):
@@ -37,8 +37,8 @@ AACToggle* m_helpMode = nullptr;
     QComboBox*  m_language      = nullptr;
 
     // --- Action buttons ---
-    AACButton*  m_saveButton    = nullptr;
-    AACButton*  m_backButton    = nullptr;
+    AACKeyButton*  m_saveButton    = nullptr;
+    AACKeyButton*  m_backButton    = nullptr;
 
     // --- AACScreenBase overrides ---
     QVector<QWidget*> interactiveWidgets() const override;

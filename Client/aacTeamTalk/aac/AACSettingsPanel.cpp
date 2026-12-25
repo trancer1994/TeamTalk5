@@ -1,9 +1,9 @@
 #include "AACSettingsPanel.h"
 #include "AACToggle.h"
 #include "AACKeyButton.h"
-#include "AACAccessibilityManager.h"
-#include "AACSpeechEngine.h"
-#include "AACFeedbackEngine.h"
+#include "AACFramework.h"
+#include "AACFramework.h"
+#include "AACFramework.h"
 
 #include <QVBoxLayout>
 #include <QLabel>

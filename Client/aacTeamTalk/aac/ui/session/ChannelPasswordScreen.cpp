@@ -17,16 +17,16 @@ ChannelPasswordScreen::ChannelPasswordScreen(AACAccessibilityManager* aac, QWidg
     main->addWidget(m_edit);
 
     auto* row = new QHBoxLayout();
-    m_joinBtn = new AACKeyButton(aac, tr("Join"), this);
-    m_cancelBtn = new AACKeyButton(aac, tr("Cancel"), this);
+    m_joinBtn = new AACKeyButton(tr("Join"), aac, this);
+    m_cancelBtn = new AACKeyButton(tr("Cancel"), aac, this);
     row->addWidget(m_joinBtn);
     row->addWidget(m_cancelBtn);
     main->addLayout(row);
 
-    connect(m_joinBtn, &AACKeyButton::activated, this, [this]() {
+    connect(m_joinBtn, &AACKeyButton::keyActivated, this, [this]() {
         emit passwordEntered(m_edit->text());
     });
-    connect(m_cancelBtn, &AACKeyButton::activated, this, [this]() {
+    connect(m_cancelBtn, &AACKeyButton::keyActivated, this, [this]() {
         emit cancelled();
     });
 

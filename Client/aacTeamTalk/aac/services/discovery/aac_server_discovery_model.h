@@ -4,7 +4,7 @@
 #include <QString>
 #include <QVector>
 
-struct ServerInfo {
+struct DiscoveredServer {
     QString name;
     QString host;
     int port = 0;
@@ -32,7 +32,7 @@ public:
     QVariant data(const QModelIndex& index, int role) const override;
     QHash<int, QByteArray> roleNames() const override;
 
-    void setServers(const QVector<ServerInfo>& servers);
+    void setServers(const QVector<DiscoveredServer>& servers);
 
     int rowForKey(const QString& key) const;
     QString keyForRow(int row) const;
@@ -44,9 +44,9 @@ public:
 
 signals:
     void highlightChanged(int row);
-    void selectionChanged(const ServerInfo& info);
+    void selectionChanged(const DiscoveredServer& info);
 
 private:
-    QVector<ServerInfo> m_servers;
+    QVector<DiscoveredServer> m_servers;
     int m_highlightIndex = -1;
 };

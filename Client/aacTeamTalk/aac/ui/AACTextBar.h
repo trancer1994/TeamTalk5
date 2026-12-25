@@ -3,6 +3,8 @@
 #include <QWidget>
 #include <QPointer>
 
+class QLabel;
+
 class AACAccessibilityManager;
 class AACSpeechEngine;
 class AACMessageHistory;
@@ -32,9 +34,6 @@ signals:
     void textChanged(const QString& text);
     void speakRequested(const QString& text);
     void stopRequested();
-
-public slots:
-    void insertSpace();
 
 private slots:
     void onSpeak();

@@ -1,4 +1,15 @@
 #include "AACConversationRecorderViewer.h"
+#include "AACEventSeekButton.h"
+#include "AACJumpLastAudioFrameButton.h"
+#include "AACJumpLastMessageButton.h"
+#include "AACBookmarkManagerScreen.h"
+#include "AACConversationSummaryScreen.h"
+#include "AACEventMetadataScreen.h"
+#include "AACExportOptionsScreen.h"
+#include "AACJumpHistoryScreen.h"
+#include "AACReplayLastNScreen.h"
+#include "AACSemanticTimelineScreen.h"
+#include "AACKeyButton.h"
 #include <QFileDialog>
 #include <QFile>
 
@@ -26,10 +37,10 @@ auto* controls = new QVBoxLayout();
 
 // --- Search bar ---
 auto* searchField = new QLineEdit(this);
-auto* searchButton = new AACKeyButton(this);
+auto* searchButton = new AACKeyButton(QString(), m_aac, this);
 searchButton->setText(tr("Search"));
 
-connect(searchButton, &AACKeyButton::activated, this, [this, searchField]() {
+connect(searchButton, &AACKeyButton::keyActivated, this, [this, searchField]() {
     QList<int> hits = m_recorder->searchText(searchField->text());
     rebuildListFromIndices(hits);
 });
@@ -38,49 +49,49 @@ controls->addWidget(searchField);
 controls->addWidget(searchButton);
 
 // --- Filter buttons ---
-auto* filterHelpButton = new AACKeyButton(this);
+auto* filterHelpButton = new AACKeyButton(QString(), m_aac, this);
 filterHelpButton->setText(tr("Filter: need_help"));
-connect(filterHelpButton, &AACKeyButton::activated, this, [this]() {
+connect(filterHelpButton, &AACKeyButton::keyActivated, this, [this]() {
     rebuildListFromIndices(m_recorder->filterByTag("need_help"));
 });
 controls->addWidget(filterHelpButton);
 
 // --- Jump navigation ---
-auto* jumpSadButton = new AACKeyButton(this);
+auto* jumpSadButton = new AACKeyButton(QString(), m_aac, this);
 jumpSadButton->setText(tr("Jump to next sad event"));
-connect(jumpSadButton, &AACKeyButton::activated, this, [this]() {
+connect(jumpSadButton, &AACKeyButton::keyActivated, this, [this]() {
     int idx = m_recorder->nextEventWithTag("emotion_sad", /*currentIndex*/ 0);
     scrollToIndex(idx);
 });
 controls->addWidget(jumpSadButton);
 
 // --- Bookmarks ---
-auto* bookmarkViewButton = new AACKeyButton(this);
+auto* bookmarkViewButton = new AACKeyButton(QString(), m_aac, this);
 bookmarkViewButton->setText(tr("Show bookmarks"));
-connect(bookmarkViewButton, &AACKeyButton::activated, this, [this]() {
+connect(bookmarkViewButton, &AACKeyButton::keyActivated, this, [this]() {
     rebuildListFromIndices(m_recorder->bookmarkedEvents());
 });
 controls->addWidget(bookmarkViewButton);
 
 // --- Jump toolbar ---
 
-auto* jumpFirstButton = new AACKeyButton(this);
+auto* jumpFirstButton = new AACKeyButton(QString(), m_aac, this);
 jumpFirstButton->setText(tr("Jump to first event"));
-connect(jumpFirstButton, &AACKeyButton::activated, this, [this]() {
+connect(jumpFirstButton, &AACKeyButton::keyActivated, this, [this]() {
     scrollToIndex(0);
 });
 controls->addWidget(jumpFirstButton);
 
-auto* jumpLastButton = new AACKeyButton(this);
+auto* jumpLastButton = new AACKeyButton(QString(), m_aac, this);
 jumpLastButton->setText(tr("Jump to last event"));
-connect(jumpLastButton, &AACKeyButton::activated, this, [this]() {
+connect(jumpLastButton, &AACKeyButton::keyActivated, this, [this]() {
     scrollToIndex(m_recorder->events().size() - 1);
 });
 controls->addWidget(jumpLastButton);
 
-auto* jumpFirstAACButton = new AACKeyButton(this);
+auto* jumpFirstAACButton = new AACKeyButton(QString(), m_aac, this);
 jumpFirstAACButton->setText(tr("Jump to first AAC message"));
-connect(jumpFirstAACButton, &AACKeyButton::activated, this, [this]() {
+connect(jumpFirstAACButton, &AACKeyButton::keyActivated, this, [this]() {
     int idx = m_recorder->firstEventOfType(EventType::AACMessageSent);
     if (idx < 0)
         idx = m_recorder->firstEventOfType(EventType::AACMessageSpoken);
@@ -88,9 +99,9 @@ connect(jumpFirstAACButton, &AACKeyButton::activated, this, [this]() {
 });
 controls->addWidget(jumpFirstAACButton);
 
-auto* jumpLastAACButton = new AACKeyButton(this);
+auto* jumpLastAACButton = new AACKeyButton(QString(), m_aac, this);
 jumpLastAACButton->setText(tr("Jump to last AAC message"));
-connect(jumpLastAACButton, &AACKeyButton::activated, this, [this]() {
+connect(jumpLastAACButton, &AACKeyButton::keyActivated, this, [this]() {
     int idx = m_recorder->lastEventOfType(EventType::AACMessageSent);
     if (idx < 0)
         idx = m_recorder->lastEventOfType(EventType::AACMessageSpoken);
@@ -98,9 +109,9 @@ connect(jumpLastAACButton, &AACKeyButton::activated, this, [this]() {
 });
 controls->addWidget(jumpLastAACButton);
 
-auto* jumpFirstAudioButton = new AACKeyButton(this);
+auto* jumpFirstAudioButton = new AACKeyButton(QString(), m_aac, this);
 jumpFirstAudioButton->setText(tr("Jump to first audio event"));
-connect(jumpFirstAudioButton, &AACKeyButton::activated, this, [this]() {
+connect(jumpFirstAudioButton, &AACKeyButton::keyActivated, this, [this]() {
     int idx = m_recorder->firstEventOfType(EventType::AudioFromUser);
     if (idx < 0)
         idx = m_recorder->firstEventOfType(EventType::AudioToUser);
@@ -108,9 +119,9 @@ connect(jumpFirstAudioButton, &AACKeyButton::activated, this, [this]() {
 });
 controls->addWidget(jumpFirstAudioButton);
 
-auto* jumpLastAudioButton = new AACKeyButton(this);
+auto* jumpLastAudioButton = new AACKeyButton(QString(), m_aac, this);
 jumpLastAudioButton->setText(tr("Jump to last audio event"));
-connect(jumpLastAudioButton, &AACKeyButton::activated, this, [this]() {
+connect(jumpLastAudioButton, &AACKeyButton::keyActivated, this, [this]() {
     int idx = m_recorder->lastEventOfType(EventType::AudioFromUser);
     if (idx < 0)
         idx = m_recorder->lastEventOfType(EventType::AudioToUser);
@@ -118,9 +129,9 @@ connect(jumpLastAudioButton, &AACKeyButton::activated, this, [this]() {
 });
 controls->addWidget(jumpLastAudioButton);
 
-auto* semanticNavButton = new AACKeyButton(this);
+auto* semanticNavButton = new AACKeyButton(QString(), m_aac, this);
 semanticNavButton->setText(tr("Semantic timeline"));
-connect(semanticNavButton, &AACKeyButton::activated, this, [this]() {
+connect(semanticNavButton, &AACKeyButton::keyActivated, this, [this]() {
     auto* screen = new AACSemanticTimelineScreen(m_recorder, aacManager(), this);
     connect(screen, &AACSemanticTimelineScreen::requestJumpToIndex,
             this, &AACConversationRecorderViewer::scrollToIndex);
@@ -129,9 +140,9 @@ connect(semanticNavButton, &AACKeyButton::activated, this, [this]() {
 controls->addWidget(semanticNavButton);
 m_semanticNavButton = semanticNavButton;
 
-auto* bookmarkManagerButton = new AACKeyButton(this);
+auto* bookmarkManagerButton = new AACKeyButton(QString(), m_aac, this);
 bookmarkManagerButton->setText(tr("Manage bookmarks"));
-connect(bookmarkManagerButton, &AACKeyButton::activated, this, [this]() {
+connect(bookmarkManagerButton, &AACKeyButton::keyActivated, this, [this]() {
     auto* screen = new AACBookmarkManagerScreen(m_recorder, aacManager(), this);
     connect(screen, &AACBookmarkManagerScreen::requestJumpToIndex,
             this, &AACConversationRecorderViewer::scrollToIndex);
@@ -140,9 +151,9 @@ connect(bookmarkManagerButton, &AACKeyButton::activated, this, [this]() {
 controls->addWidget(bookmarkManagerButton);
 m_bookmarkManagerButton = bookmarkManagerButton;
 
-auto* jumpHistoryButton = new AACKeyButton(this);
+auto* jumpHistoryButton = new AACKeyButton(QString(), m_aac, this);
 jumpHistoryButton->setText(tr("Jump history"));
-connect(jumpHistoryButton, &AACKeyButton::activated, this, [this]() {
+connect(jumpHistoryButton, &AACKeyButton::keyActivated, this, [this]() {
     auto* screen = new AACJumpHistoryScreen(
         m_jumpHistory,
         m_recorder->events(),
@@ -293,10 +304,10 @@ m_listLayout->addWidget(m_jumpLastAudioFrame);
 //
 // ⭐ 5. Conversation summary button
 //
-m_summaryButton = new AACKeyButton(this);
+m_summaryButton = new AACKeyButton(QString(), m_aac, this);
 m_summaryButton->setText(tr("Show conversation summary"));
 
-connect(m_summaryButton, &AACKeyButton::activated, this, [this]() {
+connect(m_summaryButton, &AACKeyButton::keyActivated, this, [this]() {
     auto* summary = new AACConversationSummaryScreen(
         m_recorder->events(),
         aacManager(),
@@ -307,10 +318,10 @@ connect(m_summaryButton, &AACKeyButton::activated, this, [this]() {
 
 m_listLayout->addWidget(m_summaryButton);
 
-m_replayOptionsButton = new AACKeyButton(this);
+m_replayOptionsButton = new AACKeyButton(QString(), m_aac, this);
 m_replayOptionsButton->setText(tr("Replay options"));
 
-connect(m_replayOptionsButton, &AACKeyButton::activated, this, [this]() {
+connect(m_replayOptionsButton, &AACKeyButton::keyActivated, this, [this]() {
     auto* screen = new AACReplayLastNScreen(
         m_recorder,
         aacManager(),
@@ -321,10 +332,10 @@ connect(m_replayOptionsButton, &AACKeyButton::activated, this, [this]() {
 
 m_listLayout->addWidget(m_replayOptionsButton);
 
-m_exportOptionsButton = new AACKeyButton(this);
+m_exportOptionsButton = new AACKeyButton(QString(), m_aac, this);
 m_exportOptionsButton->setText(tr("Export options"));
 
-connect(m_exportOptionsButton, &AACKeyButton::activated, this, [this]() {
+connect(m_exportOptionsButton, &AACKeyButton::keyActivated, this, [this]() {
     auto* screen = new AACExportOptionsScreen(
         m_recorder,
         aacManager(),

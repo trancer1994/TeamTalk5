@@ -1,4 +1,6 @@
 #include "AACInputController.h"
+#include "AACFramework.h"
+#include "AACElementRegistry.h"
 #include "AACKeyButton.h"
 #include "AACSymbolButton.h"
 
@@ -740,18 +742,18 @@ if (!m_core.dwellOriginNode)
     if (origin && node != origin) {
 
         // Find origin position
-        int or = -1, oc = -1;
+        int originRow = -1, oc = -1;
         for (int r = 0; r < m_core.layout.size(); ++r) {
             for (int c = 0; c < m_core.layout[r].size(); ++c) {
                 if (m_core.layout[r][c] == origin) {
-                    or = r; oc = c;
+                    originRow = r; oc = c;
                     break;
                 }
             }
         }
 
-        if (or >= 0 && oc >= 0) {
-            int dr = abs(cr - or);
+        if (originRow >= 0 && oc >= 0) {
+            int dr = abs(cr - originRow);
             int dc = abs(cc - oc);
             int dist = qMax(dr, dc);
 

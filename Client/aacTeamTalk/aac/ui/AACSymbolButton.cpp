@@ -1,4 +1,6 @@
 #include "AACSymbolButton.h"
+#include <QStyle>
+#include "AACInputController.h"
 #include "AACFramework.h"
 #include <QVBoxLayout>
 #include <QLabel>

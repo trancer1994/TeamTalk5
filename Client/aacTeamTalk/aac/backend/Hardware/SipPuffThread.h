@@ -1,5 +1,7 @@
 #pragma once
 #include "AACInputController.h"
+
+class SipPuffManager;
 #include <QThread>
 
 enum class SipPuffEvent { Sip, Puff, SipHold, PuffHold };

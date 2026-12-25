@@ -1,4 +1,7 @@
 #include "SipPuffManager.h"
+#include "HidReader.h"
+#include <QApplication>
+#include <QSerialPortInfo>
 #include <QSerialPort>
 #include <QLowEnergyController>
 #include <QLowEnergyService>

@@ -1,4 +1,7 @@
 #pragma once
+class AACEventSeekButton;
+class AACJumpLastAudioFrameButton;
+class AACJumpLastMessageButton;
 
 #include <QScrollArea>
 #include <QVBoxLayout>

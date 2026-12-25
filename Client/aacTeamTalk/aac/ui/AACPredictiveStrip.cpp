@@ -1,4 +1,6 @@
 #include "AACPredictiveStrip.h"
+#include "AACKeyButton.h"
+#include <QLabel>
 
 #include "AACFramework.h"
 #include "AACPredictionEngine.h"
@@ -150,7 +152,7 @@ void PredictiveStrip::updateButtons(const std::vector<std::string>& suggestions)
             btn = oldMap.value(word);
             oldMap.remove(word);
         } else {
-            btn = new AACKeyButton(m_mgr, this);
+            btn = new AACKeyButton(QString(), m_mgr, this);
     btn->setObjectName("prediction_" + word);
 btn->setText(word);
 QString elided = btn->fontMetrics().elidedText(word, Qt::ElideRight, 120);

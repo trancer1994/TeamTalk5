@@ -1,12 +1,13 @@
 #include "AACFramework.h"
+#include "AACKeyButton.h"
 #include "AACElementRegistry.h"
 #include "AACConversationRecorderQtAdapter.h"
-#include "aac/backend/hardware/SipPuffHidDevice.h"
-#include "aac/backend/hardware/SipPuffSerial.h"
-#include "aac/backend/hardware/SipPuffBle.h"
-#include "aac/backend/hardware/SipPuffQtDevice.h"
-#include "aac/backend/hardware/SipPuffThread.h"
-#include "aac/backend/hardware/SipPuffManager.h"
+#include "aac/backend/Hardware/SipPuffHidDevice.h"
+#include "aac/backend/Hardware/SipPuffSerial.h"
+#include "aac/backend/Hardware/SipPuffBle.h"
+#include "aac/backend/Hardware/SipPuffQtDevice.h"
+#include "aac/backend/Hardware/SipPuffThread.h"
+#include "aac/backend/Hardware/SipPuffManager.h"
 
 #include <QTextToSpeech>
 #include <QtGlobal>

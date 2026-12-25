@@ -1,5 +1,6 @@
 #pragma once
 #include "AACInputController.h"
+#include "HidReport.h"
 
 class SipPuffManager;
 

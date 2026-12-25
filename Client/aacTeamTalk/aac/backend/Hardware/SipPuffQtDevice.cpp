@@ -1,4 +1,5 @@
 #include "SipPuffQtDevice.h"
+#include "SipPuffManager.h"
 
 SipPuffQtDevice::SipPuffQtDevice(AACInputController* c,
                                  SipPuffManager* manager)

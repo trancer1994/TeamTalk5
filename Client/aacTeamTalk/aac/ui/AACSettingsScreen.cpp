@@ -1,7 +1,9 @@
 #include "AACSettingsScreen.h"
+#include "AACFramework.h"
+#include "AACElementRegistry.h"
 #include "AACKeyButton.h"
 #include "AACToggle.h"
-#include AACSlider.h
+#include "AACSlider.h"
 #include "AACComboBox.h"
 #include <QVBoxLayout>
 #include <QHBoxLayout>
@@ -78,7 +80,7 @@ void AACSettingsScreen::buildUI()
     auto* dwellRow = new QHBoxLayout();
     dwellRow->addSpacing(32);
     dwellRow->addWidget(new QLabel(tr("Dwell time (ms)"), this));
-    m_dwellTime = new AACSlider(Qt::Horizontal, this);
+    m_dwellTime = new AACSlider(Qt::Horizontal, m_aac, this);
     m_dwellTime->setRange(300, 2000);
     m_dwellTime->setSingleStep(50);
     dwellRow->addWidget(m_dwellTime);
@@ -99,7 +101,7 @@ accessBlock->addWidget(m_reduceScanSound);
     auto* scanRow = new QHBoxLayout();
     scanRow->addSpacing(32);
     scanRow->addWidget(new QLabel(tr("Scanning speed"), this));
-    m_scanningSpeed = new AACSlider(Qt::Horizontal, this);
+    m_scanningSpeed = new AACSlider(Qt::Horizontal, m_aac, this);
     m_scanningSpeed->setRange(1, 10);
     scanRow->addWidget(m_scanningSpeed);
     accessBlock->addLayout(scanRow);
@@ -118,7 +120,7 @@ auto* autoScanRow = new QHBoxLayout();
 autoScanRow->addSpacing(32);
 autoScanRow->addWidget(new QLabel(tr("Auto-scan speed"), this));
 
-m_autoScanSpeed = new AACSlider(Qt::Horizontal, this);
+m_autoScanSpeed = new AACSlider(Qt::Horizontal, m_aac, this);
 m_autoScanSpeed->setRange(1, 10);
 m_autoScanSpeed->setSingleStep(1);
 
@@ -146,7 +148,7 @@ auto* stepRow = new QHBoxLayout();
 stepRow->addSpacing(32);
 stepRow->addWidget(new QLabel(tr("Step scanning speed"), this));
 
-m_stepScanSpeed = new AACSlider(Qt::Horizontal, this);
+m_stepScanSpeed = new AACSlider(Qt::Horizontal, m_aac, this);
 m_stepScanSpeed->setRange(1, 10);
 m_stepScanSpeed->setSingleStep(1);
 
@@ -174,7 +176,7 @@ auto* sipRow = new QHBoxLayout();
 sipRow->addSpacing(32);
 sipRow->addWidget(new QLabel(tr("Sip threshold"), this));
 
-m_sipThreshold = new AACSlider(Qt::Horizontal, this);
+m_sipThreshold = new AACSlider(Qt::Horizontal, m_aac, this);
 m_sipThreshold->setRange(1, 100);
 m_sipThreshold->setValue(50);
 
@@ -202,7 +204,7 @@ auto* puffRow = new QHBoxLayout();
 puffRow->addSpacing(32);
 puffRow->addWidget(new QLabel(tr("Puff threshold"), this));
 
-m_puffThreshold = new AACSlider(Qt::Horizontal, this);
+m_puffThreshold = new AACSlider(Qt::Horizontal, m_aac, this);
 m_puffThreshold->setRange(1, 100);
 m_puffThreshold->setValue(50);
 
@@ -230,7 +232,7 @@ auto* sensRow = new QHBoxLayout();
 sensRow->addSpacing(32);
 sensRow->addWidget(new QLabel(tr("Sip/Puff sensitivity"), this));
 
-m_sipPuffSensitivity = new AACSlider(Qt::Horizontal, this);
+m_sipPuffSensitivity = new AACSlider(Qt::Horizontal, m_aac, this);
 m_sipPuffSensitivity->setRange(1, 10);
 m_sipPuffSensitivity->setValue(5);
 
@@ -258,7 +260,7 @@ auto* holdBehRow = new QHBoxLayout();
 holdBehRow->addSpacing(32);
 holdBehRow->addWidget(new QLabel(tr("Sip/Puff hold behaviour"), this));
 
-m_sipPuffHold = new AACComboBox(this);
+m_sipPuffHold = new AACComboBox(m_aac, this);
 m_sipPuffHold->addItem(tr("None"), 0);
 m_sipPuffHold->addItem(tr("Sip-hold = emergency stop"), 1);
 m_sipPuffHold->addItem(tr("Puff-hold = cancel"), 2);
@@ -283,7 +285,7 @@ accessBlock->addLayout(holdBehRow);
 // SIP-AND-PUFF CALIBRATION BUTTON
 // ------------------------------------------------------------
 accessBlock->addSpacing(4);
-m_sipPuffCalibrate = new AACKeyButton(m_aac, tr("Calibrate Sip-and-Puff"), this);
+m_sipPuffCalibrate = new AACKeyButton(tr("Calibrate Sip-and-Puff"), m_aac, this);
 
 m_sipPuffCalibrate->setAccessibleName(tr("Calibrate Sip-and-Puff"));
 m_sipPuffCalibrate->setAccessibleDescription(tr("Run calibration to detect sip and puff strength."));
@@ -303,7 +305,7 @@ accessBlock->addWidget(m_sipPuffCalibrate);
 // SIP-AND-PUFF SETTINGS SCREEN BUTTON
 // ------------------------------------------------------------
 accessBlock->addSpacing(4);
-m_sipPuffSettingsButton = new AACKeyButton(m_aac, tr("Sip‑and‑Puff Settings…"), this);
+m_sipPuffSettingsButton = new AACKeyButton(tr("Sip‑and‑Puff Settings…"), m_aac, this);
 
 m_sipPuffSettingsButton->setAccessibleName(tr("Sip‑and‑Puff Settings"));
 m_sipPuffSettingsButton->setAccessibleDescription(tr("Open detailed sip‑and‑puff configuration."));
@@ -327,7 +329,7 @@ auto* dualRow = new QHBoxLayout();
 dualRow->addSpacing(32);
 dualRow->addWidget(new QLabel(tr("Dual switch assignment"), this));
 
-m_dualSwitchAssign = new AACComboBox(this);
+m_dualSwitchAssign = new AACComboBox(m_aac, this);
 m_dualSwitchAssign->addItem(tr("Next = Switch 1, Activate = Switch 2"), 0);
 m_dualSwitchAssign->addItem(tr("Next = Switch 2, Activate = Switch 1"), 1);
 
@@ -351,7 +353,7 @@ accessBlock->addLayout(dualRow);
     auto* holdRow = new QHBoxLayout();
     holdRow->addSpacing(32);
     holdRow->addWidget(new QLabel(tr("Touch hold delay"), this));
-    m_touchHoldDelay = new AACSlider(Qt::Horizontal, this);
+    m_touchHoldDelay = new AACSlider(Qt::Horizontal, m_aac, this);
     m_touchHoldDelay->setRange(0, 2000);
     holdRow->addWidget(m_touchHoldDelay);
     accessBlock->addLayout(holdRow);
@@ -363,7 +365,7 @@ accessBlock->addLayout(dualRow);
     auto* oneHandRow = new QHBoxLayout();
     oneHandRow->addSpacing(32);
     oneHandRow->addWidget(new QLabel(tr("One-hand side"), this));
-    m_oneHandSide = new AACComboBox(this);
+    m_oneHandSide = new AACComboBox(m_aac, this);
     m_oneHandSide->addItem(tr("Left"), 0);
     m_oneHandSide->addItem(tr("Right"), 1);
     oneHandRow->addWidget(m_oneHandSide);
@@ -396,7 +398,7 @@ feedbackBlock->addWidget(m_feedbackEnabled);
     feedbackBlock->addSpacing(4);
     auto* highlightRow = new QHBoxLayout();
     highlightRow->addWidget(new QLabel(tr("Highlight style"), this));
-    m_highlightStyle = new AACComboBox(this);
+    m_highlightStyle = new AACComboBox(m_aac, this);
     m_highlightStyle->addItem(tr("Ring"), 0);
     m_highlightStyle->addItem(tr("Glow"), 1);
     m_highlightStyle->addItem(tr("High contrast"), 2);
@@ -445,7 +447,7 @@ feedbackBlock->addWidget(m_feedbackEnabled);
     layoutBlock->addSpacing(4);
     auto* gridRow = new QHBoxLayout();
     gridRow->addWidget(new QLabel(tr("Grid size"), this));
-    m_gridSize = new AACComboBox(this);
+    m_gridSize = new AACComboBox(m_aac, this);
     m_gridSize->addItem(tr("Large"), 0);
     m_gridSize->addItem(tr("Medium"), 1);
     m_gridSize->addItem(tr("Dense"), 2);
@@ -473,12 +475,12 @@ commBlock->addWidget(commLabel);
 auto* txRow = new QHBoxLayout();
 txRow->addWidget(new QLabel(tr("Transmit mode"), this));
 
-m_transmitMode = new AACComboBox(this);
+m_transmitMode = new AACComboBox(m_aac, this);
 
 auto* spRow = new QHBoxLayout();
 spRow->addWidget(new QLabel(tr("Sip‑and‑Puff Input"), this));
 
-m_sipPuffTransport = new AACComboBox(this);
+m_sipPuffTransport = new AACComboBox(m_aac, this);
 m_sipPuffTransport->addItem("Auto‑detect", (int)SipPuffTransport::None);
 m_sipPuffTransport->addItem("HID",         (int)SipPuffTransport::Hid);
 m_sipPuffTransport->addItem("Serial",      (int)SipPuffTransport::Serial);
@@ -522,7 +524,7 @@ m_rootLayout->addSpacing(12);
     testBlock->addSpacing(4);
     auto* testRow = new QHBoxLayout();
     for (int i = 0; i < 3; ++i) {
-        auto* btn = new AACKeyButton(m_aac, this);
+        auto* btn = new AACKeyButton(QString(), m_aac, this);
         btn->setText(QString::number(i + 1));
         btn->setMinimumSize(80, 80);
         testRow->addWidget(btn);

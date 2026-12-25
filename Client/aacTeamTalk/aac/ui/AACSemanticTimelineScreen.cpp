@@ -20,7 +20,7 @@ AACSemanticTimelineScreen::AACSemanticTimelineScreen(
         if (ev.semanticTag.isEmpty())
             continue;
 
-        auto* row = new AACKeyButton(this);
+        auto* row = new AACKeyButton(QString(), m_aac, this);
         row->setText(tr("%1 — %2 (%3)")
                      .arg(ev.timestamp.toString("hh:mm:ss"))
                      .arg(ev.semanticTag)
@@ -28,16 +28,16 @@ AACSemanticTimelineScreen::AACSemanticTimelineScreen(
         row->setAccessibleName(tr("Semantic event %1 at %2")
                                .arg(ev.semanticTag,
                                     ev.timestamp.toString("hh:mm:ss")));
-        connect(row, &AACKeyButton::activated, this, [this, i]() {
+        connect(row, &AACKeyButton::keyActivated, this, [this, i]() {
             emit requestJumpToIndex(i);
         });
         root->addWidget(row);
     }
 
-    auto* closeButton = new AACKeyButton(this);
+    auto* closeButton = new AACKeyButton(QString(), m_aac, this);
     closeButton->setText(tr("Close"));
     closeButton->setAccessibleName(tr("Close semantic timeline"));
-    connect(closeButton, &AACKeyButton::activated, this, [this]() {
+    connect(closeButton, &AACKeyButton::keyActivated, this, [this]() {
         close();
     });
     root->addWidget(closeButton);

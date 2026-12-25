@@ -71,9 +71,9 @@ AACConversationRecorderQtAdapter* recorder,
     //
     // Export transcript
     //
-    m_buttonTranscript = new AACKeyButton(this);
+    m_buttonTranscript = new AACKeyButton(QString(), m_aac, this);
     m_buttonTranscript->setText(tr("Export transcript"));
-    connect(m_buttonTranscript, &AACKeyButton::activated, this, [this, transcript]() {
+    connect(m_buttonTranscript, &AACKeyButton::keyActivated, this, [this, transcript]() {
         emit requestExportTranscript(transcript);
     });
     root->addWidget(m_buttonTranscript);
@@ -81,9 +81,9 @@ AACConversationRecorderQtAdapter* recorder,
     //
     // Export event list (JSON)
     //
-    m_buttonEventList = new AACKeyButton(this);
+    m_buttonEventList = new AACKeyButton(QString(), m_aac, this);
     m_buttonEventList->setText(tr("Export event list (JSON)"));
-    connect(m_buttonEventList, &AACKeyButton::activated, this, [this, json]() {
+    connect(m_buttonEventList, &AACKeyButton::keyActivated, this, [this, json]() {
         emit requestExportEventList(json);
     });
     root->addWidget(m_buttonEventList);
@@ -91,9 +91,9 @@ AACConversationRecorderQtAdapter* recorder,
     //
     // Export summary
     //
-    m_buttonSummary = new AACKeyButton(this);
+    m_buttonSummary = new AACKeyButton(QString(), m_aac, this);
     m_buttonSummary->setText(tr("Export summary"));
-    connect(m_buttonSummary, &AACKeyButton::activated, this, [this, summary]() {
+    connect(m_buttonSummary, &AACKeyButton::keyActivated, this, [this, summary]() {
         emit requestExportSummary(summary);
     });
     root->addWidget(m_buttonSummary);
@@ -101,9 +101,9 @@ AACConversationRecorderQtAdapter* recorder,
     //
     // Close
     //
-    m_buttonClose = new AACKeyButton(this);
+    m_buttonClose = new AACKeyButton(QString(), m_aac, this);
     m_buttonClose->setText(tr("Close"));
-    connect(m_buttonClose, &AACKeyButton::activated, this, [this]() {
+    connect(m_buttonClose, &AACKeyButton::keyActivated, this, [this]() {
         close();
     });
     root->addWidget(m_buttonClose);
