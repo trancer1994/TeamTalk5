@@ -5,6 +5,10 @@
 #include <QPointer>
 #include <QHash>
 #include <QTimer>
+#include <QElapsedTimer>
+#include <QDateTime>
+#include <QVariant>
+#include <functional>
 
 class AACAccessibilityManager;
 class AACKeyButton;
@@ -33,12 +37,14 @@ class AACInputController : public QObject
     Q_OBJECT
 
 public:
+    struct Core;
+
     explicit AACInputController(AACAccessibilityManager* accessibility,
                                 QObject* parent = nullptr);
 
     // Accessor for embedded AAC core (for SLP overlay, analytics, etc.)
-    Core& core() { return m_core; }
-    const Core& core() const { return m_core; }
+    Core& core();
+    const Core& core() const;
     //
     // Input intent (modality‑agnostic)
     //
@@ -106,6 +112,7 @@ QElapsedTimer m_dwellElapsed;
     //
     // Embedded AAC core (Qt‑free)
     //
+public:
     struct Core {
         //
         // AAC types
@@ -140,6 +147,22 @@ QElapsedTimer m_dwellElapsed;
             Letter,
             Number,
             Symbol
+        };
+
+        struct UsageStats {
+            QHash<QString, int> activationsByTag;
+            QHash<SemanticGroup, int> activationsByGroup;
+            int totalActivations = 0;
+        };
+
+        enum class Profile {
+            Default,
+            Blind,
+            LowVision,
+            MotorImpaired,
+            CognitiveImpaired,
+            SwitchUser,
+            EyeTrackingUser
         };
 
         //
@@ -347,16 +370,6 @@ QVector<QPair<int,int>> navigationHistory;
 int pulseStrength = 0;
         };
 
-        enum class Profile {
-            Default,
-            Blind,
-            LowVision,
-            MotorImpaired,
-            CognitiveImpaired,
-            SwitchUser,
-            EyeTrackingUser
-        };
-
         //
         // Layout
         //
@@ -371,11 +384,7 @@ int pulseStrength = 0;
 
         QHash<AACNode*, SemanticDescriptor> semantics;
 
-        struct UsageStats {
-            QHash<QString, int> activationsByTag;
-            QHash<SemanticGroup, int> activationsByGroup;
-            int totalActivations = 0;
-        } usage;
+        UsageStats usage;
 
         ScanMode scanMode = ScanMode::ScanOff;
         bool dwellEnabled = false;
@@ -586,7 +595,10 @@ QVector<QPair<int,int>> smoothMotorPlan(const QVector<QPair<int,int>>& path)
 
         InputIntent predictNextIntent() const;
         InputIntent correctIntentIfNeeded(InputIntent intent) const;
-    } m_core;
+    };
+
+private:
+    Core m_core;
 
     //
     // Qt ↔ AAC mapping
@@ -602,3 +614,7 @@ private slots:
     void onDwellTimeout();
     void onScanStepTimeout();
 };
+
+inline AACInputController::Core& AACInputController::core() { return m_core; }
+inline const AACInputController::Core& AACInputController::core() const { return m_core; }
+

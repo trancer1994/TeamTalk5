@@ -17,7 +17,7 @@ QVariant AACServerDiscoveryModel::data(const QModelIndex& index, int role) const
     if (!index.isValid() || index.row() < 0 || index.row() >= m_servers.size())
         return QVariant();
 
-    const ServerInfo& info = m_servers.at(index.row());
+    const DiscoveredServer& info = m_servers.at(index.row());
 
     switch (role) {
     case NameRole: return info.name;
@@ -38,7 +38,7 @@ QHash<int, QByteArray> AACServerDiscoveryModel::roleNames() const
     return roles;
 }
 
-void AACServerDiscoveryModel::setServers(const QVector<ServerInfo>& servers)
+void AACServerDiscoveryModel::setServers(const QVector<DiscoveredServer>& servers)
 {
     beginResetModel();
     m_servers = servers;

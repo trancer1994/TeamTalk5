@@ -46,21 +46,20 @@ set (SHARED_SOURCES
   ${STANDARD_CLIENT_DIR}/utilsound.h
   ${STANDARD_CLIENT_DIR}/utilsound.cpp)
 
-# Not listed because nothing uses them: aac/StateMachine, aac/aac_grid_model,
-# aac/ui/controller, aac/ui/events, DeepWellButton, MessageBubble and
-# NicknameScreen. The haptics files are included by AACFramework.cpp.
+# Not listed because nothing uses them yet: aac/StateMachine,
+# aac/aac_grid_model, aac/ui/controller, aac/ui/events, AACDangerDialog,
+# AACSettingsPanel, AACSettingsPanelHeader, AACSLPOverlay,
+# AACSemanticNavigationScreen, AACSipPuffMappingScreen,
+# AACSwitchActivationMethodScreen, DeepWellButton, MessageBubble,
+# NicknameScreen and models/serverentry.h. Add them here when they are used.
+# The haptics files are included by AACFramework.cpp.
 set (AAC_SOURCES
   aac/AACComboBox.cpp
   aac/AACComboBox.h
-  aac/AACDangerDialog.cpp
   aac/AACFramework.cpp
   aac/AACFramework.h
   aac/AACInputController.cpp
   aac/AACInputController.h
-  aac/AACSettingsPanel.cpp
-  aac/AACSettingsPanel.h
-  aac/AACSettingsPanelHeader.cpp
-  aac/AACSettingsPanelHeader.h
   aac/channelinfo.h
   aac/events.h
   aac/backend/BackendAdapter.cpp
@@ -90,7 +89,6 @@ set (AAC_SOURCES
   aac/core/AACProfileConfigTable.h
   aac/core/AACRole.h
   aac/models/AACMessage.h
-  aac/models/serverentry.h
   aac/models/serverinfo.h
   aac/services/serverservice.cpp
   aac/services/serverservice.h
@@ -154,13 +152,10 @@ set (AAC_SOURCES
   aac/ui/AACPredictiveStrip.h
   aac/ui/AACReplayLastNScreen.cpp
   aac/ui/AACReplayLastNScreen.h
-  aac/ui/AACSLPOverlay.cpp
-  aac/ui/AACSLPOverlay.h
   aac/ui/AACScreen.cpp
   aac/ui/AACScreen.h
   aac/ui/AACScreenBase.cpp
   aac/ui/AACScreenBase.h
-  aac/ui/AACSemanticNavigationScreen.h
   aac/ui/AACSemanticTimelineScreen.cpp
   aac/ui/AACSemanticTimelineScreen.h
   aac/ui/AACSettingsScreen.cpp
@@ -169,14 +164,10 @@ set (AAC_SOURCES
   aac/ui/AACSetupSummaryScreen.h
   aac/ui/AACSipPuffConfigScreen.cpp
   aac/ui/AACSipPuffConfigScreen.h
-  aac/ui/AACSipPuffMappingScreen.cpp
-  aac/ui/AACSipPuffMappingScreen.h
   aac/ui/AACSlider.cpp
   aac/ui/AACSlider.h
   aac/ui/AACSpeechSettingsScreen.cpp
   aac/ui/AACSpeechSettingsScreen.h
-  aac/ui/AACSwitchActivationMethodScreen.cpp
-  aac/ui/AACSwitchActivationMethodScreen.h
   aac/ui/AACSymbolButton.cpp
   aac/ui/AACSymbolButton.h
   aac/ui/AACSymbolGridScreen.cpp

@@ -1,4 +1,6 @@
 #include "AACTypingMethodScreen.h"
+#include "AACFramework.h"
+#include "AACElementRegistry.h"
 #include "AACKeyButton.h"
 #include <QVBoxLayout>
 
@@ -39,7 +41,7 @@ AACTypingMethodScreen::AACTypingMethodScreen(AACAccessibilityManager* aac,
 
         lay->addWidget(btn);
 
-        connect(btn, &AACKeyButton::activated, this, [this, m]() {
+        connect(btn, &AACKeyButton::keyActivated, this, [this, m]() {
             emit typingMethodChosen(m);
         });
     };

@@ -1,11 +1,10 @@
 #include "aac/core/AACMessageCodec.h"
 #include <cstring>
-#include "TeamTalk.h"
 
 namespace AACMessageCodec
 {
     void encodeToTeamTalk(const AACMessage& aac,
-                          TTTextMessage& tt,
+                          TextMessage& tt,
                           TTInstance* ttInstance)
     {
         Q_UNUSED(ttInstance);
@@ -18,7 +17,7 @@ namespace AACMessageCodec
         tt.nToUserID  = aac.toUserId;
     }
 
-    AACMessage decodeFromTeamTalk(const TTTextMessage& tt,
+    AACMessage decodeFromTeamTalk(const TextMessage& tt,
                                   const QString& fromUsername)
     {
         AACMessage aac;

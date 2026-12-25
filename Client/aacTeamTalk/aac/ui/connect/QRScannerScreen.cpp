@@ -1,4 +1,5 @@
 #include "QRScannerScreen.h"
+#include "AACFramework.h"
 #include "AACKeyButton.h"
 
 #include <QVBoxLayout>
@@ -20,10 +21,10 @@ QRScannerScreen::QRScannerScreen(AACAccessibilityManager* aac, QWidget* parent)
 
     // Buttons
     auto* row = new QHBoxLayout();
-    m_backBtn = new AACKeyButton(aac, tr("Back"), this);
+    m_backBtn = new AACKeyButton(tr("Back"), aac, this);
     m_backBtn->setDeepWell(true);
 
-    m_scanBtn = new AACKeyButton(aac, tr("Scan now"), this);
+    m_scanBtn = new AACKeyButton(tr("Scan now"), aac, this);
     m_scanBtn->setDeepWell(true);
 
     row->addWidget(m_backBtn);
@@ -33,12 +34,12 @@ QRScannerScreen::QRScannerScreen(AACAccessibilityManager* aac, QWidget* parent)
     main->addLayout(row);
 
     // Back
-    connect(m_backBtn, &AACKeyButton::activated, this, [this]() {
+    connect(m_backBtn, &AACKeyButton::keyActivated, this, [this]() {
         emit backRequested();
     });
 
     // Scan (placeholder)
-    connect(m_scanBtn, &AACKeyButton::activated,
+    connect(m_scanBtn, &AACKeyButton::keyActivated,
             this, &QRScannerScreen::onFakeScan);
 
     setLayout(main);

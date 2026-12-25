@@ -49,27 +49,27 @@ AACConversationSummaryScreen::AACConversationSummaryScreen(
     //
     // Summary labels
     //
-    m_labelTotal = new AACKeyButton(this);
+    m_labelTotal = new AACKeyButton(QString(), m_aac, this);
     m_labelTotal->setText(tr("Total events: %1").arg(total));
     root->addWidget(m_labelTotal);
 
-    m_labelAACSent = new AACKeyButton(this);
+    m_labelAACSent = new AACKeyButton(QString(), m_aac, this);
     m_labelAACSent->setText(tr("AAC messages sent: %1").arg(aacSent));
     root->addWidget(m_labelAACSent);
 
-    m_labelAACSpoken = new AACKeyButton(this);
+    m_labelAACSpoken = new AACKeyButton(QString(), m_aac, this);
     m_labelAACSpoken->setText(tr("AAC messages spoken: %1").arg(aacSpoken));
     root->addWidget(m_labelAACSpoken);
 
-    m_labelAudioToUser = new AACKeyButton(this);
+    m_labelAudioToUser = new AACKeyButton(QString(), m_aac, this);
     m_labelAudioToUser->setText(tr("Audio to user: %1").arg(audioToUser));
     root->addWidget(m_labelAudioToUser);
 
-    m_labelAudioFromUser = new AACKeyButton(this);
+    m_labelAudioFromUser = new AACKeyButton(QString(), m_aac, this);
     m_labelAudioFromUser->setText(tr("Audio from user: %1").arg(audioFromUser));
     root->addWidget(m_labelAudioFromUser);
 
-    m_labelDuration = new AACKeyButton(this);
+    m_labelDuration = new AACKeyButton(QString(), m_aac, this);
     m_labelDuration->setText(tr("Total duration: %1").arg(durationText));
     root->addWidget(m_labelDuration);
 
@@ -100,23 +100,23 @@ m_labelDuration->setStyleSheet(style);
     //
     // Action buttons
     //
-    m_buttonReplay = new AACKeyButton(this);
+    m_buttonReplay = new AACKeyButton(QString(), m_aac, this);
     m_buttonReplay->setText(tr("Replay entire conversation"));
-    connect(m_buttonReplay, &AACKeyButton::activated, this, [this]() {
+    connect(m_buttonReplay, &AACKeyButton::keyActivated, this, [this]() {
         emit requestReplayConversation();
     });
     root->addWidget(m_buttonReplay);
 
-    m_buttonExport = new AACKeyButton(this);
+    m_buttonExport = new AACKeyButton(QString(), m_aac, this);
     m_buttonExport->setText(tr("Export conversation audio"));
-    connect(m_buttonExport, &AACKeyButton::activated, this, [this]() {
+    connect(m_buttonExport, &AACKeyButton::keyActivated, this, [this]() {
         emit requestExportConversation();
     });
     root->addWidget(m_buttonExport);
 
-    m_buttonClose = new AACKeyButton(this);
+    m_buttonClose = new AACKeyButton(QString(), m_aac, this);
     m_buttonClose->setText(tr("Close"));
-    connect(m_buttonClose, &AACKeyButton::activated, this, [this]() {
+    connect(m_buttonClose, &AACKeyButton::keyActivated, this, [this]() {
         close();
     });
     root->addWidget(m_buttonClose);

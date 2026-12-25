@@ -1,4 +1,5 @@
 #pragma once
+#include "AACWaveformPreview.h"
 
 #include "AACScreenBase.h"
 #include "AACConversationRecorderQtAdapter.h"

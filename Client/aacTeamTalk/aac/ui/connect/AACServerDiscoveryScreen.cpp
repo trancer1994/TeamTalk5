@@ -1,4 +1,5 @@
 #include "AACServerDiscoveryScreen.h"
+#include "AACFramework.h"
 #include <QVBoxLayout>
 #include <QLabel>
 
@@ -14,63 +15,63 @@ AACServerDiscoveryScreen::AACServerDiscoveryScreen(AACAccessibilityManager* aac,
     //
     // LAN
     //
-    m_lanBtn = new AACKeyButton(aac, tr("LAN Servers"), this);
+    m_lanBtn = new AACKeyButton(tr("LAN Servers"), aac, this);
     m_lanBtn->setDeepWell(true);
-    connect(m_lanBtn, &AACKeyButton::activated,
+    connect(m_lanBtn, &AACKeyButton::keyActivated,
             this, [this]() { emit lanRequested(); });
     main->addWidget(m_lanBtn);
 
     //
     // Public
     //
-    m_publicBtn = new AACKeyButton(aac, tr("Public Servers"), this);
+    m_publicBtn = new AACKeyButton(tr("Public Servers"), aac, this);
     m_publicBtn->setDeepWell(true);
-    connect(m_publicBtn, &AACKeyButton::activated,
+    connect(m_publicBtn, &AACKeyButton::keyActivated,
             this, [this]() { emit publicServersRequested(); });
     main->addWidget(m_publicBtn);
 
     //
     // Recent
     //
-    m_recentBtn = new AACKeyButton(aac, tr("Recent Servers"), this);
+    m_recentBtn = new AACKeyButton(tr("Recent Servers"), aac, this);
     m_recentBtn->setDeepWell(true);
-    connect(m_recentBtn, &AACKeyButton::activated,
+    connect(m_recentBtn, &AACKeyButton::keyActivated,
             this, [this]() { emit recentServersRequested(); });
     main->addWidget(m_recentBtn);
 
     //
     // Join Code
     //
-    m_joinCodeBtn = new AACKeyButton(aac, tr("Join Code"), this);
+    m_joinCodeBtn = new AACKeyButton(tr("Join Code"), aac, this);
     m_joinCodeBtn->setDeepWell(true);
-    connect(m_joinCodeBtn, &AACKeyButton::activated,
+    connect(m_joinCodeBtn, &AACKeyButton::keyActivated,
             this, [this]() { emit joinCodeRequested(); });
     main->addWidget(m_joinCodeBtn);
 
     //
     // QR Scan
     //
-    m_qrBtn = new AACKeyButton(aac, tr("Scan QR Code"), this);
+    m_qrBtn = new AACKeyButton(tr("Scan QR Code"), aac, this);
     m_qrBtn->setDeepWell(true);
-    connect(m_qrBtn, &AACKeyButton::activated,
+    connect(m_qrBtn, &AACKeyButton::keyActivated,
             this, [this]() { emit qrScanRequested(); });
     main->addWidget(m_qrBtn);
 
     //
     // Deep Link (NEW)
     //
-    m_deepLinkBtn = new AACKeyButton(aac, tr("Deep Link"), this);
+    m_deepLinkBtn = new AACKeyButton(tr("Deep Link"), aac, this);
     m_deepLinkBtn->setDeepWell(true);
-    connect(m_deepLinkBtn, &AACKeyButton::activated,
+    connect(m_deepLinkBtn, &AACKeyButton::keyActivated,
             this, [this]() { emit deepLinkRequested(); });
     main->addWidget(m_deepLinkBtn);
 
     //
     // Back
     //
-    m_backBtn = new AACKeyButton(aac, tr("Back"), this);
+    m_backBtn = new AACKeyButton(tr("Back"), aac, this);
     m_backBtn->setDeepWell(true);
-    connect(m_backBtn, &AACKeyButton::activated,
+    connect(m_backBtn, &AACKeyButton::keyActivated,
             this, [this]() { emit backRequested(); });
     main->addWidget(m_backBtn);
 

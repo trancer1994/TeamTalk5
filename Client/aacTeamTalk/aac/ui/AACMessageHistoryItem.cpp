@@ -35,10 +35,10 @@ AACMessageHistoryItem::AACMessageHistoryItem(const AACMessageHistoryEvent& ev,
     auto* btnRow = new QHBoxLayout();
     btnRow->setSpacing(6);
 
-    m_replayBtn = new AACKeyButton(tr("Replay"), this);
-    m_speakBtn  = new AACKeyButton(tr("Speak"), this);
-    m_copyBtn   = new AACKeyButton(tr("Copy"), this);
-    m_deleteBtn = new AACKeyButton(tr("Delete"), this);
+    m_replayBtn = new AACKeyButton(tr("Replay"), m_aac, this);
+    m_speakBtn  = new AACKeyButton(tr("Speak"), m_aac, this);
+    m_copyBtn   = new AACKeyButton(tr("Copy"), m_aac, this);
+    m_deleteBtn = new AACKeyButton(tr("Delete"), m_aac, this);
 
     btnRow->addWidget(m_replayBtn);
     btnRow->addWidget(m_speakBtn);

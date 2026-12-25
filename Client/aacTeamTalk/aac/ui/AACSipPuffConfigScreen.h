@@ -1,12 +1,6 @@
 #pragma once
 #include "AACScreenBase.h"
-
-enum class SipPuffMapping {
-    SipNext_PuffActivate,
-    SipActivate_PuffCancel,
-    SipNext_PuffCancel,
-    SipActivate_PuffActivate
-};
+#include "AACFramework.h"
 
 class AACSipPuffConfigScreen : public AACScreenBase
 {

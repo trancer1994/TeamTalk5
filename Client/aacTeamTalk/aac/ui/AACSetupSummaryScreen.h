@@ -1,9 +1,10 @@
 #pragma once
+class AACToggle;
 #include "AACScreenBase.h"
 #include "AACCommunicationMethodScreen.h"
 #include "AACTypingMethodScreen.h"
 
-struct AACProfileConfig {
+struct AACSetupConfig {
     CommMethod   commMethod;
     TypingMethod typingMethod;
     QString      vocabId;
@@ -16,12 +17,12 @@ class AACSetupSummaryScreen : public AACScreenBase
 public:
     explicit AACSetupSummaryScreen(AACAccessibilityManager* aac, QWidget* parent = nullptr);
 
-    void setConfig(const AACProfileConfig& cfg);
+    void setConfig(const AACSetupConfig& cfg);
 
 signals:
-    void setupComplete(const AACProfileConfig& cfg);
+    void setupComplete(const AACSetupConfig& cfg);
 
 private:
-    AACProfileConfig m_cfg;
+    AACSetupConfig m_cfg;
 AACToggle* m_helpModeToggle = nullptr;
 };

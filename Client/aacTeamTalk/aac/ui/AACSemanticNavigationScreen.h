@@ -25,7 +25,7 @@ public:
         auto addJump = [&](const QString& label, const QString& tag) {
             auto* btn = new AACKeyButton(this);
             btn->setText(label);
-            connect(btn, &AACKeyButton::activated, this, [this, tag]() {
+            connect(btn, &AACKeyButton::keyActivated, this, [this, tag]() {
                 int idx = m_rec->nextEventWithTag(tag, 0);
                 emit requestJumpToIndex(idx);
             });

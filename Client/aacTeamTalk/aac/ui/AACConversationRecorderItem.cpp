@@ -38,7 +38,7 @@ setStyleSheet(QString("color: %1; background-color: %2")
     // - doubleActivated  = export conversation
     //
 
-    connect(this, &AACKeyButton::activated, this, [this]() {
+    connect(this, &AACKeyButton::keyActivated, this, [this]() {
         emit requestDetails(m_event);
     });
 

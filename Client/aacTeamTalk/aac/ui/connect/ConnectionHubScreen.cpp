@@ -1,4 +1,6 @@
 #include "ConnectionHubScreen.h"
+#include "AACFramework.h"
+#include "AACElementRegistry.h"
 #include <QVBoxLayout>
 
 ConnectionHubScreen::ConnectionHubScreen(AACAccessibilityManager* aac, QWidget* parent)
@@ -31,13 +33,13 @@ ConnectionHubScreen::ConnectionHubScreen(AACAccessibilityManager* aac, QWidget* 
             aac->registry()->setMetadata(btn, md);
         }
 
-        connect(btn, &AACKeyButton::activated, this, signal);
+        connect(btn, &AACKeyButton::keyActivated, this, signal);
         layout->addWidget(btn);
     };
 
     // 1. Reconnect (only if available)
     if (m_aac && !m_aac->lastHost().isEmpty()) {
-        auto* reconnectBtn = new AACKeyButton(aac, tr("Reconnect to last server"), this);
+        auto* reconnectBtn = new AACKeyButton(tr("Reconnect to last server"), aac, this);
         add(reconnectBtn,
             tr("Reconnect to last server"),
             tr("Reconnect to the server you last connected to."),
@@ -46,7 +48,7 @@ ConnectionHubScreen::ConnectionHubScreen(AACAccessibilityManager* aac, QWidget* 
     }
 
     // 2. Manual connection
-    auto* manualBtn = new AACKeyButton(aac, tr("Connect manually"), this);
+    auto* manualBtn = new AACKeyButton(tr("Connect manually"), aac, this);
     add(manualBtn,
         tr("Connect manually"),
         tr("Enter a server address manually."),
@@ -54,7 +56,7 @@ ConnectionHubScreen::ConnectionHubScreen(AACAccessibilityManager* aac, QWidget* 
         [this]() { emit connectManualRequested(); });
 
     // 3. LAN discovery
-    auto* findBtn = new AACKeyButton(aac, tr("Find servers on the network"), this);
+    auto* findBtn = new AACKeyButton(tr("Find servers on the network"), aac, this);
     add(findBtn,
         tr("Find servers on the network"),
         tr("Search for servers available on your local network."),
@@ -62,7 +64,7 @@ ConnectionHubScreen::ConnectionHubScreen(AACAccessibilityManager* aac, QWidget* 
         [this]() { emit findServersRequested(); });
 
     // 4. Public servers
-    auto* publicBtn = new AACKeyButton(aac, tr("Browse public servers"), this);
+    auto* publicBtn = new AACKeyButton(tr("Browse public servers"), aac, this);
     add(publicBtn,
         tr("Browse public servers"),
         tr("View a list of public servers."),
@@ -70,7 +72,7 @@ ConnectionHubScreen::ConnectionHubScreen(AACAccessibilityManager* aac, QWidget* 
         [this]() { emit publicServersRequested(); });
 
     // 5. Join code
-    auto* joinBtn = new AACKeyButton(aac, tr("Enter join code"), this);
+    auto* joinBtn = new AACKeyButton(tr("Enter join code"), aac, this);
     add(joinBtn,
         tr("Enter join code"),
         tr("Enter a join code to connect."),
@@ -78,7 +80,7 @@ ConnectionHubScreen::ConnectionHubScreen(AACAccessibilityManager* aac, QWidget* 
         [this]() { emit joinCodeRequested(); });
 
     // 6. QR scan
-    auto* qrBtn = new AACKeyButton(aac, tr("Scan QR code"), this);
+    auto* qrBtn = new AACKeyButton(tr("Scan QR code"), aac, this);
     add(qrBtn,
         tr("Scan QR code"),
         tr("Scan a QR code to connect."),
@@ -86,7 +88,7 @@ ConnectionHubScreen::ConnectionHubScreen(AACAccessibilityManager* aac, QWidget* 
         [this]() { emit qrScanRequested(); });
 
     // 7. Back
-    auto* backBtn = new AACKeyButton(aac, tr("Back"), this);
+    auto* backBtn = new AACKeyButton(tr("Back"), aac, this);
     add(backBtn,
         tr("Back"),
         tr("Go back to the previous screen."),

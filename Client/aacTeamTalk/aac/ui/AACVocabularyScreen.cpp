@@ -1,4 +1,6 @@
 #include "AACVocabularyScreen.h"
+#include "AACFramework.h"
+#include "AACElementRegistry.h"
 #include "AACKeyButton.h"
 #include <QVBoxLayout>
 
@@ -65,7 +67,7 @@ AACVocabularyScreen::AACVocabularyScreen(AACAccessibilityManager* aac, QWidget* 
 
         layout->addWidget(btn);
 
-        connect(btn, &AACKeyButton::activated, this, [this, v]() {
+        connect(btn, &AACKeyButton::keyActivated, this, [this, v]() {
             emit vocabularyChosen(v.id);
         });
     }

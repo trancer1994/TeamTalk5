@@ -1,4 +1,5 @@
 #include "AACEventMetadataScreen.h"
+#include "AACFramework.h"
 #include <QVBoxLayout>
 
 static QColor semanticColorForTag(const QString& tag, bool emergency)
@@ -101,7 +102,7 @@ root->setContentsMargins(12, 12, 12, 12);
     //
     // Timestamp
     //
-    m_labelTimestamp = new AACKeyButton(this);
+    m_labelTimestamp = new AACKeyButton(QString(), m_aac, this);
     m_labelTimestamp->setText(tr("Timestamp: %1")
                               .arg(ev.timestamp.toString("hh:mm:ss")));
     m_labelTimestamp->setAccessibleName(tr("Event timestamp"));
@@ -129,7 +130,7 @@ root->setContentsMargins(12, 12, 12, 12);
         break;
     }
 
-    m_labelType = new AACKeyButton(this);
+    m_labelType = new AACKeyButton(QString(), m_aac, this);
     m_labelType->setText(tr("Type: %1").arg(typeText));
     m_labelType->setAccessibleName(tr("Event type"));
     root->addWidget(m_labelType);
@@ -137,7 +138,7 @@ root->setContentsMargins(12, 12, 12, 12);
     //
     // Text content
     //
-    m_labelText = new AACKeyButton(this);
+    m_labelText = new AACKeyButton(QString(), m_aac, this);
     m_labelText->setText(tr("Content: %1").arg(ev.text.isEmpty()
                                                ? tr("(none)")
                                                : ev.text));
@@ -155,7 +156,7 @@ root->setContentsMargins(12, 12, 12, 12);
     else
         directionText = tr("Not applicable");
 
-    m_labelDirection = new AACKeyButton(this);
+    m_labelDirection = new AACKeyButton(QString(), m_aac, this);
     m_labelDirection->setText(tr("Direction: %1").arg(directionText));
     m_labelDirection->setAccessibleName(tr("Audio direction"));
     root->addWidget(m_labelDirection);
@@ -215,7 +216,7 @@ else if (!ev.audioPcm.isEmpty() && ev.audioSampleRate > 0) {
         samples << pcm[i] / 32768.0f;
     m_waveform->setSamples(samples);
 }
-connect(m_waveform, &AACKeyButton::activated, this, [this]() {
+connect(m_waveform, &AACKeyButton::keyActivated, this, [this]() {
     emit requestReplayEvent(m_event);
 });
 
@@ -224,10 +225,10 @@ root->addWidget(m_waveform);
     //
     // Replay button
     //
-    m_buttonReplay = new AACKeyButton(this);
+    m_buttonReplay = new AACKeyButton(QString(), m_aac, this);
     m_buttonReplay->setText(tr("Replay event audio"));
     m_buttonReplay->setAccessibleName(tr("Replay event audio"));
-    connect(m_buttonReplay, &AACKeyButton::activated, this, [this]() {
+    connect(m_buttonReplay, &AACKeyButton::keyActivated, this, [this]() {
         emit requestReplayEvent(m_event);
     });
     root->addWidget(m_buttonReplay);
@@ -235,10 +236,10 @@ root->addWidget(m_waveform);
     //
     // Export button
     //
-    m_buttonExport = new AACKeyButton(this);
+    m_buttonExport = new AACKeyButton(QString(), m_aac, this);
     m_buttonExport->setText(tr("Export event audio"));
     m_buttonExport->setAccessibleName(tr("Export event audio"));
-    connect(m_buttonExport, &AACKeyButton::activated, this, [this]() {
+    connect(m_buttonExport, &AACKeyButton::keyActivated, this, [this]() {
         emit requestExportEvent(m_event);
     });
     root->addWidget(m_buttonExport);
@@ -246,10 +247,10 @@ root->addWidget(m_waveform);
     //
     // Close button
     //
-    m_buttonClose = new AACKeyButton(this);
+    m_buttonClose = new AACKeyButton(QString(), m_aac, this);
     m_buttonClose->setText(tr("Close"));
     m_buttonClose->setAccessibleName(tr("Close event details"));
-    connect(m_buttonClose, &AACKeyButton::activated, this, [this]() {
+    connect(m_buttonClose, &AACKeyButton::keyActivated, this, [this]() {
         close();
     });
     root->addWidget(m_buttonClose);
@@ -264,11 +265,11 @@ QString actionStyle = QString(
         "background-color: #EEEEEE; "
     "}");
 
-auto* jumpToBookmarkButton = new AACKeyButton(this);
+auto* jumpToBookmarkButton = new AACKeyButton(QString(), m_aac, this);
 jumpToBookmarkButton->setText(tr("Jump to this bookmark"));
 jumpToBookmarkButton->setAccessibleName(tr("Jump to this bookmark"));
 jumpToBookmarkButton->setStyleSheet(actionStyle);
-connect(jumpToBookmarkButton, &AACKeyButton::activated, this, [this]() {
+connect(jumpToBookmarkButton, &AACKeyButton::keyActivated, this, [this]() {
     emit requestJumpToEvent(m_event);
 });
 
@@ -277,7 +278,7 @@ m_jumpToBookmarkButton = jumpToBookmarkButton;
 root->addWidget(jumpToBookmarkButton);
 
 // ⭐ Bookmark toggle (stateful)
-m_bookmarkToggleButton = new AACKeyButton(this);
+m_bookmarkToggleButton = new AACKeyButton(QString(), m_aac, this);
 
 auto updateBookmarkToggleUI = [this]() {
     if (m_isBookmarked) {
@@ -293,7 +294,7 @@ auto updateBookmarkToggleUI = [this]() {
 
 updateBookmarkToggleUI();
 
-connect(m_bookmarkToggleButton, &AACKeyButton::activated, this, [this, updateBookmarkToggleUI]() {
+connect(m_bookmarkToggleButton, &AACKeyButton::keyActivated, this, [this, updateBookmarkToggleUI]() {
     emit requestToggleBookmark(m_event);
     m_isBookmarked = !m_isBookmarked;
     updateBookmarkToggleUI();

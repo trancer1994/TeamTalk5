@@ -1,4 +1,6 @@
 #include "AACMainScreen.h"
+#include "AACKeyButton.h"
+#include <QLabel>
 
 #include "AACTextBar.h"
 #include "AACPredictiveStrip.h"

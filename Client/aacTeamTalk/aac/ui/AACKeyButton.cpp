@@ -1,4 +1,7 @@
 #include "AACKeyButton.h"
+#include "AACFramework.h"
+#include "AACElementRegistry.h"
+#include "AACInputController.h"
 
 #include <QPainter>
 #include <QElapsedTimer>

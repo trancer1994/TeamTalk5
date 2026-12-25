@@ -1,4 +1,6 @@
 #include "AACCommunicationMethodScreen.h"
+#include "AACFramework.h"
+#include "AACElementRegistry.h"
 #include "AACKeyButton.h"
 #include <QVBoxLayout>
 
@@ -18,7 +20,7 @@ AACCommunicationMethodScreen::AACCommunicationMethodScreen(AACAccessibilityManag
                    const QString& helpText,
                    CommMethod m)
     {
-        auto* btn = new AACKeyButton(aac, text, this);
+        auto* btn = new AACKeyButton(text, aac, this);
 
         // --- AAC-native accessibility (safe: no Qt focus) ---
         btn->setAccessibleName(accessibleName);
@@ -39,7 +41,7 @@ AACCommunicationMethodScreen::AACCommunicationMethodScreen(AACAccessibilityManag
 
         layout->addWidget(btn);
 
-        connect(btn, &AACKeyButton::activated, this, [this, m]() {
+        connect(btn, &AACKeyButton::keyActivated, this, [this, m]() {
             emit communicationMethodChosen(m);
         });
     };

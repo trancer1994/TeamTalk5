@@ -3,7 +3,7 @@
 #include <QObject>
 #include <QString>
 
-#include "aac/backend/channelinfo.h"
+#include "aac/channelinfo.h"
 #include "aac/backend/BackendEvents.h"
 
 // Very thin state machine wrapper.

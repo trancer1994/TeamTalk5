@@ -1,4 +1,6 @@
 #include "AACScreenBase.h"
+#include "AACFramework.h"
+#include "AACElementRegistry.h"
 #include <QKeyEvent>
 
 AACScreenBase::AACScreenBase(AACAccessibilityManager* aac,

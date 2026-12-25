@@ -102,7 +102,7 @@ AACComboBox* m_transmitMode = nullptr;
 AACComboBox* m_sipPuffTransport;
     // ACCESS TEST AREA
     //
-    QVector<AACButton*> m_testButtons;
+    QVector<AACKeyButton*> m_testButtons;
 
     //
     // PRESETS

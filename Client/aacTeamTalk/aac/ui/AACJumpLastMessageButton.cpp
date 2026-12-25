@@ -6,7 +6,7 @@ AACJumpLastMessageButton::AACJumpLastMessageButton(QWidget* parent)
     setText(tr("Jump to last AAC message"));
     setAccessibleName(tr("Jump to last AAC message"));
 
-    connect(this, &AACKeyButton::activated, this, [this]() {
+    connect(this, &AACKeyButton::keyActivated, this, [this]() {
         emit jumpToLastAACMessage();
     });
 }

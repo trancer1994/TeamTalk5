@@ -1,4 +1,6 @@
 #include "AACSipPuffMappingScreen.h"
+#include "AACFramework.h"
+#include "AACElementRegistry.h"
 #include "AACKeyButton.h"
 #include <QVBoxLayout>
 
@@ -16,7 +18,7 @@ AACSipPuffMappingScreen::AACSipPuffMappingScreen(AACAccessibilityManager* aac,
                    const QString& helpText,
                    SipPuffMapping mapping)
     {
-        auto* btn = new AACKeyButton(aac, text, this);
+        auto* btn = new AACKeyButton(text, aac, this);
 
         // --- AAC-native accessibility (safe: no Qt focus) ---
         btn->setAccessibleName(accessibleName);
@@ -34,7 +36,7 @@ AACSipPuffMappingScreen::AACSipPuffMappingScreen(AACAccessibilityManager* aac,
 
         layout->addWidget(btn);
 
-        connect(btn, &AACKeyButton::activated, this, [this, mapping]() {
+        connect(btn, &AACKeyButton::keyActivated, this, [this, mapping]() {
             emit mappingChosen(mapping);
         });
     };

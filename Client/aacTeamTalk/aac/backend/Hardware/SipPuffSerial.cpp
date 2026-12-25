@@ -1,4 +1,5 @@
 #include "SipPuffSerial.h"
+#include "SipPuffManager.h"
 
 SipPuffSerial::SipPuffSerial(AACInputController* c,
                              SipPuffManager* manager)

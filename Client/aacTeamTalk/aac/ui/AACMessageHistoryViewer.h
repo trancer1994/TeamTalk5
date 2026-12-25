@@ -6,7 +6,7 @@
 #include <QScrollArea>
 
 #include "AACScreenBase.h"
-#include "AACMessageHistory.h"
+#include "AACFramework.h"
 #include "AACMessageHistoryEvent.h"
 #include "AACKeyButton.h"
 

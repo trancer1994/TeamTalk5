@@ -1,4 +1,7 @@
 #include "AACSetupSummaryScreen.h"
+#include "AACToggle.h"
+#include "AACFramework.h"
+#include "AACElementRegistry.h"
 #include "AACKeyButton.h"
 #include <QVBoxLayout>
 #include <QLabel>
@@ -48,7 +51,7 @@ AACSetupSummaryScreen::AACSetupSummaryScreen(AACAccessibilityManager* aac, QWidg
     layout->addWidget(helpSublabel);
 
     // --- Learn more ---
-    auto* helpInfo = new AACKeyButton(aac, tr("Learn more about Help Mode"), this);
+    auto* helpInfo = new AACKeyButton(tr("Learn more about Help Mode"), aac, this);
     helpInfo->setMinimumHeight(120);
     helpInfo->setAccessibleName(tr("Learn more about Help Mode"));
     helpInfo->setAccessibleDescription(
@@ -65,7 +68,7 @@ AACSetupSummaryScreen::AACSetupSummaryScreen(AACAccessibilityManager* aac, QWidg
         aac->registry()->setMetadata(helpInfo, md);
     }
 
-    connect(helpInfo, &AACKeyButton::activated, this, [this]() {
+    connect(helpInfo, &AACKeyButton::keyActivated, this, [this]() {
         if (m_accessibility->speechEngine())
             m_accessibility->speechEngine()->speak(
                 tr("Help Mode automatically speaks guidance when entering screens. "
@@ -74,7 +77,7 @@ AACSetupSummaryScreen::AACSetupSummaryScreen(AACAccessibilityManager* aac, QWidg
     });
 
     // --- Finish button ---
-    auto* finishBtn = new AACKeyButton(aac, tr("Finish"), this);
+    auto* finishBtn = new AACKeyButton(tr("Finish"), aac, this);
     finishBtn->setMinimumHeight(140);
     finishBtn->setAccessibleName(tr("Finish Setup"));
     finishBtn->setAccessibleDescription(
@@ -90,7 +93,7 @@ AACSetupSummaryScreen::AACSetupSummaryScreen(AACAccessibilityManager* aac, QWidg
         aac->registry()->setMetadata(finishBtn, md);
     }
 
-    connect(finishBtn, &AACKeyButton::activated, this, [this]() {
+    connect(finishBtn, &AACKeyButton::keyActivated, this, [this]() {
         m_cfg.helpMode = m_helpModeToggle->isChecked();
     if (m_accessibility->speechEngine()) {
         m_accessibility->speechEngine()->speak(
@@ -104,7 +107,7 @@ AACSetupSummaryScreen::AACSetupSummaryScreen(AACAccessibilityManager* aac, QWidg
     setLayout(layout);
 }
 
-void AACSetupSummaryScreen::setConfig(const AACProfileConfig& cfg)
+void AACSetupSummaryScreen::setConfig(const AACSetupConfig& cfg)
 {
     m_cfg = cfg;
 

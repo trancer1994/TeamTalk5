@@ -127,7 +127,7 @@ void AACServerDiscovery::onUdpReadyRead()
         return;
     }
 
-    QVector<ServerInfo> partial;
+    QVector<DiscoveredServer> partial;
 
     while (m_udpSocket->hasPendingDatagrams()) {
         QNetworkDatagram datagram = m_udpSocket->receiveDatagram();
@@ -162,7 +162,7 @@ void AACServerDiscovery::onUdpReadyRead()
         if (host.isEmpty())
             host = datagram.senderAddress().toString();
 
-        ServerInfo info;
+        DiscoveredServer info;
         info.name = name;
         info.host = host;
         info.port = port;
@@ -174,7 +174,7 @@ void AACServerDiscovery::onUdpReadyRead()
         mergeIncremental(partial);
 }
 
-void AACServerDiscovery::mergeIncremental(const QVector<ServerInfo>& partial)
+void AACServerDiscovery::mergeIncremental(const QVector<DiscoveredServer>& partial)
 {
     for (const auto& p : partial) {
         bool exists = false;

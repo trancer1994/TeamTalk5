@@ -2,8 +2,12 @@
 
 #include <QMainWindow>
 #include <QStackedWidget>
+#include <QHash>
 
+class QVBoxLayout;
 class AACTitleBar;
+class AACEarconRouter;
+class AACConversationRecorderViewer;
 class AACScreenBase;
 class AACScreenAdapter;
 class AACAccessibilityManager;

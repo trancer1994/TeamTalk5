@@ -9,6 +9,7 @@
 
 #include "aac/models/AACMessage.h"
 #include "BackendEvents.h"
+#include "common.h"         // TeamTalk types
 #include "AACFramework.h"   // Needed for feedback + accessibility
 
 class BackendAdapter : public QObject {

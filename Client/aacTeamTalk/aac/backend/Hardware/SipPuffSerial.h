@@ -1,5 +1,7 @@
 #pragma once
 #include "AACInputController.h"
+
+class SipPuffManager;
 #include <stdint.h>
 
 class SipPuffSerial

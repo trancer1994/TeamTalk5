@@ -1,4 +1,6 @@
 #include "AACTextBar.h"
+#include "AACKeyButton.h"
+#include "AACTextField.h"
 #include "AACFramework.h" // for AACAccessibilityManager, AACSpeechEngine, AACMessageHistory
 #include <QHBoxLayout>
 #include <QLabel>

@@ -13,12 +13,21 @@
 #include <QTimer>
 #include <QStringList>
 #include <QQueue>
+#include <QDateTime>
+#include <QByteArray>
 
 #include <memory>
 
 #include "storage/aacstorage.h"
 #include "core/AACProfile.h"
 #include "core/AACProfileConfigTable.h"
+#include "ui/AACVocabularyManager.h"
+
+using AAC::Core::AACProfile;
+using AAC::Core::AACProfileConfig;
+using AAC::Core::profileConfig;
+
+enum class AACEvent;
 
 enum class HapticSemantic {
     Background,   // scan ticks, low-importance pulses
@@ -53,6 +62,14 @@ class AACVocabularyManager;
 class AACPredictionEngine;
 class AACScreenAdapter;
 class AACConversationRecorderQtAdapter;
+class AACAudioEngine;
+class AACElementRegistry;
+class SipPuffManager;
+class SipPuffHidDevice;
+class SipPuffSerial;
+class SipPuffBle;
+class SipPuffQtDevice;
+class SipPuffThread;
 
 class AACScreenAdapter {
 public:
@@ -72,7 +89,30 @@ enum class SipPuffTransport {
     Thread
 };
 
-SipPuffTransport sipPuffTransport = SipPuffTransport::None;
+inline SipPuffTransport sipPuffTransport = SipPuffTransport::None;
+
+enum class SipPuffMapping {
+    SipNext_PuffActivate,
+    SipActivate_PuffCancel,
+    SipNext_PuffCancel,
+    SipActivate_PuffActivate
+};
+
+struct AACSpeechConfig {
+    QString voiceId;
+    QString voiceName;
+    QString language;
+    QString accent;
+    double rate  = 0.0;
+    double pitch = 1.0;
+    double volume = 1.0;
+    enum SpeakAsYouTypeMode { SpeakNone, SpeakLetters, SpeakWords, SpeakPhrases };
+    SpeakAsYouTypeMode speakAsYouTypeMode = SpeakNone;
+    bool echoOnSend       = true;
+    bool playPreTone      = false;
+    bool highIntelligible = false;
+    bool lowIntensity     = false;
+};
 
 struct AACModeFlags
 {

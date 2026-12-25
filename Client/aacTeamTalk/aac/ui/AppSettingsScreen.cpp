@@ -1,4 +1,6 @@
 #include "AppSettingsScreen.h"
+#include "AACToggle.h"
+#include "AACFramework.h"
 
 #include <QVBoxLayout>
 #include <QHBoxLayout>
@@ -71,12 +73,12 @@ helpSublabel->setStyleSheet("color: #666; font-size: 13px;");
 layout->addWidget(helpSublabel);
 
 // ⭐ Learn more about Help Mode
-auto* helpInfo = new AACButton(tr("Learn more about Help Mode"), m_accessibility, this);
+auto* helpInfo = new AACKeyButton(tr("Learn more about Help Mode"), m_aac, this);
 helpInfo->setMinimumHeight(40);
 layout->addWidget(helpInfo);
 registerInteractive(helpInfo);
 
-connect(helpInfo, &AACButton::activated, this, [this]() {
+connect(helpInfo, &AACKeyButton::keyActivated, this, [this]() {
     if (m_accessibility->speechEngine())
         m_accessibility->speechEngine()->speak(
             tr("Help Mode automatically speaks guidance when entering screens. "
@@ -127,13 +129,13 @@ m_language->setStyleSheet(
     // =====================================================
 
     // Save button
-    m_saveButton = new AACButton(tr("Save"), m_accessibility, this);
+    m_saveButton = new AACKeyButton(tr("Save"), m_aac, this);
     m_saveButton->setMinimumHeight(56);
     layout->addWidget(m_saveButton);
     registerInteractive(m_saveButton, true);
 
     // Back button
-    m_backButton = new AACButton(tr("Back"), m_accessibility, this);
+    m_backButton = new AACKeyButton(tr("Back"), m_aac, this);
     m_backButton->setMinimumHeight(56);
     layout->addWidget(m_backButton);
     registerInteractive(m_backButton);

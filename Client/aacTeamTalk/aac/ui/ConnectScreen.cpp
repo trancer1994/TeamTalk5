@@ -1,4 +1,5 @@
 #include "ConnectScreen.h"
+#include "AACFramework.h"
 #include "AACKeyButton.h"
 
 #include <QVBoxLayout>
@@ -40,10 +41,10 @@ ConnectScreen::ConnectScreen(AACAccessibilityManager* aac, QWidget* parent)
 
     // Buttons
     auto* row = new QHBoxLayout();
-    m_backBtn      = new AACKeyButton(aac, tr("Back"), this);
+    m_backBtn      = new AACKeyButton(tr("Back"), aac, this);
     m_backBtn->setDeepWell(true);
-    m_connectBtn   = new AACKeyButton(aac, tr("Connect"), this);
-    m_reconnectBtn = new AACKeyButton(aac, tr("Reconnect"), this);
+    m_connectBtn   = new AACKeyButton(tr("Connect"), aac, this);
+    m_reconnectBtn = new AACKeyButton(tr("Reconnect"), aac, this);
     row->addWidget(m_backBtn);
     row->addWidget(m_connectBtn);
     row->addWidget(m_reconnectBtn);
@@ -59,7 +60,7 @@ ConnectScreen::ConnectScreen(AACAccessibilityManager* aac, QWidget* parent)
         m_passEdit->setText(m_aac->lastPassword());
     }
 
-    connect(m_reconnectBtn, &AACKeyButton::activated, this, [this]() {
+    connect(m_reconnectBtn, &AACKeyButton::keyActivated, this, [this]() {
         emit reconnectRequested();
     });
 
@@ -81,17 +82,17 @@ ConnectScreen::ConnectScreen(AACAccessibilityManager* aac, QWidget* parent)
     m_reconnectOverlay->setFocusPolicy(Qt::StrongFocus);
 
     // Back button
-    connect(m_backBtn, &AACKeyButton::activated, this, [this]() {
+    connect(m_backBtn, &AACKeyButton::keyActivated, this, [this]() {
         speak(tr("Back"));
         emit backRequested();
         emit reconnectCancelled();
     });
 
     // Connect button
-    connect(m_connectBtn, &AACKeyButton::activated, this, [this]() {
+    connect(m_connectBtn, &AACKeyButton::keyActivated, this, [this]() {
         emit reconnectCancelled();
 
-        ServerInfo info;
+        ConnectDetails info;
         info.host     = m_hostEdit->text();
         info.port     = m_portEdit->text().toUShort();
         info.username = m_userEdit->text();

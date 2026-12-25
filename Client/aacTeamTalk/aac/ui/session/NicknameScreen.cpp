@@ -16,16 +16,16 @@ NicknameScreen::NicknameScreen(AACAccessibilityManager* aac, QWidget* parent)
     main->addWidget(m_edit);
 
     auto* row = new QHBoxLayout();
-    m_okBtn = new AACKeyButton(aac, tr("Continue"), this);
-    m_cancelBtn = new AACKeyButton(aac, tr("Cancel"), this);
+    m_okBtn = new AACKeyButton(tr("Continue"), aac, this);
+    m_cancelBtn = new AACKeyButton(tr("Cancel"), aac, this);
     row->addWidget(m_okBtn);
     row->addWidget(m_cancelBtn);
     main->addLayout(row);
 
-    connect(m_okBtn, &AACKeyButton::activated, this, [this]() {
+    connect(m_okBtn, &AACKeyButton::keyActivated, this, [this]() {
         emit nicknameChosen(m_edit->text());
     });
-    connect(m_cancelBtn, &AACKeyButton::activated, this, [this]() {
+    connect(m_cancelBtn, &AACKeyButton::keyActivated, this, [this]() {
         emit cancelled();
     });
 

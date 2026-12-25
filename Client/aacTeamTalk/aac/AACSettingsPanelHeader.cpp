@@ -1,8 +1,9 @@
 #include "AACSettingsPanelHeader.h"
+#include <QStyle>
 #include "AACKeyButton.h"
-#include "AACAccessibilityManager.h"
-#include "AACSpeechEngine.h"
-#include "AACFeedbackEngine.h"
+#include "AACFramework.h"
+#include "AACFramework.h"
+#include "AACFramework.h"
 
 #include <QHBoxLayout>
 #include <QLabel>

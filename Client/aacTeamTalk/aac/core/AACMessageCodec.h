@@ -3,15 +3,14 @@
 #include <QString>
 #include "aac/models/AACMessage.h"
 
-struct TTTextMessage;
-struct TTInstance;
+#include "common.h"
 
 namespace AACMessageCodec
 {
     void encodeToTeamTalk(const AACMessage& aac,
-                          TTTextMessage& tt,
+                          TextMessage& tt,
                           TTInstance* ttInstance);
 
-    AACMessage decodeFromTeamTalk(const TTTextMessage& tt,
+    AACMessage decodeFromTeamTalk(const TextMessage& tt,
                                   const QString& fromUsername);
 }

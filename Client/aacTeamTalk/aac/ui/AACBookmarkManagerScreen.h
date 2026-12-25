@@ -1,4 +1,5 @@
 #pragma once
+class QVBoxLayout;
 #include "AACScreenBase.h"
 #include "AACConversationRecorderQtAdapter.h"
 #include "AACKeyButton.h"

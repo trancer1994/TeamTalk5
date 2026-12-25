@@ -1,4 +1,5 @@
 #include "AACScreen.h"
+#include "AACInputController.h"
 #include <QGraphicsOpacityEffect>
 #include <QPropertyAnimation>
 

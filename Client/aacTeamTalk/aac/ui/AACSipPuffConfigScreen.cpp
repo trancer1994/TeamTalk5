@@ -1,4 +1,5 @@
 #include "AACSipPuffConfigScreen.h"
+#include "AACElementRegistry.h"
 #include "AACKeyButton.h"
 #include "AACSlider.h"
 #include <QVBoxLayout>
@@ -16,7 +17,7 @@ AACSipPuffConfigScreen::AACSipPuffConfigScreen(AACAccessibilityManager* aac,
     auto* sipLabel = new QLabel(tr("Sip sensitivity"), this);
     layout->addWidget(sipLabel);
 
-    auto* sipSlider = new AACSlider(aac, this);
+    auto* sipSlider = new AACSlider(Qt::Horizontal, aac, this);
     sipSlider->setRange(1, 100);
     sipSlider->setValue(50);
 
@@ -38,7 +39,7 @@ AACSipPuffConfigScreen::AACSipPuffConfigScreen(AACAccessibilityManager* aac,
     auto* puffLabel = new QLabel(tr("Puff sensitivity"), this);
     layout->addWidget(puffLabel);
 
-    auto* puffSlider = new AACSlider(aac, this);
+    auto* puffSlider = new AACSlider(Qt::Horizontal, aac, this);
     puffSlider->setRange(1, 100);
     puffSlider->setValue(50);
 
@@ -63,7 +64,7 @@ AACSipPuffConfigScreen::AACSipPuffConfigScreen(AACAccessibilityManager* aac,
                           const QString& helpText,
                           SipPuffMapping mapping)
     {
-        auto* btn = new AACKeyButton(aac, text, this);
+        auto* btn = new AACKeyButton(text, aac, this);
 
         btn->setAccessibleName(accessibleName);
         btn->setAccessibleDescription(accessibleDescription);
@@ -79,7 +80,7 @@ AACSipPuffConfigScreen::AACSipPuffConfigScreen(AACAccessibilityManager* aac,
 
         layout->addWidget(btn);
 
-        connect(btn, &AACKeyButton::activated, this, [this, sipSlider, puffSlider, mapping]() {
+        connect(btn, &AACKeyButton::keyActivated, this, [this, sipSlider, puffSlider, mapping]() {
             emit sipPuffConfigured(sipSlider->value(),
                                    puffSlider->value(),
                                    mapping);

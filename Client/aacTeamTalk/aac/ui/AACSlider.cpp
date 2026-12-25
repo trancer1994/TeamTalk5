@@ -1,7 +1,8 @@
 #include "AACSlider.h"
-#include "AACAccessibilityManager.h"
+#include "AACElementRegistry.h"
+#include "AACFramework.h"
 #include "AACInputController.h"
-#include "AACFeedbackEngine.h"
+#include "AACFramework.h"
 
 #include <QEnterEvent>
 #include <QFocusEvent>

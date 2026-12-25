@@ -236,7 +236,7 @@ void BackendAdapter::sendChannelMessage(const AACMessage& aac)
     if (!m_tt)
         return;
 
-    TTTextMessage msg;
+    TextMessage msg;
     std::memset(&msg, 0, sizeof(msg));
 
     AACMessageCodec::encodeToTeamTalk(aac, msg, m_tt);
@@ -263,7 +263,7 @@ void BackendAdapter::sendPrivateMessage(const AACMessage& aac)
     if (targetUserId == 0)
         return;
 
-    TTTextMessage msg;
+    TextMessage msg;
     std::memset(&msg, 0, sizeof(msg));
 
     AACMessageCodec::encodeToTeamTalk(aac, msg, m_tt);
@@ -483,7 +483,7 @@ void BackendAdapter::processEvents()
         case CLIENTEVENT_CMD_USER_TEXTMSG:
         case CLIENTEVENT_CMD_CHANNEL_TEXTMSG:
         {
-            const TTTextMessage& tm = msg.textmsg;
+            const TextMessage& tm = msg.textmsg;
 
             AACMessage aac = AACMessageCodec::decodeFromTeamTalk(
                 tm,

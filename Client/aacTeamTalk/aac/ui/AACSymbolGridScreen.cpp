@@ -1,4 +1,6 @@
 #include "AACSymbolGridScreen.h"
+#include <QStyle>
+#include "AACKeyButton.h"
 #include "AACSymbolButton.h"
 #include "AACFramework.h"
 

@@ -1,4 +1,6 @@
 #include "AACSpeechSettingsScreen.h"
+#include <QTextEdit>
+#include <QLabel>
 #include "AACKeyButton.h"
 #include "AACComboBox.h"
 #include "AACSlider.h"
@@ -41,8 +43,9 @@ static QString exportPathForProfile(const QString &profileId)
 
 // ---------------- Identity Block ----------------
 
-AACSpeechIdentityBlock::AACSpeechIdentityBlock(QWidget *parent)
+AACSpeechIdentityBlock::AACSpeechIdentityBlock(AACAccessibilityManager *aac, QWidget *parent)
     : QWidget(parent)
+    , m_aac(aac)
 {
     auto *layout = new QVBoxLayout(this);
     layout->setContentsMargins(0, 0, 0, 0);
@@ -107,8 +110,9 @@ QString AACSpeechIdentityBlock::identityNotes() const
 
 // ---------------- Presets Block ----------------
 
-AACSpeechPresetsBlock::AACSpeechPresetsBlock(QWidget *parent)
+AACSpeechPresetsBlock::AACSpeechPresetsBlock(AACAccessibilityManager *aac, QWidget *parent)
     : QWidget(parent)
+    , m_aac(aac)
 {
     auto *layout = new QVBoxLayout(this);
     layout->setContentsMargins(0, 0, 0, 0);
@@ -118,7 +122,7 @@ AACSpeechPresetsBlock::AACSpeechPresetsBlock(QWidget *parent)
     title->setProperty("aacBlockTitle", true);
     layout->addWidget(title);
 
-    m_presetCombo = new AACComboBox(this);
+    m_presetCombo = new AACComboBox(m_aac, this);
     m_presetDescription = new QLabel("-", this);
     m_presetDescription->setWordWrap(true);
 
@@ -153,8 +157,9 @@ void AACSpeechPresetsBlock::onPresetComboChanged(int index)
 
 // ---------------- Voice Block ----------------
 
-AACSpeechVoiceBlock::AACSpeechVoiceBlock(QWidget *parent)
+AACSpeechVoiceBlock::AACSpeechVoiceBlock(AACAccessibilityManager *aac, QWidget *parent)
     : QWidget(parent)
+    , m_aac(aac)
 {
     auto *layout = new QVBoxLayout(this);
     layout->setContentsMargins(0, 0, 0, 0);
@@ -164,11 +169,11 @@ AACSpeechVoiceBlock::AACSpeechVoiceBlock(QWidget *parent)
     title->setProperty("aacBlockTitle", true);
     layout->addWidget(title);
 
-    m_voiceCombo = new AACComboBox(this);
+    m_voiceCombo = new AACComboBox(m_aac, this);
     m_stabilityLabel = new QLabel("-", this);
     m_safeModeLabel = new QLabel("-", this);
     m_safeModeLabel->setStyleSheet("color: red; font-weight: bold;");
-    m_recheckButton = new AACButton(tr("Recheck voices"), this);
+    m_recheckButton = new AACKeyButton(tr("Recheck voices"), m_aac, this);
 
     layout->addWidget(m_voiceCombo);
     layout->addWidget(m_stabilityLabel);
@@ -177,7 +182,7 @@ AACSpeechVoiceBlock::AACSpeechVoiceBlock(QWidget *parent)
 
     connect(m_voiceCombo, SIGNAL(currentIndexChanged(int)),
             this, SLOT(onVoiceComboChanged(int)));
-    connect(m_recheckButton, &AACButton::clicked,
+    connect(m_recheckButton, &AACKeyButton::clicked,
             this, &AACSpeechVoiceBlock::onRecheckClicked);
 }
 
@@ -244,8 +249,9 @@ void AACSpeechVoiceBlock::onRecheckClicked()
 
 // ---------------- Shaping Block ----------------
 
-AACSpeechShapingBlock::AACSpeechShapingBlock(QWidget *parent)
+AACSpeechShapingBlock::AACSpeechShapingBlock(AACAccessibilityManager *aac, QWidget *parent)
     : QWidget(parent)
+    , m_aac(aac)
 {
     auto *layout = new QVBoxLayout(this);
     layout->setContentsMargins(0, 0, 0, 0);
@@ -255,9 +261,9 @@ AACSpeechShapingBlock::AACSpeechShapingBlock(QWidget *parent)
     title->setProperty("aacBlockTitle", true);
     layout->addWidget(title);
 
-    m_rateSlider = new AACSlider(Qt::Horizontal, this);
-    m_pitchSlider = new AACSlider(Qt::Horizontal, this);
-    m_volumeSlider = new AACSlider(Qt::Horizontal, this);
+    m_rateSlider = new AACSlider(Qt::Horizontal, m_aac, this);
+    m_pitchSlider = new AACSlider(Qt::Horizontal, m_aac, this);
+    m_volumeSlider = new AACSlider(Qt::Horizontal, m_aac, this);
 
     m_rateSlider->setRange(-40, 40);
     m_pitchSlider->setRange(-30, 30);
@@ -272,10 +278,10 @@ AACSpeechShapingBlock::AACSpeechShapingBlock(QWidget *parent)
 
     layout->addLayout(form);
 
-    m_previewButton       = new AACButton(tr("Preview"), this);
-    m_previewSlowButton   = new AACButton(tr("Preview slow"), this);
-    m_previewMediumButton = new AACButton(tr("Preview medium"), this);
-    m_previewFastButton   = new AACButton(tr("Preview fast"), this);
+    m_previewButton       = new AACKeyButton(tr("Preview"), m_aac, this);
+    m_previewSlowButton   = new AACKeyButton(tr("Preview slow"), m_aac, this);
+    m_previewMediumButton = new AACKeyButton(tr("Preview medium"), m_aac, this);
+    m_previewFastButton   = new AACKeyButton(tr("Preview fast"), m_aac, this);
 
     layout->addWidget(m_previewButton);
     layout->addWidget(m_previewSlowButton);
@@ -286,10 +292,10 @@ AACSpeechShapingBlock::AACSpeechShapingBlock(QWidget *parent)
     connect(m_pitchSlider, SIGNAL(valueChanged(int)), this, SLOT(onSliderChanged()));
     connect(m_volumeSlider,SIGNAL(valueChanged(int)), this, SLOT(onSliderChanged()));
 
-    connect(m_previewButton,       &AACButton::clicked, this, &AACSpeechShapingBlock::onPreviewClicked);
-    connect(m_previewSlowButton,   &AACButton::clicked, this, &AACSpeechShapingBlock::onPreviewSpeedClicked);
-    connect(m_previewMediumButton, &AACButton::clicked, this, &AACSpeechShapingBlock::onPreviewSpeedClicked);
-    connect(m_previewFastButton,   &AACButton::clicked, this, &AACSpeechShapingBlock::onPreviewSpeedClicked);
+    connect(m_previewButton,       &AACKeyButton::clicked, this, &AACSpeechShapingBlock::onPreviewClicked);
+    connect(m_previewSlowButton,   &AACKeyButton::clicked, this, &AACSpeechShapingBlock::onPreviewSpeedClicked);
+    connect(m_previewMediumButton, &AACKeyButton::clicked, this, &AACSpeechShapingBlock::onPreviewSpeedClicked);
+    connect(m_previewFastButton,   &AACKeyButton::clicked, this, &AACSpeechShapingBlock::onPreviewSpeedClicked);
 }
 
 void AACSpeechShapingBlock::setRate(int v)   { m_rateSlider->setValue(v); }
@@ -331,8 +337,9 @@ void AACSpeechShapingBlock::onPreviewSpeedClicked()
 
 // ---------------- Typing Block ----------------
 
-AACSpeechTypingBlock::AACSpeechTypingBlock(QWidget *parent)
+AACSpeechTypingBlock::AACSpeechTypingBlock(AACAccessibilityManager *aac, QWidget *parent)
     : QWidget(parent)
+    , m_aac(aac)
 {
     auto *layout = new QVBoxLayout(this);
     layout->setContentsMargins(0, 0, 0, 0);
@@ -342,7 +349,7 @@ AACSpeechTypingBlock::AACSpeechTypingBlock(QWidget *parent)
     title->setProperty("aacBlockTitle", true);
     layout->addWidget(title);
 
-    m_modeCombo = new AACComboBox(this);
+    m_modeCombo = new AACComboBox(m_aac, this);
     m_modeCombo->addItem(tr("Off"));
     m_modeCombo->addItem(tr("Word"));
     m_modeCombo->addItem(tr("Sentence"));
@@ -390,8 +397,9 @@ void AACSpeechTypingBlock::onFatigueChanged(bool on)
 
 // ---------------- Pronunciation Block ----------------
 
-AACSpeechPronunciationBlock::AACSpeechPronunciationBlock(QWidget *parent)
+AACSpeechPronunciationBlock::AACSpeechPronunciationBlock(AACAccessibilityManager *aac, QWidget *parent)
     : QWidget(parent)
+    , m_aac(aac)
 {
     auto *layout = new QVBoxLayout(this);
     layout->setContentsMargins(0, 0, 0, 0);
@@ -431,8 +439,9 @@ QList<QPair<QString, QString>> AACSpeechPronunciationBlock::entries() const
 
 // ---------------- Phrases Block ----------------
 
-AACSpeechPhrasesBlock::AACSpeechPhrasesBlock(QWidget *parent)
+AACSpeechPhrasesBlock::AACSpeechPhrasesBlock(AACAccessibilityManager *aac, QWidget *parent)
     : QWidget(parent)
+    , m_aac(aac)
 {
     auto *layout = new QVBoxLayout(this);
     layout->setContentsMargins(0, 0, 0, 0);
@@ -442,11 +451,11 @@ AACSpeechPhrasesBlock::AACSpeechPhrasesBlock(QWidget *parent)
     title->setProperty("aacBlockTitle", true);
     layout->addWidget(title);
 
-    m_identityBtn        = new AACButton(tr("My name is…"), this);
-    m_assistBtn          = new AACButton(tr("I need assistance"), this);
-    m_waitBtn            = new AACButton(tr("Please wait"), this);
-    m_emergencyHelpBtn   = new AACButton(tr("I need help"), this);
-    m_emergencyDangerBtn = new AACButton(tr("This is an emergency"), this);
+    m_identityBtn        = new AACKeyButton(tr("My name is…"), m_aac, this);
+    m_assistBtn          = new AACKeyButton(tr("I need assistance"), m_aac, this);
+    m_waitBtn            = new AACKeyButton(tr("Please wait"), m_aac, this);
+    m_emergencyHelpBtn   = new AACKeyButton(tr("I need help"), m_aac, this);
+    m_emergencyDangerBtn = new AACKeyButton(tr("This is an emergency"), m_aac, this);
 
     layout->addWidget(m_identityBtn);
     layout->addWidget(m_assistBtn);
@@ -454,11 +463,11 @@ AACSpeechPhrasesBlock::AACSpeechPhrasesBlock(QWidget *parent)
     layout->addWidget(m_emergencyHelpBtn);
     layout->addWidget(m_emergencyDangerBtn);
 
-    connect(m_identityBtn,        &AACButton::clicked, this, &AACSpeechPhrasesBlock::onIdentityPhraseClicked);
-    connect(m_assistBtn,          &AACButton::clicked, this, &AACSpeechPhrasesBlock::onAssistPhraseClicked);
-    connect(m_waitBtn,            &AACButton::clicked, this, &AACSpeechPhrasesBlock::onPleaseWaitPhraseClicked);
-    connect(m_emergencyHelpBtn,   &AACButton::clicked, this, &AACSpeechPhrasesBlock::onEmergencyHelpClicked);
-    connect(m_emergencyDangerBtn, &AACButton::clicked, this, &AACSpeechPhrasesBlock::onEmergencyDangerClicked);
+    connect(m_identityBtn,        &AACKeyButton::clicked, this, &AACSpeechPhrasesBlock::onIdentityPhraseClicked);
+    connect(m_assistBtn,          &AACKeyButton::clicked, this, &AACSpeechPhrasesBlock::onAssistPhraseClicked);
+    connect(m_waitBtn,            &AACKeyButton::clicked, this, &AACSpeechPhrasesBlock::onPleaseWaitPhraseClicked);
+    connect(m_emergencyHelpBtn,   &AACKeyButton::clicked, this, &AACSpeechPhrasesBlock::onEmergencyHelpClicked);
+    connect(m_emergencyDangerBtn, &AACKeyButton::clicked, this, &AACSpeechPhrasesBlock::onEmergencyDangerClicked);
 }
 
 void AACSpeechPhrasesBlock::onIdentityPhraseClicked()
@@ -488,8 +497,9 @@ void AACSpeechPhrasesBlock::onEmergencyDangerClicked()
 
 // ---------------- History + Recovery Block ----------------
 
-AACSpeechHistoryRecoveryBlock::AACSpeechHistoryRecoveryBlock(QWidget *parent)
+AACSpeechHistoryRecoveryBlock::AACSpeechHistoryRecoveryBlock(AACAccessibilityManager *aac, QWidget *parent)
     : QWidget(parent)
+    , m_aac(aac)
 {
     auto *layout = new QVBoxLayout(this);
     layout->setContentsMargins(0, 0, 0, 0);
@@ -499,16 +509,16 @@ AACSpeechHistoryRecoveryBlock::AACSpeechHistoryRecoveryBlock(QWidget *parent)
     title->setProperty("aacBlockTitle", true);
     layout->addWidget(title);
 
-    m_historyCombo = new AACComboBox(this);
+    m_historyCombo = new AACComboBox(m_aac, this);
     m_lockToggle   = new AACToggle(tr("Lock voice identity"), this);
-    m_lockTimerCombo = new AACComboBox(this);
+    m_lockTimerCombo = new AACComboBox(m_aac, this);
     m_lockTimerCombo->addItem(tr("No timer"), 0);
     m_lockTimerCombo->addItem(tr("5 minutes"), 5);
     m_lockTimerCombo->addItem(tr("15 minutes"), 15);
     m_lockTimerCombo->addItem(tr("30 minutes"), 30);
     m_lockTimerCombo->addItem(tr("60 minutes"), 60);
 
-    m_recoverButton = new AACButton(tr("Recover voice"), this);
+    m_recoverButton = new AACKeyButton(tr("Recover voice"), m_aac, this);
 
     layout->addWidget(m_historyCombo);
     layout->addWidget(m_lockToggle);
@@ -521,7 +531,7 @@ AACSpeechHistoryRecoveryBlock::AACSpeechHistoryRecoveryBlock(QWidget *parent)
             this, &AACSpeechHistoryRecoveryBlock::onLockChanged);
     connect(m_lockTimerCombo, SIGNAL(currentIndexChanged(int)),
             this, SLOT(onLockTimerChanged(int)));
-    connect(m_recoverButton, &AACButton::clicked,
+    connect(m_recoverButton, &AACKeyButton::clicked,
             this, &AACSpeechHistoryRecoveryBlock::onRecoverClicked);
 }
 
@@ -579,8 +589,9 @@ void AACSpeechHistoryRecoveryBlock::onRecoverClicked()
 
 // ---------------- Export Block ----------------
 
-AACSpeechExportBlock::AACSpeechExportBlock(QWidget *parent)
+AACSpeechExportBlock::AACSpeechExportBlock(AACAccessibilityManager *aac, QWidget *parent)
     : QWidget(parent)
+    , m_aac(aac)
 {
     auto *layout = new QVBoxLayout(this);
     layout->setContentsMargins(0, 0, 0, 0);
@@ -590,20 +601,20 @@ AACSpeechExportBlock::AACSpeechExportBlock(QWidget *parent)
     title->setProperty("aacBlockTitle", true);
     layout->addWidget(title);
 
-    m_exportButton   = new AACButton(tr("Export JSON profile"), this);
-    m_importButton   = new AACButton(tr("Import JSON profile"), this);
-    m_snapshotButton = new AACButton(tr("Copy snapshot to clipboard"), this);
-    m_qrButton       = new AACButton(tr("Copy QR payload text"), this);
+    m_exportButton   = new AACKeyButton(tr("Export JSON profile"), m_aac, this);
+    m_importButton   = new AACKeyButton(tr("Import JSON profile"), m_aac, this);
+    m_snapshotButton = new AACKeyButton(tr("Copy snapshot to clipboard"), m_aac, this);
+    m_qrButton       = new AACKeyButton(tr("Copy QR payload text"), m_aac, this);
 
     layout->addWidget(m_exportButton);
     layout->addWidget(m_importButton);
     layout->addWidget(m_snapshotButton);
     layout->addWidget(m_qrButton);
 
-    connect(m_exportButton,   &AACButton::clicked, this, &AACSpeechExportBlock::onExportClicked);
-    connect(m_importButton,   &AACButton::clicked, this, &AACSpeechExportBlock::onImportClicked);
-    connect(m_snapshotButton, &AACButton::clicked, this, &AACSpeechExportBlock::onSnapshotClicked);
-    connect(m_qrButton,       &AACButton::clicked, this, &AACSpeechExportBlock::onQrClicked);
+    connect(m_exportButton,   &AACKeyButton::clicked, this, &AACSpeechExportBlock::onExportClicked);
+    connect(m_importButton,   &AACKeyButton::clicked, this, &AACSpeechExportBlock::onImportClicked);
+    connect(m_snapshotButton, &AACKeyButton::clicked, this, &AACSpeechExportBlock::onSnapshotClicked);
+    connect(m_qrButton,       &AACKeyButton::clicked, this, &AACSpeechExportBlock::onQrClicked);
 }
 
 void AACSpeechExportBlock::onExportClicked()
@@ -628,8 +639,9 @@ void AACSpeechExportBlock::onQrClicked()
 
 // ---------------- Analytics Block ----------------
 
-AACSpeechAnalyticsBlock::AACSpeechAnalyticsBlock(QWidget *parent)
+AACSpeechAnalyticsBlock::AACSpeechAnalyticsBlock(AACAccessibilityManager *aac, QWidget *parent)
     : QWidget(parent)
+    , m_aac(aac)
 {
     auto *layout = new QVBoxLayout(this);
     layout->setContentsMargins(0, 0, 0, 0);
@@ -685,8 +697,9 @@ void AACSpeechAnalyticsBlock::setAverageVolume(int v)
 
 // ---------------- Reset Block ----------------
 
-AACSpeechResetBlock::AACSpeechResetBlock(QWidget *parent)
+AACSpeechResetBlock::AACSpeechResetBlock(AACAccessibilityManager *aac, QWidget *parent)
     : QWidget(parent)
+    , m_aac(aac)
 {
     auto *layout = new QVBoxLayout(this);
     layout->setContentsMargins(0, 0, 0, 0);
@@ -696,10 +709,10 @@ AACSpeechResetBlock::AACSpeechResetBlock(QWidget *parent)
     title->setProperty("aacBlockTitle", true);
     layout->addWidget(title);
 
-    m_resetButton = new AACButton(tr("AAC-safe reset"), this);
+    m_resetButton = new AACKeyButton(tr("AAC-safe reset"), m_aac, this);
     layout->addWidget(m_resetButton);
 
-    connect(m_resetButton, &AACButton::clicked,
+    connect(m_resetButton, &AACKeyButton::clicked,
             this, &AACSpeechResetBlock::onResetClicked);
 }
 
@@ -710,8 +723,9 @@ void AACSpeechResetBlock::onResetClicked()
 
 // ---------------- Status Block ----------------
 
-AACSpeechStatusBlock::AACSpeechStatusBlock(QWidget *parent)
+AACSpeechStatusBlock::AACSpeechStatusBlock(AACAccessibilityManager *aac, QWidget *parent)
     : QWidget(parent)
+    , m_aac(aac)
 {
     auto *layout = new QVBoxLayout(this);
     layout->setContentsMargins(0, 0, 0, 0);
@@ -868,8 +882,8 @@ QString AACSpeechSafety::engineErrorDetail() const
 // AACSpeechSettingsScreen
 // ============================================================
 
-AACSpeechSettingsScreen::AACSpeechSettingsScreen(QWidget *parent)
-    : AACScreenBase(parent)
+AACSpeechSettingsScreen::AACSpeechSettingsScreen(AACAccessibilityManager *aac, QWidget *parent)
+    : AACScreenBase(aac, parent)
 {
     setScreenTitle(tr("Speech settings"));
 
@@ -934,18 +948,18 @@ QLayout* AACSpeechSettingsScreen::rootLayout() const
 
 void AACSpeechSettingsScreen::setupUi()
 {
-    m_identityBlock      = new AACSpeechIdentityBlock(this);
-    m_presetsBlock       = new AACSpeechPresetsBlock(this);
-    m_voiceBlock         = new AACSpeechVoiceBlock(this);
-    m_shapingBlock       = new AACSpeechShapingBlock(this);
-    m_typingBlock        = new AACSpeechTypingBlock(this);
-    m_pronunciationBlock = new AACSpeechPronunciationBlock(this);
-    m_phrasesBlock       = new AACSpeechPhrasesBlock(this);
-    m_historyBlock       = new AACSpeechHistoryRecoveryBlock(this);
-    m_exportBlock        = new AACSpeechExportBlock(this);
-    m_analyticsBlock     = new AACSpeechAnalyticsBlock(this);
-    m_resetBlock         = new AACSpeechResetBlock(this);
-    m_statusBlock        = new AACSpeechStatusBlock(this);
+    m_identityBlock      = new AACSpeechIdentityBlock(m_aac, this);
+    m_presetsBlock       = new AACSpeechPresetsBlock(m_aac, this);
+    m_voiceBlock         = new AACSpeechVoiceBlock(m_aac, this);
+    m_shapingBlock       = new AACSpeechShapingBlock(m_aac, this);
+    m_typingBlock        = new AACSpeechTypingBlock(m_aac, this);
+    m_pronunciationBlock = new AACSpeechPronunciationBlock(m_aac, this);
+    m_phrasesBlock       = new AACSpeechPhrasesBlock(m_aac, this);
+    m_historyBlock       = new AACSpeechHistoryRecoveryBlock(m_aac, this);
+    m_exportBlock        = new AACSpeechExportBlock(m_aac, this);
+    m_analyticsBlock     = new AACSpeechAnalyticsBlock(m_aac, this);
+    m_resetBlock         = new AACSpeechResetBlock(m_aac, this);
+    m_statusBlock        = new AACSpeechStatusBlock(m_aac, this);
 
     m_rootLayout->addWidget(m_identityBlock);
     m_rootLayout->addWidget(m_presetsBlock);

@@ -1,7 +1,7 @@
 #pragma once
 #include "AACScreenBase.h"
 
-struct ServerInfo {
+struct ConnectDetails {
     QString host;
     quint16 port;
     QString username;
@@ -34,7 +34,7 @@ protected:
 signals:
     void cycleNextMode();
     void cyclePrevMode();
-    void connectRequested(const ServerInfo& info);
+    void connectRequested(const ConnectDetails& info);
     void backRequested();
 void reconnectRequested();
 void reconnectCancelled();

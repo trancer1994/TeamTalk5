@@ -16,21 +16,21 @@ setFocusPolicy(Qt::NoFocus);
     m_label->setMinimumHeight(40);
     layout->addWidget(m_label, 1);
 
-    auto* backspaceBtn = new AACKeyButton(aac, tr("⌫"), this);
-    auto* speakBtn     = new AACKeyButton(aac, tr("Speak"), this);
-    auto* clearBtn     = new AACKeyButton(aac, tr("Clear"), this);
+    auto* backspaceBtn = new AACKeyButton(tr("⌫"), aac, this);
+    auto* speakBtn     = new AACKeyButton(tr("Speak"), aac, this);
+    auto* clearBtn     = new AACKeyButton(tr("Clear"), aac, this);
 
     layout->addWidget(backspaceBtn);
     layout->addWidget(speakBtn);
     layout->addWidget(clearBtn);
 
-    connect(backspaceBtn, &AACKeyButton::activated,
+    connect(backspaceBtn, &AACKeyButton::keyActivated,
             this, &AACMessageBar::backspace);
 
-    connect(clearBtn, &AACKeyButton::activated,
+    connect(clearBtn, &AACKeyButton::keyActivated,
             this, &AACMessageBar::clearMessage);
 
-    connect(speakBtn, &AACKeyButton::activated, this, [this]() {
+    connect(speakBtn, &AACKeyButton::keyActivated, this, [this]() {
         const QString text = m_tokens.join(" ");
         if (!text.isEmpty())
             emit symbolMessageReady(text);
