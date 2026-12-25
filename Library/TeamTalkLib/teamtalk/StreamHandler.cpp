@@ -24,9 +24,11 @@
 #include "StreamHandler.h"
 #include "mystd/MyStd.h"
 
+#include <algorithm>
 #include <array>
 #include <memory>
 #include <mutex>
+#include <string>
 
 int QueueStreamData(ACE_Message_Queue_Base& msg_q, 
                     const char* data, int len, ACE_Time_Value* tm/* = 0*/)
@@ -38,6 +40,16 @@ int QueueStreamData(ACE_Message_Queue_Base& msg_q,
     if(ret<0)
         return ret; //block is freed by unique_ptr (same as release() for a standalone block)
     mb.release(); // NOLINT(bugprone-unused-return-value) queue owns the block now
+    return ret;
+}
+
+int QueueStreamBuffer(ACE_Message_Queue_Base& msg_q,
+                      std::string& buffer, ACE_Time_Value* tm/* = 0*/)
+{
+    size_t const len = std::min(buffer.length(), static_cast<size_t>(MSGBUFFERSIZE));
+    int const ret = QueueStreamData(msg_q, buffer.data(), static_cast<int>(len), tm);
+    if (ret >= 0)
+        buffer.erase(0, len);
     return ret;
 }
 

@@ -339,15 +339,6 @@ The items in the Sound System-tab are explained here:
 - **Test Selected**
   - Use this to test the selected sound devices.
 
-- **Enable echo cancellation (remove echo from speakers)**
-  - If you're using speakers instead of headphones when other users
-    may be hearing themselves due to echo from speakers. Enabling this
-    option will remove the echo from speakers.
-  - Echo cancellation affects audio quality and is therefore not
-    enabled by default.
-  - For optimal configuration of echo cancellation please refer to
-    section [Optimal Echo Cancellation](@ref optimalechocancel)
-
 - **Enable automatic gain control (microphone level adjusted
   automatically)**
   - The volume level of microphones vary a lot therefore it's
@@ -358,9 +349,12 @@ The items in the Sound System-tab are explained here:
     [Audio Configuration](@ref createchandlg) will be used as
     reference volume for AGC.
 
-- **Enable denoising**
-  - If you have a poor quality microphone it is advised to enable
-    denoising.
+There are no settings for echo cancellation and background noise since
+both are automatic. The microphone is silent while nobody is speaking.
+This does not stop the transmission, so pauses can be as long as needed.
+In channels where the audio codec is set to *Music* the sound is left
+unchanged. For echo cancellation to work please refer to section
+[Optimal Echo Cancellation](@ref optimalechocancel)
 
 - Media file vs. voice volume
   - Set volume level of voice compared to media files. Most people
@@ -394,9 +388,9 @@ settings:
 ![Properties for a playback device on Windows 10](pref_wasapi.png "Sound Control Panel")
 
 If it is not possible to set up the same sample rate on sound input
-and output device then TeamTalk will try to use Windows' built-in echo
-canceller which is suboptimal. The Windows echo canceller converts
-recorded audio to mono at 22050 Hz.
+and output device then echo is not removed, unless echo cancellation was
+enabled in an earlier version of TeamTalk. In this case Windows' built-in
+echo canceller is used, which converts recorded audio to mono at 22050 Hz.
 
 For best echo cancellation it is also advised to enable the
 [Audio Configuration](@ref createchandlg) option when creating channels.

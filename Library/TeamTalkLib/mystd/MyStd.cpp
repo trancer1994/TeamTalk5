@@ -65,14 +65,23 @@ void ReplaceAll(tstring& target, const tstring& to_find, const tstring& replacem
     if (to_find.empty())
         return;
 
-    //replace in-place; advance past the inserted replacement so a
-    //replacement containing 'to_find' is not replaced again
-    for (tstring::size_type pos = target.find(to_find);
-         pos != tstring::npos;
-         pos = target.find(to_find, pos + replacement.length()))
+    tstring::size_type pos = target.find(to_find);
+    if (pos == tstring::npos)
+        return;
+
+    //build a new string so a long text takes no longer per replacement
+    //than a short one. Replacements are not searched again.
+    tstring result;
+    result.reserve(target.length());
+    tstring::size_type begin = 0;
+    for (; pos != tstring::npos; pos = target.find(to_find, begin))
     {
-        target.replace(pos, to_find.length(), replacement);
+        result.append(target, begin, pos - begin);
+        result += replacement;
+        begin = pos + to_find.length();
     }
+    result.append(target, begin, tstring::npos);
+    target = std::move(result);
 }
 
 tstring I2String(int64_t i)
@@ -209,7 +218,19 @@ std::string UnicodeToUtf8(const wchar_t* unicode, int len/* = -1*/)
 
 std::string UnicodeToUtf8(const tstring& str)
 {
-    return UnicodeToUtf8(str.c_str());
+    //in pieces, since the Windows functions cannot take any length
+    constexpr size_t PIECE = 1024 * 1024;
+    size_t const total = wcslen(str.c_str());
+    std::string result;
+    for (size_t pos = 0; pos < total;)
+    {
+        size_t n = std::min(PIECE, total - pos);
+        if (pos + n < total && (str[pos + n - 1] & 0xFC00) == 0xD800)
+            --n; //keep both halves of a character together
+        result += UnicodeToUtf8(str.c_str() + pos, static_cast<int>(n));
+        pos += n;
+    }
+    return result;
 }
 
 tstring Utf8ToUnicode(const char* utf8, int len/* = -1*/)
@@ -229,7 +250,18 @@ tstring Utf8ToUnicode(const char* utf8, int len/* = -1*/)
 
 tstring Utf8ToUnicode(const std::string& utf8)
 {
-    return Utf8ToUnicode(utf8.c_str());
+    constexpr size_t PIECE = 1024 * 1024;
+    size_t const total = strlen(utf8.c_str());
+    tstring result;
+    for (size_t pos = 0; pos < total;)
+    {
+        size_t n = std::min(PIECE, total - pos);
+        for (int i = 0; i < 3 && pos + n < total && (utf8[pos + n] & 0xC0) == 0x80; ++i)
+            --n; //keep all bytes of a character together
+        result += Utf8ToUnicode(utf8.c_str() + pos, static_cast<int>(n));
+        pos += n;
+    }
+    return result;
 }
 
 std::string UnicodeToLocal(const tstring& wstr)

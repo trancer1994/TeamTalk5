@@ -34,6 +34,7 @@
 #include "teamtalk/TTAssert.h"
 #include "teamtalk/server/ServerChannel.h"
 #include "teamtalk/server/ServerUser.h"
+#include "teamtalk/WholeText.h"
 
 #include <cassert>
 #include <set>
@@ -374,18 +375,21 @@ void ServerGuard::OnUserMessage(const ServerUser& from, const ServerUser& to, co
     TTASSERT(msg.msgType == TTUserMsg);
     if(msg.msgType == TTUserMsg)
     {
-        tostringstream oss;
-        oss << TTEXT("User message from #") << from.GetUserID() << TTEXT(" ");
-        oss << TTEXT("nickname: \"") << LogPrepare(from.GetNickname()).c_str() << TTEXT("\" ");
-        if(!from.GetUsername().empty())
-            oss << TTEXT("username: \"") << LogPrepare(from.GetUsername()).c_str() << TTEXT("\" ");
-        oss << TTEXT("to #") << to.GetUserID() << TTEXT(" ");
-        oss << TTEXT("nickname: \"") << LogPrepare(to.GetNickname()).c_str() << TTEXT("\" ");
-        if(!to.GetUsername().empty())
-            oss << TTEXT("username: \"") << LogPrepare(to.GetUsername()).c_str() << TTEXT("\" ");
-        oss << TTEXT("content: \"") << LogPrepare(msg.content).c_str() << TTEXT("\".");
+        for (const auto& text : SplitText(msg.content))
+        {
+            tostringstream oss;
+            oss << TTEXT("User message from #") << from.GetUserID() << TTEXT(" ");
+            oss << TTEXT("nickname: \"") << LogPrepare(from.GetNickname()).c_str() << TTEXT("\" ");
+            if(!from.GetUsername().empty())
+                oss << TTEXT("username: \"") << LogPrepare(from.GetUsername()).c_str() << TTEXT("\" ");
+            oss << TTEXT("to #") << to.GetUserID() << TTEXT(" ");
+            oss << TTEXT("nickname: \"") << LogPrepare(to.GetNickname()).c_str() << TTEXT("\" ");
+            if(!to.GetUsername().empty())
+                oss << TTEXT("username: \"") << LogPrepare(to.GetUsername()).c_str() << TTEXT("\" ");
+            oss << TTEXT("content: \"") << LogPrepare(text).c_str() << TTEXT("\".");
 
-        TT_LOG(oss.str().c_str());
+            TT_LOG(oss.str().c_str());
+        }
     }
 }
 
@@ -394,26 +398,32 @@ void ServerGuard::OnChannelMessage(const ServerUser& from, const ServerChannel& 
     TTASSERT(msg.msgType == TTChannelMsg);
     if(msg.msgType == TTChannelMsg)
     {
-        tostringstream oss;
-        oss << TTEXT("Channel message from #") << from.GetUserID() << TTEXT(" ");
-        oss << TTEXT("nickname: \"") << LogPrepare(from.GetNickname()).c_str() << TTEXT("\" ");
-        if(!from.GetUsername().empty())
-            oss << TTEXT("username: \"") << LogPrepare(from.GetUsername()).c_str() << TTEXT("\" ");
-        oss << TTEXT("to channel: \"") << LogPrepare(channel.GetChannelPath()).c_str() << TTEXT("\" ");
-        oss << TTEXT("content: \"") << LogPrepare(msg.content).c_str() << TTEXT("\".");
+        for (const auto& text : SplitText(msg.content))
+        {
+            tostringstream oss;
+            oss << TTEXT("Channel message from #") << from.GetUserID() << TTEXT(" ");
+            oss << TTEXT("nickname: \"") << LogPrepare(from.GetNickname()).c_str() << TTEXT("\" ");
+            if(!from.GetUsername().empty())
+                oss << TTEXT("username: \"") << LogPrepare(from.GetUsername()).c_str() << TTEXT("\" ");
+            oss << TTEXT("to channel: \"") << LogPrepare(channel.GetChannelPath()).c_str() << TTEXT("\" ");
+            oss << TTEXT("content: \"") << LogPrepare(text).c_str() << TTEXT("\".");
 
-        TT_LOG(oss.str().c_str());
+            TT_LOG(oss.str().c_str());
+        }
     }
 }
 
 void ServerGuard::OnBroadcastMessage(const ServerUser& from, const teamtalk::TextMessage& msg)
 {
     TTASSERT(msg.msgType == TTBroadcastMsg);
-    tostringstream oss;
-    oss << TTEXT("Broadcast message from #") << from.GetUserID() << TTEXT(" ");
-    oss << TTEXT("content: \"") << LogPrepare(msg.content).c_str() << TTEXT("\".");
+    for (const auto& text : SplitText(msg.content))
+    {
+        tostringstream oss;
+        oss << TTEXT("Broadcast message from #") << from.GetUserID() << TTEXT(" ");
+        oss << TTEXT("content: \"") << LogPrepare(text).c_str() << TTEXT("\".");
 
-    TT_LOG(oss.str().c_str());
+        TT_LOG(oss.str().c_str());
+    }
 }
 
 void ServerGuard::OnCustomMessage(const ServerUser& from, const ServerUser& to, const teamtalk::TextMessage& msg)

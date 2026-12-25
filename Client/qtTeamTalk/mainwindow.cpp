@@ -389,11 +389,7 @@ MainWindow::MainWindow(const QString& cfgfile)
     connect(ui.actionRefreshSoundDevices, &QAction::triggered,
         this, &MainWindow::initSound);
 
-    connect(ui.actionEnableEchoCancel, &QAction::triggered,
-            this, &MainWindow::slotClientAudioEffect);
     connect(ui.actionEnableAGC, &QAction::triggered,
-            this, &MainWindow::slotClientAudioEffect);
-    connect(ui.actionEnableDenoising, &QAction::triggered,
             this, &MainWindow::slotClientAudioEffect);
     connect(ui.actionExit, &QAction::triggered,
             this, &MainWindow::slotClientExit);
@@ -3551,7 +3547,14 @@ void MainWindow::updateAudioConfig()
                                      SETTINGS_SOUND_ECHOCANCEL_DEFAULT).toBool();
     bool agc = ttSettings->value(SETTINGS_SOUND_AGC, SETTINGS_SOUND_AGC_DEFAULT).toBool();
 
-    bool duplex = getSoundDuplexSampleRate(m_devin, m_devout) > 0;
+    // these are for speech and would damage music
+    if (m_mychannel.audiocodec.nCodec == OPUS_CODEC &&
+        m_mychannel.audiocodec.opus.nApplication == OPUS_APPLICATION_AUDIO)
+    {
+        denoise = echocancel = false;
+    }
+
+    bool duplex = getSoundDuplexSampleRate(m_devin, m_devout) > 0 && (TT_GetFlags(ttInst) & CLIENT_SNDINOUTPUT_DUPLEX);
     //check if channel AGC settings should override default settings
     if (m_mychannel.audiocfg.bEnableAGC)
     {
@@ -4543,12 +4546,8 @@ void MainWindow::slotClientSoundDevices()
 
 void MainWindow::slotClientAudioEffect()
 {
-    if (QObject::sender() == ui.actionEnableEchoCancel)
-        ttSettings->setValueOrClear(SETTINGS_SOUND_ECHOCANCEL, ui.actionEnableEchoCancel->isChecked(), SETTINGS_SOUND_ECHOCANCEL_DEFAULT);
-    else if (QObject::sender() == ui.actionEnableAGC)
+    if (QObject::sender() == ui.actionEnableAGC)
         ttSettings->setValueOrClear(SETTINGS_SOUND_AGC, ui.actionEnableAGC->isChecked(), SETTINGS_SOUND_AGC_DEFAULT);
-    else if (QObject::sender() == ui.actionEnableDenoising)
-        ttSettings->setValueOrClear(SETTINGS_SOUND_DENOISING, ui.actionEnableDenoising->isChecked(), SETTINGS_SOUND_DENOISING_DEFAULT);
     slotUpdateUI();
     updateAudioConfig();
 }
@@ -6493,9 +6492,7 @@ void MainWindow::slotUpdateUI()
     bool voicetx = (statemask & CLIENT_TX_VOICE);
 
     ui.actionConnect->setChecked( (statemask & CLIENT_CONNECTING) || (statemask & CLIENT_CONNECTED));
-    ui.actionEnableEchoCancel->setChecked(ttSettings->value(SETTINGS_SOUND_ECHOCANCEL, SETTINGS_SOUND_ECHOCANCEL_DEFAULT).toBool());
     ui.actionEnableAGC->setChecked(ttSettings->value(SETTINGS_SOUND_AGC, SETTINGS_SOUND_AGC_DEFAULT).toBool());
-    ui.actionEnableDenoising->setChecked(ttSettings->value(SETTINGS_SOUND_DENOISING, SETTINGS_SOUND_DENOISING_DEFAULT).toBool());
     ui.actionSpeakClientStats->setEnabled(tts);
     ui.actionChangeStatus->setEnabled(auth);
 #ifdef Q_OS_WIN32

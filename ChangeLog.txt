@@ -7,6 +7,8 @@ Desktop Client
 - Volume level of stored audio file is now unaffected by volume settings
 - Desktop sharing now possible with multiple monitors
 - Fixed invalid user information being sent to Text-To-Speech when user is not found
+- Microphone is now silent while nobody is speaking, except in channels for music
+- Echo cancellation and denoising are now automatic and removed from Preferences
 Android Client
 - Microphone selection (Android 12)
 - Support for webcam
@@ -14,6 +16,7 @@ Android Client
 - Fixed red/blue image channel mix up when playing video
 iOS Client
 - Fixed voice preprocessing not activating
+- Voice preprocessing is now enabled by default so others do not hear themselves
 Server
 - Fixed channel rename accepting a name containing '/'
 

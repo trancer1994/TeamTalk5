@@ -228,6 +228,7 @@ void TTMsgQueue::RegisterEventSuspender(teamtalk::EventSuspender* suspender)
 
 void TTMsgQueue::OnConnectSuccess()
 {
+    PutUnfinishedTexts(0);
     auto mb = MakeMsgBlock(CLIENTEVENT_CON_SUCCESS, 0, __NONE, nullptr);
     EnqueueMsg(std::move(mb));
 }
@@ -240,6 +241,7 @@ void TTMsgQueue::OnConnectFailed()
 
 void TTMsgQueue::OnConnectionLost()
 {
+    PutUnfinishedTexts(0);
     auto mb = MakeMsgBlock(CLIENTEVENT_CON_LOST, 0, __NONE, nullptr);
     EnqueueMsg(std::move(mb));
 }
@@ -264,6 +266,7 @@ void TTMsgQueue::OnAccepted(int myuserid, const teamtalk::UserAccount& account)
 
 void TTMsgQueue::OnLoggedOut()
 {
+    PutUnfinishedTexts(0);
     auto mb = MakeMsgBlock(CLIENTEVENT_CMD_MYSELF_LOGGEDOUT, 0, __NONE, nullptr);
     EnqueueMsg(std::move(mb));
 }
@@ -279,6 +282,7 @@ void TTMsgQueue::OnUserLoggedIn(const teamtalk::ClientUser& user)
 
 void TTMsgQueue::OnUserLoggedOut(const teamtalk::ClientUser& user)
 {
+    PutUnfinishedTexts(user.GetUserID());
     IntTTMessage* msg = nullptr;
     auto mb = MakeMsgBlock(CLIENTEVENT_CMD_USER_LOGGEDOUT,
                                      0, __USER, &msg);
@@ -412,11 +416,69 @@ void TTMsgQueue::OnBannedUser(const teamtalk::BannedUser& banuser)
 
 void TTMsgQueue::OnTextMessage(const teamtalk::TextMessage& textmsg)
 {
-    IntTTMessage* msg = nullptr;
-    auto mb = MakeMsgBlock(CLIENTEVENT_CMD_USER_TEXTMSG,
-                                     0, __TEXTMESSAGE, &msg);
-    Convert(textmsg, *msg->textmessage);
-    EnqueueMsg(std::move(mb));
+    {
+        std::scoped_lock const g(m_wholetext_mutex);
+        if (m_wholetext)
+        {
+            auto whole = m_textjoiner.Add(textmsg);
+            if (!whole)
+                return;
+            m_wholetexts.push_back(std::move(*whole));
+        }
+    }
+
+    if (m_wholetext)
+    {
+        EnqueueMsg(MakeMsgBlock(CLIENTEVENT_CMD_USER_WHOLETEXTMSG, 0, __NONE, nullptr));
+        return;
+    }
+
+    // TextMessage has a fixed size so a long message is several of them
+    for (const auto& part : teamtalk::SplitTextMessage(textmsg))
+    {
+        IntTTMessage* msg = nullptr;
+        auto mb = MakeMsgBlock(CLIENTEVENT_CMD_USER_TEXTMSG,
+                                         0, __TEXTMESSAGE, &msg);
+        Convert(part, *msg->textmessage);
+        EnqueueMsg(std::move(mb));
+    }
+}
+
+void TTMsgQueue::EnableWholeText(bool enable)
+{
+    std::scoped_lock const g(m_wholetext_mutex);
+    m_wholetext = enable;
+}
+
+void TTMsgQueue::PutUnfinishedTexts(int from_userid)
+{
+    size_t count = 0;
+    {
+        std::scoped_lock const g(m_wholetext_mutex);
+        for (auto& msg : m_textjoiner.TakeUnfinished(from_userid))
+        {
+            m_wholetexts.push_back(std::move(msg));
+            ++count;
+        }
+    }
+    while (count-- > 0)
+        EnqueueMsg(MakeMsgBlock(CLIENTEVENT_CMD_USER_WHOLETEXTMSG, 0, __NONE, nullptr));
+}
+
+size_t TTMsgQueue::GetWholeTextLength()
+{
+    std::scoped_lock const g(m_wholetext_mutex);
+    return m_wholetexts.empty() ? 0 : m_wholetexts.front().content.length() + 1;
+}
+
+std::optional<teamtalk::TextMessage> TTMsgQueue::TakeWholeText(size_t maxlen)
+{
+    std::scoped_lock const g(m_wholetext_mutex);
+    if (m_wholetexts.empty() || m_wholetexts.front().content.length() >= maxlen)
+        return {};
+    std::optional<teamtalk::TextMessage> msg(std::move(m_wholetexts.front()));
+    m_wholetexts.pop_front();
+    return msg;
 }
 
 void TTMsgQueue::OnJoinedChannel(int /*channelid*/)

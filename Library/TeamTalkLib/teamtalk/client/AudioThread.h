@@ -24,6 +24,7 @@
 #if !defined(AUDIOTHREAD_H)
 #define AUDIOTHREAD_H
 
+#include "NoiseGate.h"
 #include "codec/MediaUtil.h"
 #include "mystd/MyQueue.h"
 #include "teamtalk/Common.h"
@@ -92,6 +93,7 @@ private:
     MsgQueue m_msg_queue;
     std::thread m_thread;
     void ProcessAudioFrame(media::AudioFrame& audblock);
+    void RemoveRoomNoise(media::AudioFrame& audblock);
     void MeasureVoiceLevel(const media::AudioFrame& audblock);
 
     void MuteSound(bool leftchannel, bool rightchannel);
@@ -125,6 +127,7 @@ private:
 #if defined(ENABLE_OPUS)
     std::unique_ptr<OpusEncode> m_opus;
 #endif
+    NoiseGate m_noisegate;
     std::vector<char> m_encbuf;
     std::vector<short> m_echobuf;
     teamtalk::AudioCodec m_codec;

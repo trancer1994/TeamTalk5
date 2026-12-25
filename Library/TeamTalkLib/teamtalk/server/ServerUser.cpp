@@ -27,8 +27,10 @@
 #include "mystd/MyStd.h"
 #include "teamtalk/CodecCommon.h"
 #include "teamtalk/TTAssert.h"
+#include "teamtalk/WholeText.h"
 
 #include <cstdio>
+#include <cstring>
 #include <filesystem>
 #include <queue>
 #include <system_error>
@@ -80,11 +82,22 @@ bool ServerUser::ReceiveData(const char* data, int len)
         return bContinue;
     }
 
-    //make sure client doesn't use too much memory
-    if(m_recvbuf.length() > MAX_COMMAND_LENGTH)
+    if (IsAuthorized())
+    {
+        //a long text message can hold back the keep alives behind it
+        SetLastKeepAlive(0);
+    }
+    else if (m_recvbuf.length() > MAX_COMMAND_LENGTH)
+    {
+        //make sure a client which isn't logged in doesn't use too much memory
         return false;
+    }
 
     m_recvbuf.append(data, len);
+
+    //no command can have been completed, so don't search it all again
+    if (std::memchr(data, '\n', len) == nullptr)
+        return true;
 
     return ProcessCommandQueue(false);
 }
@@ -113,18 +126,12 @@ bool ServerUser::SendData(ACE_Message_Queue_Base& msg_queue)
     {
         ACE_Time_Value tm = ACE_Time_Value::zero;
 
-        if(QueueStreamData(msg_queue, m_sendbuf.c_str(), static_cast<int>(m_sendbuf.length()), &tm) < 0)
+        if(QueueStreamBuffer(msg_queue, m_sendbuf, &tm) < 0)
         {
             MYTRACE(TTEXT("Forcing disconnect of #%d %s. Buffer full\n"),
                     GetUserID(), GetNickname().c_str());
             return false;
         }
-#if defined(UNICODE)
-        MYTRACE(TTEXT("SERVERUSER > #%d: %s"), GetUserID(), Utf8ToUnicode(m_sendbuf.c_str()).c_str());
-#else
-        MYTRACE(TTEXT("SERVERUSER > #%d: %s"), GetUserID(), m_sendbuf.c_str());
-#endif
-        m_sendbuf.clear();
     }
     return true;
 }
@@ -255,7 +262,7 @@ ServerUser::CmdProcessing ServerUser::ProcessCommand(const std::string& cmdline,
 
 #if defined(UNICODE)
     tstring cmd = Utf8ToUnicode(tmp_cmd.c_str(), static_cast<int>(tmp_cmd.length()));
-    tstring command = Utf8ToUnicode(cmdline.c_str(), static_cast<int>(cmdline.length()));
+    tstring command = Utf8ToUnicode(cmdline);
 #else
     tstring const cmd = tmp_cmd.c_str();
     tstring const command = cmdline.c_str();
@@ -519,6 +526,8 @@ ErrorMsg ServerUser::HandleLogin(const mstrings_t& properties)
     GetProperty(properties, TT_USERNAME, username);
     GetProperty(properties, TT_PASSWORD, passwd);
     GetProperty(properties, TT_CLIENTNAME, m_clientname);
+    m_wholetext = false;
+    GetProperty(properties, TT_WHOLETEXT, m_wholetext);
 
     ErrorMsg err = m_servernode.UserLogin(GetUserID(), username, passwd);
     if(!err.Success())
@@ -1253,6 +1262,7 @@ void ServerUser::DoWelcome(const ServerSettings& properties)
     AppendProperty(TT_MAXUSERS, properties.maxusers, command);
     AppendProperty(TT_MAXLOGINSPERIP, properties.max_logins_per_ipaddr, command);
     AppendProperty(TT_USERTIMEOUT, properties.usertimeout, command);
+    AppendProperty(TT_WHOLETEXT, 1, command);
     AppendProperty(TT_PROTOCOL, tstring(TEAMTALK_PROTOCOL_VERSION), command);
 
 #if defined(ENABLE_TEAMTALKPRO)
@@ -1658,42 +1668,30 @@ void ServerUser::DoEndCmd(int cmdID)
 
 void ServerUser::DoTextMessage(const ServerUser&  /*fromuser*/, const TextMessage& msg)
 {
-    TTASSERT(IsAuthorized());
-    //check whether user is subscribing to events
-    tstring command;
-    command = tstring(SERVER_MESSAGE_DELIVER);
-    AppendProperty(TT_MSGTYPE, msg.msgType, command);
-    AppendProperty(TT_SRCUSERID, msg.from_userid, command);
-    AppendProperty(TT_MSGCONTENT, msg.content, command);
-    AppendProperty(TT_TEXTMSG_MORE, static_cast<int64_t>(msg.more), command);
-
-    switch(msg.msgType)
-    {
-    case TTChannelMsg :
-        AppendProperty(TT_CHANNELID, msg.channelid, command);
-        break;
-    case TTUserMsg :
-    case TTCustomMsg :
-        AppendProperty(TT_DESTUSERID, msg.to_userid, command);
-        break;
-    case TTBroadcastMsg :
-    case TTNoneMsg :
-        break;
-    }
-    command += tstring(EOL);
-
-    TransmitCommand(command);
+    DoTextMessage(msg);
 }
 
 void ServerUser::DoTextMessage(const TextMessage& msg)
 {
     TTASSERT(IsAuthorized());
-    //check whether user is subscribing to events
+
+    if (m_wholetext)
+    {
+        TransmitTextMessage(msg);
+        return;
+    }
+    // this client can only take a long message in parts
+    for (const auto& part : SplitTextMessage(msg))
+        TransmitTextMessage(part);
+}
+
+void ServerUser::TransmitTextMessage(const TextMessage& msg)
+{
     tstring command;
     command = tstring(SERVER_MESSAGE_DELIVER);
     AppendProperty(TT_MSGTYPE, msg.msgType, command);
     AppendProperty(TT_SRCUSERID, msg.from_userid, command);
-    AppendProperty(TT_MSGCONTENT, msg.content, command);
+    AppendWholeProperty(TT_MSGCONTENT, msg.content, command);
     AppendProperty(TT_TEXTMSG_MORE, static_cast<int64_t>(msg.more), command);
 
     switch(msg.msgType)
@@ -1953,6 +1951,7 @@ void ServerUser::TransmitCommand(const tstring& cmdline)
 
     if(m_stream_handle != ACE_INVALID_HANDLE)
     {
+        MYTRACE(TTEXT("SERVERUSER > #%d: %s"), GetUserID(), cmdline.c_str());
 #if defined(UNICODE)
         m_sendbuf += UnicodeToUtf8(cmdline);
 #else

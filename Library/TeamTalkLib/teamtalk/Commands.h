@@ -143,6 +143,7 @@ constexpr auto TT_TOTMEDIAFILE = TTEXT("mediafiletot"); // v5.12
 constexpr auto TT_TRANSFERKEY = TTEXT("filetxkey"); // v5.13
 constexpr auto TT_BANOWNER = TTEXT("owner"); // v5.13
 constexpr auto TT_LASTLOGINTIME = TTEXT("lastlogin"); // v5.14
+constexpr auto TT_WHOLETEXT = TTEXT("wholetext"); // text messages of any length in one piece
 
 //    Client ---> Server
 //    -------------------------
@@ -218,6 +219,7 @@ constexpr auto SERVER_STATS = TTEXT("stats");
 //command termination. If changed change PrepareString
 constexpr auto EOL = TTEXT("\r\n");
 
+// Applies until login. Text messages, which come after login, have no limit.
 #define MAX_COMMAND_LENGTH (1024*1024)
 
 namespace teamtalk {
@@ -358,6 +360,9 @@ namespace teamtalk {
 
     tstring PrepareString(const tstring& str);
 
+    //like PrepareString() but never shortens the string
+    tstring EscapeString(const tstring& str);
+
     tstring RebuildString(const tstring& str);
 
     //@return Number of properties found, -1 on error.
@@ -366,6 +371,9 @@ namespace teamtalk {
     //appends a property to a command tstring
     void AppendProperty(const tstring& prop, 
                         const tstring& value, tstring& dest_str);
+    //like AppendProperty() but never shortens the value
+    void AppendWholeProperty(const tstring& prop,
+                             const tstring& value, tstring& dest_str);
     void AppendProperty(const tstring& prop, 
                         const std::vector<int>& vecValues, 
                         tstring& dest_str);

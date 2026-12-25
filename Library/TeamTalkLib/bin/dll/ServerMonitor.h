@@ -140,6 +140,7 @@ public:
 
     using usertextmsg_t = std::map<VOID*, UserTextMessageCallback*>;
     usertextmsg_t m_usertextmsg;
+    void NotifyTextMessage(User& from, const teamtalk::TextMessage& msg);
 
     using chancreated_t = std::map<VOID*, ChannelCreatedCallback*>;
     chancreated_t m_chancreated;

@@ -168,6 +168,7 @@ namespace media
         uint32_t userdata = 0;
         bool force_enc = false; //force encoding of frame
         bool voiceact_enc = false; //encode if voice active
+        bool microphone = false; //recorded by sound input device
         uint32_t timestamp = 0;
         uint32_t sample_no = 0;
         int duplex_callback_delay = 0; // The time between capture and expected rendering of the samples, taken from the PortAudio duplex callback timing

@@ -23,6 +23,7 @@
 
 #include "ServerMonitor.h"
 #include "Convert.h"
+#include "teamtalk/WholeText.h"
 
 using teamtalk::ErrorMsg;
 
@@ -206,18 +207,25 @@ void ServerMonitor::OnUserMoved(const teamtalk::ServerUser& mover,
         i->second(m_ttInst, i->first, &smover, &smovee);
 }
 
+void ServerMonitor::NotifyTextMessage(User& from, const teamtalk::TextMessage& msg)
+{
+    // TextMessage has a fixed size so a long message is several of them
+    for (const auto& part : teamtalk::SplitTextMessage(msg))
+    {
+        TextMessage smsg;
+        Convert(part, smsg);
+        for (const auto& i : m_usertextmsg)
+            i.second(m_ttInst, i.first, &from, &smsg);
+    }
+}
+
 void ServerMonitor::OnUserMessage(const teamtalk::ServerUser& from,
                                   const teamtalk::ServerUser&  /*to*/,
                                   const teamtalk::TextMessage& msg)
 {
     User sfrom;
     Convert(from, sfrom);
-    TextMessage smsg;
-    Convert(msg, smsg);
-
-    auto i=m_usertextmsg.begin();
-    for(;i!=m_usertextmsg.end();i++)
-        i->second(m_ttInst, i->first, &sfrom, &smsg);
+    NotifyTextMessage(sfrom, msg);
 }
 
 void ServerMonitor::OnChannelMessage(const teamtalk::ServerUser& from,
@@ -226,12 +234,7 @@ void ServerMonitor::OnChannelMessage(const teamtalk::ServerUser& from,
 {
     User sfrom;
     Convert(from, sfrom);
-    TextMessage smsg;
-    Convert(msg, smsg);
-
-    auto i=m_usertextmsg.begin();
-    for(;i!=m_usertextmsg.end();i++)
-        i->second(m_ttInst, i->first, &sfrom, &smsg);
+    NotifyTextMessage(sfrom, msg);
 }
 
 void ServerMonitor::OnBroadcastMessage(const teamtalk::ServerUser& from,
@@ -239,12 +242,7 @@ void ServerMonitor::OnBroadcastMessage(const teamtalk::ServerUser& from,
 {
     User sfrom;
     Convert(from, sfrom);
-    TextMessage smsg;
-    Convert(msg, smsg);
-
-    auto i=m_usertextmsg.begin();
-    for(;i!=m_usertextmsg.end();i++)
-        i->second(m_ttInst, i->first, &sfrom, &smsg);
+    NotifyTextMessage(sfrom, msg);
 }
 
 void ServerMonitor::OnCustomMessage(const teamtalk::ServerUser& from,
@@ -253,12 +251,7 @@ void ServerMonitor::OnCustomMessage(const teamtalk::ServerUser& from,
 {
     User sfrom;
     Convert(from, sfrom);
-    TextMessage smsg;
-    Convert(msg, smsg);
-
-    auto i=m_usertextmsg.begin();
-    for(;i!=m_usertextmsg.end();i++)
-        i->second(m_ttInst, i->first, &sfrom, &smsg);
+    NotifyTextMessage(sfrom, msg);
 }
 
 void ServerMonitor::OnUserUpdateStream(const teamtalk::ServerUser& user,

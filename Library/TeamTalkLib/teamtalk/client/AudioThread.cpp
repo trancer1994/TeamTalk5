@@ -213,6 +213,7 @@ void AudioThread::StopEncoder()
 #endif
     m_enc_cleared = true;
 
+    m_noisegate.Reset();
     m_echobuf.clear();
 
     m_callback = {};
@@ -490,6 +491,8 @@ void AudioThread::ProcessAudioFrame(media::AudioFrame& audblock)
     }
 #endif
 
+    RemoveRoomNoise(audblock);
+
     MeasureVoiceLevel(audblock);
 
     // mute left or right speaker (if enabled)
@@ -547,6 +550,23 @@ void AudioThread::ProcessAudioFrame(media::AudioFrame& audblock)
 
         m_callback(m_codec, nullptr, 0, std::vector<int>(), audblock);
     }
+}
+
+void AudioThread::RemoveRoomNoise(media::AudioFrame& audblock)
+{
+    // only the microphone has room noise, not audio provided by the
+    // application or the test tone
+    if (!audblock.microphone || m_tone_frequency != 0u)
+        return;
+
+#if defined(ENABLE_OPUS)
+    // quiet parts of music must not be removed
+    if (m_codec.codec == CODEC_OPUS && m_codec.opus.application == OPUS_APPLICATION_AUDIO)
+        return;
+#endif
+
+    m_noisegate.Process(audblock.input_buffer, audblock.input_samples,
+                        audblock.inputfmt.channels, audblock.inputfmt.samplerate);
 }
 
 void AudioThread::MeasureVoiceLevel(const media::AudioFrame& audblock)

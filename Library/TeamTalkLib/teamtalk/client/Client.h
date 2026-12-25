@@ -56,6 +56,7 @@ namespace teamtalk {
         std::vector<ACE_INET_Addr> hostaddrs;
         ACE_INET_Addr udpaddr; // same as hostaddrs[0] but port number may be different
         tstring accesstoken;
+        bool wholetext = false; //server takes text messages of any length in one piece
         ServerInfo() = default;
     };
 

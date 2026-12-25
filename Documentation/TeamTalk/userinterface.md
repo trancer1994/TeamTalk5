@@ -532,8 +532,7 @@ that are otherwise in [Preferences Dialog](@ref preferencesdlg)'s
 
 ![Sound input device selection](menu_soundconfig.png "Sound Configuration's Inputs submenu")
 
-Echo cancellation, automatic gain control and denoising can be enabled
-using shortcut keys. The currently active sound input devices and
+Automatic gain control can be enabled using shortcut keys. The currently active sound input devices and
 sound output devices can also be selected in **Input Devices** and
 **Output Devices** submenu.
 

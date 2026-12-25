@@ -406,6 +406,12 @@ namespace teamtalk {
         newstr = LimitUtf8(str, MAX_STRING_LENGTH);
 #endif /* UNICODE */
 
+        return EscapeString(newstr);
+    }
+
+    tstring EscapeString(const tstring& str)
+    {
+        tstring newstr = str;
         ReplaceAll(newstr, TTEXT("\\"), TTEXT("\\\\"));
         ReplaceAll(newstr, TTEXT("\""), TTEXT("\\\""));
         ReplaceAll(newstr, TTEXT("\r"), TTEXT("\\r"));
@@ -636,6 +642,12 @@ namespace teamtalk {
     {
         tstring const newprop = tstring(TTEXT(" ")) + prop + tstring(TTEXT("=\"")) + PrepareString(value) + tstring(TTEXT("\""));
         dest_str += newprop;
+    }
+
+    void AppendWholeProperty(const tstring& prop,
+        const tstring& value, tstring& dest_str)
+    {
+        dest_str += TTEXT(" ") + prop + TTEXT("=\"") + EscapeString(value) + TTEXT("\"");
     }
 
     void AppendProperty(const tstring& prop, 

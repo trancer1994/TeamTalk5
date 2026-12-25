@@ -259,6 +259,7 @@ namespace teamtalk {
         void DoEndCmd(int cmdID);
 
         void TransmitCommand(const tstring& cmd);
+        void TransmitTextMessage(const TextMessage& msg);
         void SendFile(ACE_Message_Queue_Base& msg_queue);
         void CloseTransfer();
 
@@ -268,6 +269,7 @@ namespace teamtalk {
         ACE_INET_Addr m_udpaddr, m_localudpaddr;
 
         tstring m_stream_protocol;
+        bool m_wholetext = false; //client takes text messages of any length in one piece
         ServerNode& m_servernode;
         ACE_HANDLE m_stream_handle = ACE_INVALID_HANDLE;
 #if defined(ENABLE_TEAMTALKPRO)
