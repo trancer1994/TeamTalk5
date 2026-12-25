@@ -90,7 +90,7 @@ It keeps scanning, dwell, timing, profiles and motor plans. It asks `AACFocusMan
 
 ### Screens (existing)
 
-Each screen gives `AACFocusManager` its controls in order. It gives them again when they change, such as when a channel list is refreshed. `AACScreenBase` keeps blocking Qt's own Tab movement.
+Each screen gives `AACFocusManager` its controls in order. It gives them again when they change, such as when a channel list is refreshed. `AACScreenBase` keeps blocking Qt's own Tab movement. It is the one base for every screen, and also handles dwell on a screen's controls, visual pulses, and telling the controller and layout which screen is open.
 
 ## 5. Actions
 
@@ -120,7 +120,7 @@ Keys that AAC focus doesn't use are passed on, so the function keys, Windows sho
 
 ### Buttons
 
-`AACKeyButton` has one "choose" path, and `AACSymbolButton` and `AACToggle` use it too. Mouse, touch, Enter, Space, scanning, switches and a screen reader's press command all go through it. Long press, deep well and the fatigue guard are kept. One press never counts twice. Dwell uses it too once `startDwellOn` exists.
+`AACKeyButton` has one "choose" path, and `AACSymbolButton` and `AACToggle` use it too. Mouse, touch, Enter, Space, scanning, switches and a screen reader's press command all go through it. Long press, deep well and the fatigue guard are kept. One press never counts twice. Dwell uses it too, through `startDwellOn` in the shared `AACInputController`. Sip and puff cancel does the same as Escape.
 
 Holding Enter or Space is the same as holding the mouse button. Switches and dwell can only press, not hold, so they cannot reach the other versions of a letter yet.
 
@@ -285,7 +285,7 @@ Each stage is checked before the next one starts.
 2. Written and tested separately, but not yet run in the app: give `AACKeyButton`, `AACSymbolButton` and `AACToggle` the single "choose" path.
 3. Done, but not yet run in the app: put `AACFocusManager` in `AACAccessibilityManager`, so every screen can use it. Change the six places that call Qt's `setFocus` to use AAC focus. Turn off Qt focus in `AACComboBox`, `AACSlider` and the reconnect message on the connect screen, which still ask for it.
 4. Use it on one simple screen and test with NVDA.
-5. Written, but not yet run in the app: connect `AACInputController`, so scanning and dwell use the same position. The channel list, symbol grid and the app's own pop-ups and dialogs use AAC focus too. Still to do: `startDwellOn`, which controls call but which does not exist yet, and `AACMessageHistoryViewer`, which still keeps its own place.
+5. Written, but not yet run in the app: connect `AACInputController`, so scanning and dwell use the same position. The channel list, symbol grid and the app's own pop-ups and dialogs use AAC focus too. Still to do: `AACMessageHistoryViewer`, which still keeps its own place.
 6. Written and tested separately, but not yet run in the app: `AACTextField` is finished and has replaced every Qt text box. Still to do: test it with NVDA. Add sliders, drop-down lists and lists, each with its description.
 7. Build the channel screen in the order above, with the AAC keyboard opening from the message box. Fix private messages at the same time.
 8. Move the other screens over, a few at a time.

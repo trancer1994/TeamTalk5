@@ -86,6 +86,11 @@ Used for:
     - warnings
     - errors
 
+Every earcon goes through AACEarconRouter, from earcons() on AACAccessibilityManager.
+There is one router. It decides which earcon plays and when, and AACFeedbackEngine makes
+the sound. Less important earcons are held back for a moment, and news such as a new
+message plays straight afterwards.
+
 Earcons must:
     - be short
     - be distinct

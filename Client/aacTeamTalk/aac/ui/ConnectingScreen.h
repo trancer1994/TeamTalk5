@@ -1,6 +1,6 @@
 #pragma once
 
-#include "AACScreen.h"
+#include "AACScreenBase.h"
 
 class QPushButton;
 
@@ -8,7 +8,7 @@ class QPushButton;
 // - “Connecting…” label
 // - Cancel button
 // - No settings buttons (per Option A1)
-class ConnectingScreen : public AACScreen {
+class ConnectingScreen : public AACScreenBase {
     Q_OBJECT
 public:
     explicit ConnectingScreen(AACAccessibilityManager* aac, QWidget* parent = nullptr);

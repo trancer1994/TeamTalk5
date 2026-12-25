@@ -1,6 +1,7 @@
 #include "ConnectScreen.h"
 #include "AACFocusManager.h"
 #include "AACFramework.h"
+#include "AACEarconRouter.h"
 #include "AACKeyButton.h"
 #include "AACTextField.h"
 
@@ -126,13 +127,13 @@ ConnectScreen::ConnectScreen(AACAccessibilityManager* aac, QWidget* parent)
     connect(this, &ConnectScreen::cycleNextMode, this, [this]() {
         speak(tr("Next mode"));
     if (m_aac && m_aac->earcons())
-        m_aac->earcons()->play(Earcon::Navigate);
+        m_aac->earcons()->navForward();
     });
 
     connect(this, &ConnectScreen::cyclePrevMode, this, [this]() {
         speak(tr("Previous mode"));
     if (m_aac && m_aac->earcons())
-        m_aac->earcons()->play(Earcon::Navigate);
+        m_aac->earcons()->navBack();
     });
 
     setLayout(main);
@@ -235,7 +236,8 @@ void ConnectScreen::showReconnectSpinner()
         m_reconnectOverlay->raise();
 m_reconnectBtn->setEnabled(false);
         speak(tr("Reconnecting"));
-m_aac->earcons()->play(Earcon::ReconnectStart);
+if (m_aac && m_aac->earcons())
+    m_aac->earcons()->reconnectAttempt();
     }
 }
 

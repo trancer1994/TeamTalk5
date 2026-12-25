@@ -17,7 +17,7 @@ class AACMessageHistoryViewer;
 
 struct OtherUserVoiceEvent;
 
-class InChannelScreen : public AACScreenBase, public AACScreenAdapter
+class InChannelScreen : public AACScreenBase
 {
     Q_OBJECT
 public:

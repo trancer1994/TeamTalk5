@@ -4,14 +4,19 @@
 #include "AACElementRegistry.h"
 #include "AACKeyButton.h"
 #include "AACSymbolButton.h"
+#include "AACPredictiveStrip.h"
 
+#include <QAccessible>
+#include <QApplication>
+#include <QKeyEvent>
+#include <QThread>
 #include <QGridLayout>
 #include <QHBoxLayout>
 #include <QPointer>
 #include <QDebug>
 
 // Simple map between AACNode and AACKeyButton (Qt side)
-static QHash<AACNode*, QPointer<AACKeyButton>> g_nodeToButton;
+static QHash<AACNode*, QPointer<QWidget>> g_nodeToButton;
 
 AACInputController::AACInputController(AACAccessibilityManager* accessibility,
                                        QObject* parent)
@@ -27,16 +32,17 @@ AACInputController::AACInputController(AACAccessibilityManager* accessibility,
     //
     // Wire core callbacks to Qt signals
     //
+    m_core.m_accessibility = m_accessibility;
+    m_core.isScanStepping = [this]() { return m_scanStepTimer.isActive(); };
+    m_core.sendIntent = [this](InputIntent intent) { handleIntent(intent); };
     m_core.readFocus = [this]() { return readFocus(); };
     m_core.focusNode = [this](AACNode* node) { return focusNode(node); };
 
     // If something else moves AACFocus, a dwell that was running must not press the new control
     if (focus()) {
         connect(focus(), &AACFocusManager::focusChanged, this, [this]() {
-            if (m_movingFocus)
-                return;
-            m_dwellTimer.stop();
-            m_core.dwellOriginNode = nullptr;
+            if (!m_movingFocus)
+                stopDwell();
         });
     }
 
@@ -87,8 +93,11 @@ if (m_core.dwellEnabled &&
     };
 
     m_core.onChoose = [this](AACNode* node) {
-        if (auto* btn = qobject_cast<AACKeyButton*>(nodeToWidget(node)))
+        QWidget* w = nodeToWidget(node);
+        if (auto* btn = qobject_cast<AACKeyButton*>(w))
             btn->choose();
+        else if (w && focus() && focus()->current() == w)
+            focus()->choose(); // a symbol
     };
 
     m_core.onActivationRequested = [this](AACNode* node) {
@@ -128,14 +137,8 @@ if (m_core.dwellEnabled &&
         if (auto* btn = qobject_cast<AACKeyButton*>(nodeToWidget(node)))
             emit itemActivated(btn);
     };
-m_core.onPredictionPreview = [this](const QString& phrase) {
-    if (m_accessibility && m_accessibility->speechEngine())
-        m_accessibility->speechEngine()->speak(phrase, SpeechPriority::Preview);
-    };
-m_core.onSemanticPreview = [this](const QString& phrase) {
-    if (m_accessibility && m_accessibility->speechEngine())
-        m_accessibility->speechEngine()->speak(phrase, SpeechPriority::Preview);
-};
+    m_core.onPredictionPreview = [this](const QString& phrase) { speakPreview(phrase); };
+    m_core.onSemanticPreview   = [this](const QString& phrase) { speakPreview(phrase); };
 m_core.onMotorPlanVisualize = [this](const QVector<QPair<int,int>>& path) {
     emit motorPlanVisualize(path);
 };
@@ -221,10 +224,16 @@ QWidget* AACInputController::nodeToWidget(AACNode* n)
     if (!n)
         return nullptr;
 
-    if (n->widget)
-        return n->widget;
-
     return g_nodeToButton.value(n).data();
+}
+
+void AACInputController::speakPreview(const QString& phrase)
+{
+    // A screen reader already says what has focus
+    if (QAccessible::isActive())
+        return;
+    if (m_accessibility && m_accessibility->speechEngine())
+        m_accessibility->speechEngine()->speak(phrase, SpeechPriority::Preview);
 }
 
 void AACInputController::rebuildCoreLayout(QGridLayout* grid,
@@ -235,6 +244,12 @@ void AACInputController::rebuildCoreLayout(QGridLayout* grid,
     m_core.curatedStrip.clear();
     m_core.controlRow.clear();
     m_core.semantics.clear();
+    m_core.prevHighlighted = nullptr;
+    m_core.dwellOriginNode = nullptr;
+
+    // The old layout's nodes, so a key is never looked up as it was on another page
+    qDeleteAll(g_nodeToButton.keyBegin(), g_nodeToButton.keyEnd());
+    g_nodeToButton.clear();
 
     int currentRowIndex = 0;
 
@@ -391,16 +406,17 @@ void AACInputController::rebuildCoreLayout(QGridLayout* grid,
     // ============================================================
     //  Symbol Grid (AACSymbolButton)
     // ============================================================
-    if (auto* screen = m_accessibility->layoutEngine()->currentScreen()) {
+    AACLayoutEngine* layouts = m_accessibility ? m_accessibility->layoutEngine() : nullptr;
+    if (AACScreenAdapter* screen = layouts ? layouts->currentScreen() : nullptr) {
         QVector<AACNode*> rowNodes;
 
         for (QWidget* w : screen->interactiveWidgets()) {
             if (auto* sb = qobject_cast<AACSymbolButton*>(w)) {
 
                 AACNode* node = new AACNode();
-                node->widget = sb;
                 node->label  = sb->text();
                 node->id     = sb->objectName();
+                g_nodeToButton.insert(node, sb);
 
                 rowNodes.append(node);
 
@@ -503,7 +519,10 @@ void AACInputController::rebuildCoreLayout(QGridLayout* grid,
     // ============================================================
     //  Predictive strip (no pulseStrength)
     // ============================================================
-    if (auto* ps = screen->findChild<PredictiveStrip*>("predictiveStrip")) {
+    PredictiveStrip* ps = nullptr;
+    for (QWidget* w = grid ? grid->parentWidget() : nullptr; w && !ps; w = w->parentWidget())
+        ps = w->findChild<PredictiveStrip*>("predictiveStrip");
+    if (ps) {
         QVector<AACNode*> rowNodes;
 
         for (QWidget* w : ps->interactiveWidgets()) {
@@ -676,20 +695,12 @@ m_core.dwellOriginNode = nullptr;
 
 void AACInputController::setScanMode(ScanMode mode)
 {
-    Core::ScanMode m = Core::ScanMode::ScanOff;
-    switch (mode) {
-    case ScanOff:      m = Core::ScanMode::ScanOff;      break;
-    case ScanLinear:   m = Core::ScanMode::ScanLinear;   break;
-    case ScanRowColumn:m = Core::ScanMode::ScanRowColumn;break;
-    case ScanByGroup:  m = Core::ScanMode::ScanByGroup;  break;
-    case ScanLoop:     m = Core::ScanMode::ScanLoop;     break;
-    case ScanBounce:   m = Core::ScanMode::ScanBounce;   break;
-    }
-    m_core.setScanMode(m);
+    m_core.setScanMode(mode);
+    m_scanStopped = false;
 
     m_dwellTimer.stop();
 
-    if (m == Core::ScanMode::ScanOff) {
+    if (mode == ScanOff) {
         m_scanStepTimer.stop();
         if (m_core.dwellEnabled) {
             m_dwellElapsed.restart();
@@ -734,6 +745,13 @@ void AACInputController::setSwitchControlEnabled(bool enabled)
 //
 void AACInputController::onDwellTimeout()
 {
+    if (dwellLeft())
+        return;
+    if (m_dwellTarget && focus()->current() == m_dwellTarget && !readFocus()) {
+        dwellOutsideLayout();
+        return;
+    }
+
     // Never press something the person was not dwelling on
     if (!readFocus()) {
         m_dwellTimer.stop();
@@ -850,10 +868,7 @@ if (!m_core.dwellOriginNode)
             }
             else if (dist == 2) {
                 // Decay radius → slow decay
-                int elapsed = m_dwellElapsed.elapsed();
-                elapsed = int(elapsed * 0.85); // decay 15%
-                m_dwellElapsed.restart();
-                m_dwellElapsed = QTime::fromMSecsSinceStartOfDay(elapsed);
+                m_dwellElapsed.fade(0.85); // decay 15%
             }
             else if (dist > 2) {
                 // Reset radius → full reset
@@ -870,7 +885,6 @@ float p = float(m_dwellElapsed.elapsed()) / float(dwellMs);
     p = qBound(0.0f, p, 1.0f);
 
     // Emit progress to the highlighted widget
-    AACNode* node = m_core.layout[m_core.row][m_core.col];
     QWidget* w = nodeToWidget(node);
     emit dwellProgressChanged(w, p);
 
@@ -970,25 +984,227 @@ if (m_core.state == AACInputController::Core::ControllerState::MotorPlan) {
     }
 }
 
+//
+// Dwell on any control
+//
+void AACInputController::startDwellOn(QWidget* w)
+{
+    if (!w || !focus() || !modes().dwell)
+        return;
+
+    // Back on the same control after a wobble
+    if (m_dwellTarget == w && m_dwellTimer.isActive()) {
+        m_dwellAway.invalidate();
+        return;
+    }
+
+    stopDwell();
+    if (!focus()->canFocus(w)) // turned off, or behind a pop-up
+        return;
+
+    m_movingFocus = true;
+    focus()->focusOn(w);
+    m_movingFocus = false;
+    if (focus()->current() != w)
+        return;
+
+    m_core.setDwellTime(modes().dwellTimeMs);
+    m_dwellTarget = w;
+    m_dwellAway.invalidate();
+    m_dwellElapsed.restart();
+    m_dwellTimer.start(30);
+}
+
+void AACInputController::stopDwellOn(QWidget* w)
+{
+    if (!w || m_dwellTarget != w)
+        return;
+    if (!m_dwellTimer.isActive())
+        stopDwell();
+    else if (!m_dwellAway.isValid())
+        m_dwellAway.start(); // it may only be a wobble
+}
+
+void AACInputController::stopDwell()
+{
+    m_dwellTimer.stop();
+    m_core.dwellOriginNode = nullptr;
+    m_dwellAway.invalidate();
+    QPointer<QWidget> old = m_dwellTarget;
+    m_dwellTarget = nullptr;
+    if (old)
+        emit dwellProgressChanged(old, 0.0f);
+}
+
+// True while the pointer is off the control. Off it for a moment is a wobble, so the dwell
+// waits. Off it for longer is the person looking away, so nothing gets pressed.
+bool AACInputController::dwellLeft()
+{
+    if (!m_dwellTarget)
+        return false;
+    if (!m_dwellTarget->underMouse() && !m_dwellAway.isValid())
+        m_dwellAway.start();
+    if (!m_dwellAway.isValid())
+        return false;
+    if (m_dwellAway.elapsed() > 250)
+        stopDwell();
+    return true;
+}
+
+// A control that is not on the keyboard, such as a slider or a button on another screen
+void AACInputController::dwellOutsideLayout()
+{
+    int dwellMs = m_core.dwellTimeMs;
+    if (modes().fatigueMode)
+        dwellMs = qMax(600, int(dwellMs * 1.35));
+    dwellMs = qBound(300, dwellMs, 2000);
+
+    const float progress = float(m_dwellElapsed.elapsed()) / float(dwellMs);
+    if (progress < 1.0f) {
+        emit dwellProgressChanged(m_dwellTarget, progress);
+        return;
+    }
+    stopDwell();
+    focus()->choose();
+}
+
+//
+// Screens
+//
+void AACInputController::attachScreen(AACScreenAdapter* screen)
+{
+    if (m_screen == screen)
+        return;
+    stopDwell();
+    m_screen = screen;
+}
+
+void AACInputController::detachScreen(AACScreenAdapter* screen)
+{
+    // The next screen may have opened before this one closed
+    if (m_screen != screen)
+        return;
+    stopDwell();
+    m_screen = nullptr;
+}
+
+//
+// Sip and puff, and switches
+//
+AACModeFlags AACInputController::modes() const
+{
+    return m_accessibility ? m_accessibility->modes() : AACModeFlags{};
+}
+
+// Some devices are read on a thread of their own. Anything on the screen has to wait for ours.
+bool AACInputController::onOwnThread(void (AACInputController::*step)())
+{
+    if (QThread::currentThread() == thread())
+        return true;
+    QMetaObject::invokeMethod(this, [this, step]() { (this->*step)(); }, Qt::QueuedConnection);
+    return false;
+}
+
+void AACInputController::resumeScanning()
+{
+    if (!m_scanStopped)
+        return;
+    m_scanStopped = false;
+    m_scanStepTimer.start();
+}
+
+void AACInputController::handleNext()
+{
+    if (!onOwnThread(&AACInputController::handleNext))
+        return;
+    stopDwell();
+    resumeScanning();
+    handleIntent(InputIntent::MoveNext);
+}
+
+void AACInputController::handleActivate()
+{
+    if (!onOwnThread(&AACInputController::handleActivate))
+        return;
+    stopDwell();
+    resumeScanning();
+    handleIntent(InputIntent::Activate);
+}
+
+void AACInputController::handleCancel()
+{
+    if (!onOwnThread(&AACInputController::handleCancel))
+        return;
+    stopDwell();
+    resumeScanning();
+
+    // The first cancel only stops a motor plan
+    const bool stopsMotorPlan = m_core.state == Core::ControllerState::MotorPlan;
+    const bool scanning = m_scanStepTimer.isActive();
+    handleIntent(InputIntent::Cancel);
+    if (scanning)
+        m_scanStepTimer.start(); // the screen it goes back to needs scanning too
+    if (stopsMotorPlan)
+        return;
+
+    // Sent as Escape, so pop-ups, panels and screens all go back in their usual way
+    QWidget* window = QApplication::activePopupWidget();
+    if (!window)
+        window = QApplication::activeModalWidget();
+    if (!window)
+        window = QApplication::activeWindow();
+    if (!window)
+        return;
+    QPointer<QWidget> open = window;
+    QKeyEvent press(QEvent::KeyPress, Qt::Key_Escape, Qt::NoModifier);
+    QCoreApplication::sendEvent(window, &press);
+    if (open) {
+        QKeyEvent release(QEvent::KeyRelease, Qt::Key_Escape, Qt::NoModifier);
+        QCoreApplication::sendEvent(open, &release);
+    }
+}
+
+void AACInputController::handleEmergencyStop()
+{
+    if (!onOwnThread(&AACInputController::handleEmergencyStop))
+        return;
+    stopDwell();
+    // The next sip, puff or switch starts scanning again
+    m_scanStopped = m_scanStopped || m_scanStepTimer.isActive();
+    m_scanStepTimer.stop();
+    m_core.setState(Core::ControllerState::Idle);
+
+    const QString message = tr("Stopped");
+    AACSpeechEngine* speech = m_accessibility ? m_accessibility->speechEngine() : nullptr;
+    if (speech)
+        speech->stop();
+    if (focus())
+        focus()->announce(message);
+    if (speech && !QAccessible::isActive())
+        speech->speakNotification(message);
+}
+
 void AACInputController::handleSip()
 {
-    m_core.handleSip();
+    handleNext();
 }
 
 void AACInputController::handlePuff()
 {
-    m_core.handlePuff();
+    handleActivate();
 }
 
 void AACInputController::handleSipHold()
 {
-    m_core.handleSipHold();
+    if (onOwnThread(&AACInputController::handleSipHold))
+        handleIntent(InputIntent::Emergency);
 }
 
 void AACInputController::handlePuffHold()
 {
-    m_core.handlePuffHold();
+    handleCancel();
 }
+
 //
 // Core methods implementation
 //
@@ -1016,6 +1232,57 @@ void AACInputController::Core::clampPosition()
 
     if (col < 0) col = 0;
     if (col >= cols) col = cols - 1;
+}
+
+AACNode* AACInputController::Core::currentNode() const
+{
+    if (row < 0 || row >= layout.size() || col < 0 || col >= layout[row].size())
+        return nullptr;
+    return layout[row][col];
+}
+
+bool AACInputController::Core::previewAllowed() const
+{
+    if (!m_accessibility || slpRemoteActive || simulationActive)
+        return false;
+
+    const AACModeFlags modes = m_accessibility->modes();
+    if (modes.talkBackMode || modes.voiceOverMode || modes.globalFeedback)
+        return false;
+    if (modes.fatigueMode && modes.suppressPreviewInFatigue)
+        return false;
+    if (state == ControllerState::MotorPlan && modes.suppressPreviewInMotorPlan)
+        return false;
+
+    return !(m_accessibility->speechEngine() && m_accessibility->speechEngine()->isSpeaking());
+}
+
+// Nothing is held back unless a screen is there to ask, so "Help" can never go dead
+bool AACInputController::Core::askFirst(AACNode* node)
+{
+    if (!m_accessibility || !semantics.contains(node))
+        return false;
+
+    const AACModeFlags modes = m_accessibility->modes();
+    const SemanticDescriptor d = semantics[node];
+    const bool emergency = d.urgency >= 4 || d.group == SemanticGroup::Need;
+
+    if (emergency && modes.confirmEmergency && !modes.emergencyConfirmed
+        && onConfirmEmergencyRequested) {
+        onConfirmEmergencyRequested(node);
+        return true;
+    }
+    if (d.isDestructive && modes.confirmDestructive && !modes.destructiveConfirmed
+        && onConfirmDestructiveRequested) {
+        onConfirmDestructiveRequested(node);
+        return true;
+    }
+    if (d.group == SemanticGroup::Emotion && modes.confirmEmotion && !modes.emotionConfirmed
+        && onConfirmEmotionRequested) {
+        onConfirmEmotionRequested(node);
+        return true;
+    }
+    return false;
 }
 
 void AACInputController::Core::updateHighlight()
@@ -1092,46 +1359,23 @@ void AACInputController::Core::updateHighlight()
             // Clamp
             delayMs = qBound(0, delayMs, 1200);
 
-            // --- Preview Suppression Rules (#14) ---
-            if (m_accessibility &&
-                (m_accessibility->modes().talkBackMode ||
-                 m_accessibility->modes().voiceOverMode)) return;
+            // --- Preview Suppression (#14) and Cancellation (#15) ---
+            if (previewAllowed()) {
+                AACNode* expectedNode = node;
+                QTimer::singleShot(delayMs, m_accessibility, [this, expectedNode]() {
+                    // If highlight moved → cancel preview
+                    if (currentNode() != expectedNode)
+                        return;
 
-            if (m_accessibility &&
-                m_accessibility->modes().globalFeedbackMode) return;
+                    // If scanning advanced → cancel preview
+                    if (scanMode != ScanMode::ScanOff &&
+                        isScanStepping && isScanStepping())
+                        return;
 
-            if (m_accessibility &&
-                m_accessibility->modes().fatigueMode &&
-                m_accessibility->modes().suppressPreviewInFatigue) return;
-
-            if (m_accessibility &&
-                m_accessibility->speechEngine() &&
-                m_accessibility->speechEngine()->isSpeaking()) return;
-
-            if (state == ControllerState::MotorPlan &&
-                m_accessibility &&
-                m_accessibility->modes().suppressPreviewInMotorPlan) return;
-
-            if (slpRemoteActive) return;
-            if (simulationActive) return;
-
-            // --- Preview Cancellation (#15) ---
-            // Cancel if highlight changed before timer fires
-            AACNode* expectedNode = node;
-
-            QTimer::singleShot(delayMs, [this, expectedNode]() {
-                // If highlight moved → cancel preview
-                if (layout[row][col] != expectedNode)
-                    return;
-
-                // If scanning advanced → cancel preview
-                if (scanMode != ScanMode::ScanOff &&
-                    m_scanStepTimer.isActive())
-                    return;
-
-                if (onPredictionPreview)
-                    onPredictionPreview(expectedNode->label);
-            });
+                    if (onPredictionPreview)
+                        onPredictionPreview(expectedNode->label);
+                });
+            }
         }
     }
 
@@ -1179,49 +1423,28 @@ void AACInputController::Core::updateHighlight()
                 // Clamp
                 delayMs = qBound(0, delayMs, 1200);
 
-                // --- Preview Suppression Rules (#14) ---
-                if (m_accessibility &&
-                    (m_accessibility->modes().talkBackMode ||
-                     m_accessibility->modes().voiceOverMode)) return;
+                // --- Preview Suppression (#14) and Cancellation (#15) ---
+                if (previewAllowed()) {
+                    AACNode* expectedNode = node;
 
-                if (m_accessibility &&
-                    m_accessibility->modes().globalFeedbackMode) return;
+                    // --- Semantic Preview Pulse (strength-scaled) ---
+                    if (onSemanticHighlightChanged)
+                        onSemanticHighlightChanged(QString("%1:%2").arg(d.tag).arg(d.pulseStrength));
 
-                if (m_accessibility &&
-                    m_accessibility->modes().fatigueMode &&
-                    m_accessibility->modes().suppressPreviewInFatigue) return;
+                    QTimer::singleShot(delayMs, m_accessibility, [this, expectedNode, phrase = d.phrase]() {
+                        // Cancel if highlight moved
+                        if (currentNode() != expectedNode)
+                            return;
 
-                if (m_accessibility &&
-                    m_accessibility->speechEngine() &&
-                    m_accessibility->speechEngine()->isSpeaking()) return;
+                        // Cancel if scanning advanced
+                        if (scanMode != ScanMode::ScanOff &&
+                            isScanStepping && isScanStepping())
+                            return;
 
-                if (state == ControllerState::MotorPlan &&
-                    m_accessibility &&
-                    m_accessibility->modes().suppressPreviewInMotorPlan) return;
-
-                if (slpRemoteActive) return;
-                if (simulationActive) return;
-
-                // --- Preview Cancellation (#15) ---
-                AACNode* expectedNode = node;
-
-// --- Semantic Preview Pulse (strength-scaled) ---
-if (onSemanticHighlightChanged) {
-    onSemanticHighlightChanged(QString("%1:%2").arg(d.tag).arg(d.pulseStrength));
-}
-                QTimer::singleShot(delayMs, [this, expectedNode, phrase = d.phrase]() {
-                    // Cancel if highlight moved
-                    if (layout[row][col] != expectedNode)
-                        return;
-
-                    // Cancel if scanning advanced
-                    if (scanMode != ScanMode::ScanOff &&
-                        m_scanStepTimer.isActive())
-                        return;
-
-                    if (onSemanticPreview)
-                        onSemanticPreview(phrase);
-                });
+                        if (onSemanticPreview)
+                            onSemanticPreview(phrase);
+                    });
+                }
             }
         }
     }
@@ -1290,45 +1513,8 @@ void AACInputController::Core::activateCurrent()
     updateSemanticHighlight(node);
 
     // --- Semantic‑Aware Activation Confirmation ---
-    if (semantics.contains(node)) {
-        const auto& d = semantics[node];
-
-        // Emergency items
-        if (d.urgency >= 4 || d.group == SemanticGroup::Need) {
-            if (m_accessibility &&
-                m_accessibility->modes().confirmEmergency &&
-                !m_accessibility->modes().emergencyConfirmed) {
-
-                if (onConfirmEmergencyRequested)
-                    onConfirmEmergencyRequested(node);
-                return;
-            }
-        }
-
-        // Destructive items
-        if (d.isDestructive) {
-            if (m_accessibility &&
-                m_accessibility->modes().confirmDestructive &&
-                !m_accessibility->modes().destructiveConfirmed) {
-
-                if (onConfirmDestructiveRequested)
-                    onConfirmDestructiveRequested(node);
-                return;
-            }
-        }
-
-        // Emotional items
-        if (d.group == SemanticGroup::Emotion) {
-            if (m_accessibility &&
-                m_accessibility->modes().confirmEmotion &&
-                !m_accessibility->modes().emotionConfirmed) {
-
-                if (onConfirmEmotionRequested)
-                    onConfirmEmotionRequested(node);
-                return;
-            }
-        }
-    }
+    if (askFirst(node))
+        return;
 
 if (semantics.contains(node)) {
     const auto& d = semantics[node];
@@ -1349,12 +1535,14 @@ if (semantics.contains(node)) {
     const auto& d = semantics[node];
 
     if (d.tag == "control_undo") {
-        m_textField->undo();
+        if (onChoose)
+            onChoose(node);
         return;
     }
 
     if (d.tag == "control_redo") {
-        m_textField->redo();
+        if (onChoose)
+            onChoose(node);
         return;
     }
 }
@@ -1384,45 +1572,8 @@ void AACInputController::Core::handleActivation(AACNode* node)
     updateSemanticHighlight(node);
 
     // --- Semantic‑Aware Activation Confirmation ---
-    if (semantics.contains(node)) {
-        const auto& d = semantics[node];
-
-        // Emergency items
-        if (d.urgency >= 4 || d.group == SemanticGroup::Need) {
-            if (m_accessibility &&
-                m_accessibility->modes().confirmEmergency &&
-                !m_accessibility->modes().emergencyConfirmed) {
-
-                if (onConfirmEmergencyRequested)
-                    onConfirmEmergencyRequested(node);
-                return;
-            }
-        }
-
-        // Destructive items
-        if (d.isDestructive) {
-            if (m_accessibility &&
-                m_accessibility->modes().confirmDestructive &&
-                !m_accessibility->modes().destructiveConfirmed) {
-
-                if (onConfirmDestructiveRequested)
-                    onConfirmDestructiveRequested(node);
-                return;
-            }
-        }
-
-        // Emotional items
-        if (d.group == SemanticGroup::Emotion) {
-            if (m_accessibility &&
-                m_accessibility->modes().confirmEmotion &&
-                !m_accessibility->modes().emotionConfirmed) {
-
-                if (onConfirmEmotionRequested)
-                    onConfirmEmotionRequested(node);
-                return;
-            }
-        }
-    }
+    if (askFirst(node))
+        return;
 
     // Actual activation
     if (onActivationRequested)
@@ -1903,22 +2054,26 @@ void AACInputController::Core::handleGesture(const QString& gestureId)
 
 void AACInputController::Core::handleSip()
 {
-    handleIntent(InputIntent::MoveNext);
+    if (sendIntent)
+        sendIntent(InputIntent::MoveNext);
 }
 
 void AACInputController::Core::handlePuff()
 {
-    handleIntent(InputIntent::Activate);
+    if (sendIntent)
+        sendIntent(InputIntent::Activate);
 }
 
 void AACInputController::Core::handleSipHold()
 {
-    handleIntent(InputIntent::Emergency);
+    if (sendIntent)
+        sendIntent(InputIntent::Emergency);
 }
 
 void AACInputController::Core::handlePuffHold()
 {
-    handleIntent(InputIntent::Cancel);
+    if (sendIntent)
+        sendIntent(InputIntent::Cancel);
 }
 void AACInputController::Core::learnMotorPlanForGroup(SemanticGroup group)
 {
@@ -2289,6 +2444,8 @@ void AACInputController::Core::loadUserProfile(const QString& userId)
 
 void AACInputController::Core::saveUserProfile(const QString& userId)
 {
+    UserProfileData up;
+    up.userId      = userId;
     up.profile     = profile;
     up.scanProfile = scanProfile;
     up.safety      = safety;

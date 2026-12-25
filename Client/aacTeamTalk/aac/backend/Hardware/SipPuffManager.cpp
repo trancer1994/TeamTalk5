@@ -92,10 +92,7 @@ void SipPuffManager::activateQt()
 {
 m_qt = new SipPuffQtDevice(m_controller, this);
 
-    // Example: gamepad
-    connect(gamepad, &QGamepad::buttonAChanged, this, [this](bool pressed){
-        if (pressed) emit m_qt->sip();
-    });
+    m_qt->watchController();
 }
 void SipPuffManager::activateThread()
 {
@@ -119,7 +116,7 @@ SipPuffTransport SipPuffManager::autoDetect()
         return SipPuffTransport::Ble;
 
     // QtDevice fallback
-    if (QGamepadManager::connectedGamepads().size() > 0)
+    if (SipPuffQtDevice::controllerConnected())
         return SipPuffTransport::QtDevice;
 
     // Thread fallback

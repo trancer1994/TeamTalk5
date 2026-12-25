@@ -1,6 +1,7 @@
 #include "AACSettingsPanelHeader.h"
 #include <QStyle>
 #include "AACKeyButton.h"
+#include "AACEarconRouter.h"
 #include "AACFramework.h"
 #include "AACFramework.h"
 #include "AACFramework.h"
@@ -53,9 +54,9 @@ void AACSettingsPanelHeader::speakEntry()
         return;
 
     auto* speech = m_mgr->speechEngine();
-    auto* fb     = m_mgr->feedback();
+    auto* fb     = m_mgr->feedbackEngine();
 
-    fb->playModeChange();
+    m_mgr->earcons()->modeChange();
     fb->hapticSoft();
 
     QString phrase = m_title;

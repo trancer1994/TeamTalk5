@@ -1,203 +1,163 @@
 #include "AACEarconRouter.h"
+#include "AACFramework.h"
 
-AACEarconRouter::AACEarconRouter(AACFramework* aac, QObject* parent)
-    : QObject(parent),
-      m_aac(aac)
+namespace {
+
+struct Rule {
+    AACPriority priority;
+    int gapMs;             // the same event again within this time is one event
+    bool news;             // waits its turn instead of being dropped
+    bool quietWhenTired;   // silent in fatigue mode
+    void (AACFeedbackEngine::*sound)();
+};
+
+constexpr int kSameImportanceMs = 120;
+constexpr int kLessImportantMs = 200;
+constexpr int kOnePressMs = 1000;
+
+} // namespace
+
+// AACFeedbackEngine lets only this class play its sounds
+struct AACEarconRules
 {
-    m_timer.start();
-}
-
-bool AACEarconRouter::shouldSuppress(AACEvent ev, int minIntervalMs)
-{
-    qint64 now = m_timer.elapsed();
-
-    if (ev == m_lastEvent && (now - m_lastTimeMs) < minIntervalMs)
-        return true;
-
-    m_lastEvent = ev;
-    m_lastTimeMs = now;
-    return false;
-}
-
-bool AACEarconRouter::priorityAllows(AACPriority p)
-{
-    qint64 now = m_timer.elapsed();
-
-    // Higher priority → always allow
-    if (p < m_lastPriority) {
-        m_lastPriority = p;
-        m_lastPriorityTimeMs = now;
-        return true;
+    static Rule of(AACEvent ev)
+    {
+        using F = AACFeedbackEngine;
+        using P = AACPriority;
+        switch (ev) {
+        case AACEvent::NavigateForward:        return {P::Nav,     150, false, false, &F::playStepAdvance};
+        case AACEvent::NavigateBack:           return {P::Nav,     150, false, false, &F::playStepAdvance};
+        case AACEvent::FocusInitialised:       return {P::Tick,     80, false, false, &F::playFocus};
+        case AACEvent::FocusWrapped:           return {P::Tick,     80, false, false, &F::playFocus};
+        case AACEvent::Click:                  return {P::Tick,      0, false, true,  &F::playClick};
+        case AACEvent::Activate:               return {P::Low,      60, false, false, &F::playClick};
+        case AACEvent::Confirm:                return {P::Medium,  120, false, false, &F::playDwellComplete};
+        case AACEvent::Adjust:                 return {P::Low,      60, false, false, &F::playAdjust};
+        case AACEvent::ModeChange:             return {P::Low,     120, false, false, &F::playModeChange};
+        case AACEvent::SafetyChange:           return {P::Medium,  120, true,  false, &F::playConnectionLost};
+        case AACEvent::Error:                  return {P::High,    300, true,  false, &F::playError};
+        case AACEvent::MessageReceived:        return {P::VeryLow, 150, true,  true,  &F::playIncomingMessage};
+        case AACEvent::PrivateMessageReceived: return {P::VeryLow, 150, true,  true,  &F::playPrivateMessage};
+        case AACEvent::MessageSent:            return {P::Low,     120, true,  false, &F::playMessageSent};
+        case AACEvent::ChannelJoin:            return {P::VeryLow, 200, true,  true,  &F::playUserJoin};
+        case AACEvent::ChannelLeave:           return {P::VeryLow, 200, true,  true,  &F::playUserLeave};
+        case AACEvent::UserJoin:               return {P::VeryLow, 200, true,  true,  &F::playUserJoin};
+        case AACEvent::UserLeave:              return {P::VeryLow, 200, true,  true,  &F::playUserLeave};
+        case AACEvent::TransmitOn:             return {P::Medium,  150, true,  true,  &F::playTransmitOn};
+        case AACEvent::TransmitOff:            return {P::Medium,  150, true,  true,  &F::playTransmitOff};
+        case AACEvent::ConnectionLost:         return {P::High,    500, true,  true,  &F::playConnectionLost};
+        case AACEvent::ReconnectAttempt:       return {P::Nav,     500, true,  true,  &F::playConnectionLost};
+        case AACEvent::ReconnectFailed:        return {P::Nav,     500, true,  true,  &F::playServerError};
+        case AACEvent::ReconnectSuccess:       return {P::Nav,     500, true,  true,  &F::playConnectionRestored};
+        case AACEvent::Help:                   return {P::Help,    150, false, false, &F::playModeChange};
+        case AACEvent::None:                   break;
+        }
+        return {P::Tick, 0, false, false, nullptr};
     }
 
-    // Same priority → allow if 120ms passed
-    if (p == m_lastPriority && (now - m_lastPriorityTimeMs) > 120) {
-        m_lastPriorityTimeMs = now;
-        return true;
+    // Only the latest of these two matters, so people always know if they can be heard
+    static AACEvent oppositeOf(AACEvent ev)
+    {
+        if (ev == AACEvent::TransmitOn)
+            return AACEvent::TransmitOff;
+        if (ev == AACEvent::TransmitOff)
+            return AACEvent::TransmitOn;
+        return AACEvent::None;
     }
+};
 
-    // Lower priority → suppress
-    return false;
-}
-
-void AACEarconRouter::play(AACEvent ev, AACPriority p)
+AACEarconRouter::AACEarconRouter(AACAccessibilityManager* aac, QObject* parent)
+    : QObject(parent)
+    , m_aac(aac)
 {
-    // Help must always play immediately
-    if (ev == AACEvent::Help) {
-        m_aac->feedback(ev);
-        m_lastPriority = p;
-        m_lastPriorityTimeMs = m_timer.elapsed();
-        return;
-    }
-
-    if (!priorityAllows(p))
-        return;
-
-    m_aac->feedback(ev);
+    m_clock.start();
+    m_waitTimer.setSingleShot(true);
+    m_waitTimer.setTimerType(Qt::PreciseTimer);
+    connect(&m_waitTimer, &QTimer::timeout, this, &AACEarconRouter::playWaiting);
 }
 
-// -------------------------
-// Navigation
-// -------------------------
-
-void AACEarconRouter::navForward()
+void AACEarconRouter::click()
 {
-    if (shouldSuppress(AACEvent::NavigateForward, 150))
-        return;
-    play(AACEvent::NavigateForward, AACPriority::Nav);
+    if (play(AACEvent::Click))
+        m_sinceClick.start();
+    else
+        m_sinceClick.invalidate();
 }
-
-void AACEarconRouter::navBack()
-{
-    if (shouldSuppress(AACEvent::NavigateBack, 150))
-        return;
-    play(AACEvent::NavigateBack, AACPriority::Nav);
-}
-
-// -------------------------
-// Focus
-// -------------------------
-
-void AACEarconRouter::focusInit()
-{
-    if (shouldSuppress(AACEvent::FocusInitialised, 80))
-        return;
-    play(AACEvent::FocusInitialised, AACPriority::VeryLow);
-}
-
-// -------------------------
-// Activation
-// -------------------------
 
 void AACEarconRouter::activate()
 {
-    if (shouldSuppress(AACEvent::Activate, 60))
-        return;
-    play(AACEvent::Activate, AACPriority::Low);
+    const bool clicked = m_sinceClick.isValid() && m_sinceClick.elapsed() < kOnePressMs;
+    m_sinceClick.invalidate();
+    if (!clicked)
+        play(AACEvent::Activate);
 }
 
-// -------------------------
-// Confirmation
-// -------------------------
-
-void AACEarconRouter::confirm()
+bool AACEarconRouter::play(AACEvent ev)
 {
-    if (shouldSuppress(AACEvent::Confirm, 120))
-        return;
-    play(AACEvent::Confirm, AACPriority::Medium);
+    const Rule rule = AACEarconRules::of(ev);
+    if (!m_aac || !rule.sound || (rule.quietWhenTired && m_aac->modes().fatigueMode))
+        return false;
+
+    m_waiting.removeAll(AACEarconRules::oppositeOf(ev));
+
+    const auto heard = m_lastHeard.constFind(ev);
+    if (heard != m_lastHeard.constEnd() && m_clock.elapsed() - *heard < rule.gapMs)
+        return false;
+
+    const qint64 wait = ev == AACEvent::Help ? 0 : waitFor(rule.priority);
+    if (wait == 0) {
+        m_waiting.removeAll(ev);
+        sound(ev);
+        return true;
+    }
+    if (!rule.news || m_waiting.contains(ev))
+        return false;
+    m_waiting << ev;
+    if (!m_waitTimer.isActive())
+        m_waitTimer.start(int(wait));
+    return false;
 }
 
-// -------------------------
-// Errors
-// -------------------------
-
-void AACEarconRouter::error()
+qint64 AACEarconRouter::waitFor(AACPriority p) const
 {
-    if (shouldSuppress(AACEvent::Error, 300))
-        return;
-    play(AACEvent::Error, AACPriority::High);
+    if (!m_heardAny || p < m_lastPriority)
+        return 0;
+    const int hold = p == m_lastPriority ? kSameImportanceMs : kLessImportantMs;
+    // Quick typing clicks every time
+    if (p == AACPriority::Tick && p == m_lastPriority)
+        return 0;
+    return qMax<qint64>(0, hold - (m_clock.elapsed() - m_lastTime));
 }
 
-// -------------------------
-// Messaging
-// -------------------------
-
-void AACEarconRouter::messageReceived()
+void AACEarconRouter::playWaiting()
 {
-    if (shouldSuppress(AACEvent::MessageReceived, 150))
+    if (m_waiting.isEmpty())
         return;
-    play(AACEvent::MessageReceived, AACPriority::VeryLow);
+
+    int next = 0;
+    for (int i = 1; i < m_waiting.size(); ++i)
+        if (AACEarconRules::of(m_waiting[i]).priority < AACEarconRules::of(m_waiting[next]).priority)
+            next = i;
+
+    const qint64 wait = waitFor(AACEarconRules::of(m_waiting[next]).priority);
+    if (wait > 0) {
+        m_waitTimer.start(int(wait));
+        return;
+    }
+    sound(m_waiting.takeAt(next));
+    if (!m_waiting.isEmpty())
+        m_waitTimer.start(kSameImportanceMs);
 }
 
-void AACEarconRouter::messageSent()
+void AACEarconRouter::sound(AACEvent ev)
 {
-    if (shouldSuppress(AACEvent::MessageSent, 120))
-        return;
-    play(AACEvent::MessageSent, AACPriority::Low);
-}
+    const Rule rule = AACEarconRules::of(ev);
+    m_heardAny = true;
+    m_lastPriority = rule.priority;
+    m_lastTime = m_clock.elapsed();
+    m_lastHeard[ev] = m_lastTime;
+    m_lastHeard.remove(AACEarconRules::oppositeOf(ev));
 
-// -------------------------
-// Channel events
-// -------------------------
-
-void AACEarconRouter::channelJoin()
-{
-    if (shouldSuppress(AACEvent::ChannelJoin, 200))
-        return;
-    play(AACEvent::ChannelJoin, AACPriority::VeryLow);
-}
-
-void AACEarconRouter::channelLeave()
-{
-    if (shouldSuppress(AACEvent::ChannelLeave, 200))
-        return;
-    play(AACEvent::ChannelLeave, AACPriority::VeryLow);
-}
-
-void AACEarconRouter::userJoin()
-{
-    if (shouldSuppress(AACEvent::UserJoin, 200))
-        return;
-    play(AACEvent::UserJoin, AACPriority::VeryLow);
-}
-
-void AACEarconRouter::userLeave()
-{
-    if (shouldSuppress(AACEvent::UserLeave, 200))
-        return;
-    play(AACEvent::UserLeave, AACPriority::VeryLow);
-}
-
-// -------------------------
-// Reconnect events
-// -------------------------
-
-void AACEarconRouter::reconnectAttempt()
-{
-    if (shouldSuppress(AACEvent::ReconnectAttempt, 500))
-        return;
-    play(AACEvent::ReconnectAttempt, AACPriority::Nav);
-}
-
-void AACEarconRouter::reconnectFailed()
-{
-    if (shouldSuppress(AACEvent::ReconnectFailed, 500))
-        return;
-    play(AACEvent::ReconnectFailed, AACPriority::Nav);
-}
-
-void AACEarconRouter::reconnectSuccess()
-{
-    if (shouldSuppress(AACEvent::ReconnectSuccess, 500))
-        return;
-    play(AACEvent::ReconnectSuccess, AACPriority::Nav);
-}
-
-// -------------------------
-// Help
-// -------------------------
-
-void AACEarconRouter::help()
-{
-    play(AACEvent::Help, AACPriority::Help);
+    if (AACFeedbackEngine* engine = m_aac->feedbackEngine())
+        (engine->*rule.sound)();
 }

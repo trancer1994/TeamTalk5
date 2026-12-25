@@ -17,6 +17,7 @@ public:
 
     void activate(SipPuffTransport t);
     void deactivate();
+    SipPuffTransport autoDetect();
 
 private:
     AACInputController* m_controller;
@@ -35,7 +36,7 @@ private:
     void activateBle();
     void activateQt();
     void activateThread();
-SipPuffTransport autoDetect();
+    void applyDualSwitch(SipPuffEvent ev);
     HidReader*           m_hidReader = nullptr;
 
 public:

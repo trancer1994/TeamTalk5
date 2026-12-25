@@ -38,25 +38,26 @@
 
 #include <QCloseEvent>
 
-AACMainWindow::AACMainWindow(AACAccessibilityManager* aac,
+AACMainWindow::AACMainWindow(AACFramework* framework,
                        BackendAdapter* backend,
                        AACServerDiscovery* discovery,
                        ServerService* serverService,
                        QWidget* parent)
     : QMainWindow(parent),
-      m_aac(aac),
+      m_framework(framework),
+      m_aac(framework->accessibilityManager()),
       m_backend(backend),
       m_discovery(discovery),
       m_serverService(serverService),
       m_stack(new QStackedWidget(this))
 {
-    m_earcons = new AACEarconRouter(m_aac, this);
+    m_earcons = m_aac->earcons();
 
     AACFocusManager* focus = m_aac->focusManager();
     focus->setWindow(this);
     connect(focus, &AACFocusManager::wrapped, this, [this]() {
-        if (m_aac->feedbackEngine())
-            m_aac->feedbackEngine()->playFocus();
+        if (m_earcons)
+            m_earcons->focusWrapped();
     });
     connect(focus, &AACFocusManager::focusChanged, this, [this]() {
         if (m_aac->modes().helpMode && !m_skipNextContextualHelp)
@@ -192,15 +193,12 @@ connect(m_backend, &BackendAdapter::userAudioFrame,
                                  channels);
 });
 
-    m_aacKeyboardScreen = new AACKeyboardScreen(m_aac, this);
+    // The same keyboard screen that AACFramework connects to prediction
+    m_aacKeyboardScreen = m_framework->keyboardScreen();
     m_stack->addWidget(m_aacKeyboardScreen);
 
 connect(m_aacKeyboardScreen, &AACKeyboardScreen::symbolSemantic,
         m_aac->predictionEngine(), &AACPredictionEngine::setSemanticContext);
-connect(m_aac->predictionEngine(),
-        &AACPredictionEngine::semanticContextChanged,
-        m_aacKeyboardScreen,
-        &AACKeyboardScreen::setSemanticHighlight);
 connect(m_aac->predictionEngine(),
         &AACPredictionEngine::semanticContextChanged,
         m_aacMainScreen,
@@ -758,8 +756,7 @@ connect(m_backend, &BackendAdapter::connectionStateChanged,
     {
         const AACModeFlags modes = m_aac->modes();
 
-        if (m_earcons && !modes.fatigueMode)
-            m_earcons->reconnectSuccess();
+        // If the connection had been lost, the backend asks for the earcon
     if (m_aac->speechEngine() && !modes.fatigueMode)
         m_aac->speechEngine()->speakNotification(tr("Connected"), SpeechPriority::System);
 
@@ -886,8 +883,7 @@ connect(m_backend, &BackendAdapter::channelUsersChanged,
 
     connect(m_inChannelScreen, &InChannelScreen::leaveChannelRequested,
             this, [this] {
-if (m_earcons) m_earcons->channelLeave();
-        m_backend->leaveChannel();
+        m_backend->leaveChannel(); // its earcon plays once we have left
         m_backend->refreshChannels();
         showScreen(Screen_ChannelList);
     });

@@ -5,8 +5,10 @@
 #include <QPushButton>
 
 ConnectingScreen::ConnectingScreen(AACAccessibilityManager* aac, QWidget* parent)
-    : AACScreen(aac, parent)
+    : AACScreenBase(aac, parent)
 {
+    setScreenTitle(tr("Connecting"));
+
     auto* layout = new QVBoxLayout(this);
 
     auto* label = new QLabel(tr("Connecting..."), this);

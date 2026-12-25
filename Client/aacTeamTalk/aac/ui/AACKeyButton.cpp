@@ -1,5 +1,6 @@
 #include "AACKeyButton.h"
 #include "AACFramework.h"
+#include "AACEarconRouter.h"
 #include "AACElementRegistry.h"
 #include "AACInputController.h"
 
@@ -115,9 +116,8 @@ bool AACKeyButton::hasLongPress() const
 
 void AACKeyButton::beginPress()
 {
-    // No click sound in fatigue mode
-    if (m_aac && !m_aac->modes().fatigueMode && m_aac->feedbackEngine())
-        m_aac->feedbackEngine()->playClick();
+    if (m_aac && m_aac->earcons())
+        m_aac->earcons()->click(); // silent in fatigue mode
 
     m_isLongPressActive = false;
     m_held = true;

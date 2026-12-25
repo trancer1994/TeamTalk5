@@ -8,6 +8,7 @@
 #include <algorithm>
 
 #include "AACFocusManager.h"
+#include "AACEarconRouter.h"
 #include "AACMessageHistoryViewer.h"
 #include "AACMessageLog.h"
 #include "UserListWidget.h"
@@ -489,10 +490,7 @@ void InChannelScreen::updateSpeakingLabel()
 
 void InChannelScreen::onUserJoined(const QString& username)
 {
-    // ⭐ Earcon (suppressed in fatigue mode)
-    if (m_aac && m_aac->feedbackEngine() && !m_aac->modes().fatigueMode) {
-        m_aac->feedbackEngine()->playUserJoin();
-    }
+    // The main window asks for the earcon
 
     // ⭐ Optional: speech announcement
     if (m_aac && m_aac->speechEngine() && !m_aac->modes().fatigueMode) {
@@ -504,10 +502,7 @@ void InChannelScreen::onUserJoined(const QString& username)
 
 void InChannelScreen::onUserLeft(const QString& username)
 {
-    // ⭐ Earcon (suppressed in fatigue mode)
-    if (m_aac && m_aac->feedbackEngine() && !m_aac->modes().fatigueMode) {
-        m_aac->feedbackEngine()->playUserLeave();
-    }
+    // The main window asks for the earcon
 
     // ⭐ Optional: speech announcement
     if (m_aac && m_aac->speechEngine() && !m_aac->modes().fatigueMode) {
@@ -595,11 +590,11 @@ void InChannelScreen::onAACMessageReceived(const AACMessage& msg)
 
     if (!mine) {
         // Earcon
-        if (m_aac->feedbackEngine() && !m_aac->modes().fatigueMode) {
+        if (m_aac->earcons()) {
             if (msg.isPrivate)
-                m_aac->feedbackEngine()->playPrivateMessage();
+                m_aac->earcons()->privateMessageReceived();
             else
-                m_aac->feedbackEngine()->playIncomingMessage();
+                m_aac->earcons()->messageReceived();
         }
 
         // Speech announcement

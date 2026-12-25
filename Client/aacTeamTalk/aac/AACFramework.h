@@ -28,7 +28,8 @@ using AAC::Core::AACProfile;
 using AAC::Core::AACProfileConfig;
 using AAC::Core::profileConfig;
 
-enum class AACEvent;
+class AACEarconRouter;
+struct AACEarconRules;
 
 enum class HapticSemantic {
     Background,   // scan ticks, low-importance pulses
@@ -38,7 +39,9 @@ enum class HapticSemantic {
 enum class SpeechPriority {
     Critical,   // errors, disconnects
     System,     // connect, reconnect, join/leave
+    Confirm,    // says that something the person chose is happening
     User,       // user text, predictions
+    Preview,    // what an item would say, before it is chosen
     Ambient     // hints, onboarding
 };
 
@@ -54,6 +57,7 @@ class QMouseEvent;
 class QPaintEvent;
 class QTextToSpeech;
 
+class AACInputController;
 class AACLayoutEngine;
 class AACFeedbackEngine;
 class AACKeyboardScreen;
@@ -65,12 +69,6 @@ class AACScreenAdapter;
 class AACConversationRecorderQtAdapter;
 class AACAudioEngine;
 class AACElementRegistry;
-class SipPuffManager;
-class SipPuffHidDevice;
-class SipPuffSerial;
-class SipPuffBle;
-class SipPuffQtDevice;
-class SipPuffThread;
 
 class AACScreenAdapter {
 public:
@@ -137,6 +135,17 @@ bool voiceOverMode = false;
 bool switchControlScanning = false;
     bool fatigueMode       = false;  // softer/shorter feedback
     bool globalFeedback    = false;  // whole-screen pulses instead of key-only
+    bool suppressPreviewInFatigue   = false;
+    bool suppressPreviewInMotorPlan = false;
+
+    // Ask "are you sure?" before these. Off unless the person turns them on, because
+    // asking could slow someone down in an emergency.
+    bool confirmEmergency   = false;
+    bool confirmDestructive = false;
+    bool confirmEmotion     = false;
+    bool emergencyConfirmed   = false; // the person has said yes
+    bool destructiveConfirmed = false;
+    bool emotionConfirmed     = false;
 
     // Keyboard / symbol helpers
     bool coreSymbolsFirst  = false;
@@ -226,17 +235,24 @@ bool switchControlDetected() const      { return m_switchControlDetected; }
     bool highContrastEnabled() const;
     bool dwellEnabled() const;
 
+    // Every earcon goes through this. The feedback engine makes the sounds, and vibrates.
+    AACEarconRouter* earcons() const { return m_earcons; }
     AACFeedbackEngine* feedbackEngine() const;
     AACSpeechEngine* speechEngine() const;
     AACMessageHistory* history() const;
     AACPredictionEngine* predictionEngine() const;
     AACVocabularyManager* vocabularyManager() const;
 AACAudioEngine* audioEngine() const { return m_audioEngine; }
+    AACLayoutEngine* layoutEngine() const { return m_layoutEngine; }
 
     // Live TalkBack update from Android (Java → C++)
     void updateTalkBackFromPlatform(bool on);
 
     AACElementRegistry* registry() const { return m_registry; }
+
+    // The one input controller for the whole app. The keyboard, sip and puff, dwell and
+    // every screen use this one, so never create another.
+    AACInputController* inputController() const { return m_inputController; }
 
     // The one focus for the whole app. Qt focus is not used.
     AACFocusManager* focusManager() const { return m_focusManager; }
@@ -321,6 +337,8 @@ bool m_globalFeedbackEnabled = false;
     static AACAccessibilityManager* s_instance;
     AACElementRegistry* m_registry = nullptr;
     AACFocusManager* m_focusManager = nullptr;
+    AACInputController* m_inputController = nullptr;
+    AACEarconRouter* m_earcons = nullptr;
 };
 
 
@@ -338,6 +356,7 @@ public:
     void applyPredictiveStrip(AACScreenAdapter* screen);
 
 AACScreenAdapter* currentScreen() const { return m_currentScreen; }
+    void forgetScreen(AACScreenAdapter* screen); // when it closes
 
 private:
     void scaleInteractiveWidget(QWidget* w, bool enabled);
@@ -353,6 +372,17 @@ class AACFeedbackEngine : public QObject
 
 public:
     AACFeedbackEngine(AACAccessibilityManager* mgr, QObject* parent = nullptr);
+
+    // Sounds are private: ask AACEarconRouter for them, through earcons()
+    void hapticSoft();
+    void hapticStrong();
+    void hapticError();
+
+signals:
+    void visualPulseRequested(int strength);
+
+private:
+    friend struct AACEarconRules;
 
     void playClick();
     void playFocus();
@@ -377,14 +407,6 @@ void playConnectionLost();
 void playConnectionRestored();
 void playServerError();
 
-    void hapticSoft();
-    void hapticStrong();
-    void hapticError();
-
-signals:
-    void visualPulseRequested(int strength);
-
-private:
     void initSounds();
     void playEffectWithFatigue(QSoundEffect& eff,
                                float normalVol = 0.9f,
@@ -426,6 +448,8 @@ public:
 
 bool shouldSpeakScanning() const;
     void speak(const QString& text);
+    void speak(const QString& text, SpeechPriority priority); // a preview never interrupts
+    bool isSpeaking() const;
 void speakNotification(const QString& text);
 void speakNotification(const QString& text, SpeechPriority p);
     void speakScanningRow(const QString& label);
@@ -506,13 +530,13 @@ public:
     // Global AAC manager (modes, profile, prediction, speech, feedback)
     AACAccessibilityManager* accessibilityManager() const { return m_accessibility; }
 
-    // Main keyboard screen
+    // The one keyboard screen. The main window shows it, and deletes it when it closes.
     AACKeyboardScreen* keyboardScreen() const { return m_keyboardScreen; }
 
-    // Earcons / feedback engine
-    AACFeedbackEngine* earcons() const
+    // Every earcon goes through this
+    AACEarconRouter* earcons() const
     {
-        return m_accessibility ? m_accessibility->feedbackEngine() : nullptr;
+        return m_accessibility ? m_accessibility->earcons() : nullptr;
     }
 
     // Speech engine (TTS)
@@ -545,21 +569,8 @@ public:
         return m_accessibility ? m_accessibility->profile() : AACProfile::CoreVocabulary;
     }
 
-    //
-    // Unified earcon routing entry point
-    //
-    void feedback(AACEvent ev);
-
 private:
     AACAccessibilityManager* m_accessibility = nullptr;
     AACKeyboardScreen*       m_keyboardScreen = nullptr;
     AACConversationRecorderQtAdapter* m_recorder = nullptr;
-
-SipPuffManager* m_sipPuffManager = nullptr;
-// --- Sip/Puff Hardware Transports ---
-SipPuffHidDevice*    m_sipPuffHid = nullptr;
-SipPuffSerial*       m_sipPuffSerial = nullptr;
-SipPuffBle*          m_sipPuffBle = nullptr;
-SipPuffQtDevice*     m_sipPuffQt = nullptr;
-SipPuffThread*       m_sipPuffThread = nullptr;
 };

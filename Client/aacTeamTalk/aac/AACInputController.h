@@ -12,11 +12,26 @@
 
 class AACAccessibilityManager;
 class AACFocusManager;
+class AACScreenAdapter;
+struct AACModeFlags;
 class AACKeyButton;
 class AACSLPOverlay;
 class QWidget;
 class QGridLayout;
 class QHBoxLayout;
+
+// How long the person has dwelt on a control. Wobbling off it loses some of that time,
+// so the dwell fades instead of starting again.
+class AACDwellClock {
+public:
+    void restart() { m_lost = 0; m_clock.restart(); }
+    qint64 elapsed() const { return m_clock.elapsed() - m_lost; }
+    void fade(double keep) { m_lost += qRound64(elapsed() * (1.0 - keep)); }
+
+private:
+    QElapsedTimer m_clock;
+    qint64 m_lost = 0;
+};
 
 // AAC‑idiomatic node abstraction (Qt‑free inside core)
 class AACNode {
@@ -90,6 +105,31 @@ public:
     void setStepScanEnabled(bool enabled);
     void setSwitchControlEnabled(bool enabled);
 
+    //
+    // Dwell with the pointer, eyes or head, on any control in the app
+    //
+    void startDwellOn(QWidget* w);
+    void stopDwellOn(QWidget* w);
+
+    // The screen people see. A dwell never carries on into the next screen.
+    void attachScreen(AACScreenAdapter* screen);
+    void detachScreen(AACScreenAdapter* screen);
+
+    //
+    // Sip and puff, and switches. These are safe to call from a device's own thread.
+    //
+    AACModeFlags modes() const;
+    void handleNext();
+    void handleActivate();
+    void handleCancel();        // the same as Escape
+    void handleEmergencyStop(); // stops dwell, scanning and speech
+
+    // Fixed meanings, for a device that doesn't use the person's sip and puff settings
+    void handleSip();
+    void handlePuff();
+    void handleSipHold();
+    void handlePuffHold();
+
 signals:
     void highlightChanged(QWidget* current);
     void activationRequested(AACKeyButton* btn);
@@ -108,7 +148,7 @@ private:
     // Qt timers wrap core clock
     QTimer m_dwellTimer;
     QTimer m_scanStepTimer;
-QElapsedTimer m_dwellElapsed;
+AACDwellClock m_dwellElapsed;
 
     //
     // Embedded AAC core (Qt‑free)
@@ -130,14 +170,7 @@ public:
             Simulation
         };
 
-        enum class ScanMode {
-            ScanOff,
-            ScanLinear,
-            ScanRowColumn,
-            ScanByGroup,
-            ScanLoop,
-            ScanBounce
-        };
+        using ScanMode = AACInputController::ScanMode; // one list of scan modes
 
         enum class SemanticGroup {
             Emotion,
@@ -155,6 +188,8 @@ public:
             QHash<SemanticGroup, int> activationsByGroup;
             int totalActivations = 0;
         };
+
+        QVector<QPair<int,int>> navigationHistory; // where the person has been, for motor plans
 
         enum class Profile {
             Default,
@@ -242,7 +277,6 @@ public:
         struct ProfileHistoryEntry {
             Profile profile;
             int totalActivations = 0;
-QVector<QPair<int,int>> navigationHistory;
             QDateTime timestamp;
         };
 
@@ -369,6 +403,7 @@ QVector<QPair<int,int>> navigationHistory;
             int politeness = 0;
             int intensity  = 0;
 int pulseStrength = 0;
+            bool isDestructive = false; // loses something, such as clearing a message
         };
 
         //
@@ -434,9 +469,14 @@ int previewPolitenessSlowMs = 80;
         };
         QVector<IntentEvent> eventLog;
 
+        // The person's settings and speech. Set by the outer class.
+        AACAccessibilityManager* m_accessibility = nullptr;
+
         //
         // Core callbacks (wired to Qt in outer class)
         //
+        std::function<bool()> isScanStepping;         // automatic scanning is running
+        std::function<void(InputIntent)> sendIntent;  // goes to the outer class
         std::function<bool()> readFocus;              // sets row and col from AACFocus
         std::function<bool(AACNode*)> focusNode;      // moves AACFocus
         std::function<void(AACNode*)> onHighlightChanged;
@@ -452,12 +492,28 @@ std::function<void(const QString&)> onSemanticPreview;
 std::function<void(const QString&)> onMotorPlanConfirm;
 std::function<void(const QVector<QPair<int,int>>&)> onMotorPlanVisualize;
 
+        // For a screen to connect to when it wants them
+        std::function<void(const QString&)> onTagEntered;
+        std::function<void(AACNode*)> onPredictionHighlighted;
+        std::function<void(AACNode*)> onMotorPlanHighlight;
+        std::function<void(const QString&)> onMotorPlanPreview;
+        std::function<void(AACNode*, SemanticGroup)> onSemanticCategoryHighlight;
+        std::function<void(AACNode*, const QString&)> onSemanticTagHighlight;
+        std::function<void(AACNode*, int)> onUrgencyHighlight;
+        std::function<void(AACNode*, int)> onPolitenessHighlight;
+        std::function<void(AACNode*)> onConfirmEmergencyRequested;
+        std::function<void(AACNode*)> onConfirmDestructiveRequested;
+        std::function<void(AACNode*)> onConfirmEmotionRequested;
+
         //
         // Core methods
         //
         void setState(ControllerState s);
         void clampPosition();
         void updateHighlight();
+        AACNode* currentNode() const;        // null if row and column are outside the layout
+        bool previewAllowed() const;
+        bool askFirst(AACNode* node);        // true if it asked "are you sure?"
         void moveLeft();
         void moveRight();
         void moveUp();
@@ -475,6 +531,7 @@ std::function<void(const QVector<QPair<int,int>>&)> onMotorPlanVisualize;
 
         void advanceScanPosition();
 
+        int groupWeight(SemanticGroup g) const;
         SemanticGroup mostUsedGroup() const;
         AACNode* mostUrgentItem() const;
 QString groupNameFor(SemanticGroup g) const {
@@ -610,6 +667,8 @@ private:
     AACNode* widgetToNode(QWidget* w);
     QWidget* nodeToWidget(AACNode* n);
 
+    void speakPreview(const QString& phrase);
+
     void rebuildCoreLayout(QGridLayout* grid,
                            QHBoxLayout* curatedStrip,
                            QHBoxLayout* controlRow);
@@ -620,6 +679,19 @@ private:
     bool focusNode(AACNode* node);
     void moveFocus(void (AACFocusManager::*step)());
     bool m_movingFocus = false;
+
+    // The control being dwelt on, and how long the pointer has been off it
+    void stopDwell();
+    bool dwellLeft();
+    void dwellOutsideLayout();
+    QPointer<QWidget> m_dwellTarget;
+    QElapsedTimer m_dwellAway;
+
+    AACScreenAdapter* m_screen = nullptr; // only compared, never used
+
+    bool onOwnThread(void (AACInputController::*step)());
+    void resumeScanning();
+    bool m_scanStopped = false; // by an emergency stop
 
 private slots:
     void onDwellTimeout();

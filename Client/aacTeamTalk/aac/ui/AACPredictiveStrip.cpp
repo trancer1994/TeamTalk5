@@ -3,6 +3,7 @@
 #include <QLabel>
 
 #include "AACFramework.h"
+#include "AACEarconRouter.h"
 #include "AACPredictionEngine.h"
 #include "AACTextBar.h"
 
@@ -215,14 +216,8 @@ connect(btn, &AACKeyButton::focused,
             // #6b — HAPTIC PULSE (if supported)
             //
 #ifdef Q_OS_ANDROID
-            QAndroidJniObject vibrator = QAndroidJniObject::callStaticObjectMethod(
-                "android/os/Vibrator", "from",
-                "(Landroid/content/Context;)Landroid/os/Vibrator;",
-                QtAndroid::androidContext().object()
-            );
-            if (vibrator.isValid()) {
-                vibrator.callMethod<void>("vibrate", "(J)V", 30LL); // 30ms pulse
-            }
+            if (m_mgr && m_mgr->feedbackEngine())
+                m_mgr->feedbackEngine()->hapticStrong();
 #endif
 
 #ifdef Q_OS_IOS
@@ -233,11 +228,10 @@ connect(btn, &AACKeyButton::focused,
 
 
             //
-            // #6c — SYNTHETIC CLICK SOUND (no WAV file)
+            // #6c — CLICK SOUND (once, the button may have clicked already)
             //
-            if (m_mgr && m_mgr->feedbackEngine()) {
-                m_mgr->feedbackEngine()->playClickTone();  // <-- You add this helper
-            }
+            if (m_mgr && m_mgr->earcons())
+                m_mgr->earcons()->activate();
 
                         emit suggestionChosen(word);
                         if (m_mgr && m_mgr->predictionEngine()) {

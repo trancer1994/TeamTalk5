@@ -159,8 +159,6 @@ set (AAC_SOURCES
   aac/ui/AACPredictiveStrip.h
   aac/ui/AACReplayLastNScreen.cpp
   aac/ui/AACReplayLastNScreen.h
-  aac/ui/AACScreen.cpp
-  aac/ui/AACScreen.h
   aac/ui/AACScreenBase.cpp
   aac/ui/AACScreenBase.h
   aac/ui/AACSemanticTimelineScreen.cpp
@@ -259,6 +257,8 @@ target_link_libraries (${AAC_TARGET} PRIVATE
   hidapi::hidapi)
 
 if (WIN32)
+  # Qt 6 headers don't work with the min and max macros in windows.h
+  target_compile_definitions (${AAC_TARGET} PRIVATE NOMINMAX)
   # Gamepad haptics (Windows.Gaming.Input)
   target_link_libraries (${AAC_TARGET} PRIVATE windowsapp)
 elseif (APPLE)

@@ -1,97 +1,122 @@
 #pragma once
-#include <QObject>
 #include <QElapsedTimer>
-#include "aac/AACFramework.h"
+#include <QHash>
+#include <QList>
+#include <QObject>
+#include <QTimer>
 
-// -------------------------
-// Event + Priority enums
-// -------------------------
+class AACAccessibilityManager;
 
 enum class AACEvent {
     None,
     NavigateForward,
     NavigateBack,
     FocusInitialised,
+    FocusWrapped,
+    Click,
     Activate,
     Confirm,
+    Adjust,
+    ModeChange,
+    SafetyChange,
     Error,
     MessageReceived,
+    PrivateMessageReceived,
+    MessageSent,
     ChannelJoin,
     ChannelLeave,
     UserJoin,
     UserLeave,
+    TransmitOn,
+    TransmitOff,
+    ConnectionLost,
     ReconnectAttempt,
     ReconnectFailed,
     ReconnectSuccess,
-    MessageSent,     // NEW
     Help
 };
 
+// Most important first
 enum class AACPriority {
-    High,       // Errors
+    High,       // Errors + connection lost
     Help,       // Help earcon
-    Medium,     // Confirm
+    Medium,     // Confirm + talking on or off
     Nav,        // Navigation + reconnect
-    Low,        // Activation + message sent
-    VeryLow     // Focus + message received + join/leave
+    Low,        // Activation + changes + message sent
+    VeryLow,    // Messages received + join and leave
+    Tick        // Key clicks + focus
 };
 
-// -------------------------
-// Router class
-// -------------------------
-
+// Every earcon in the app goes through here. This decides which one plays and when, and
+// AACFeedbackEngine makes the sound. There is one, in AACAccessibilityManager, so never
+// create another.
 class AACEarconRouter : public QObject
 {
     Q_OBJECT
 public:
-    explicit AACEarconRouter(AACFramework* aac, QObject* parent = nullptr);
+    explicit AACEarconRouter(AACAccessibilityManager* aac, QObject* parent = nullptr);
 
     // Navigation
-    void navForward();
-    void navBack();
+    void navForward()        { play(AACEvent::NavigateForward); }
+    void navBack()           { play(AACEvent::NavigateBack); }
 
     // Focus
-    void focusInit();
+    void focusInit()         { play(AACEvent::FocusInitialised); }
+    void focusWrapped()      { play(AACEvent::FocusWrapped); }
 
-    // Activation
+    // Pressing and choosing. A press clicks once, even if what it does also calls activate().
+    void click();
     void activate();
+    void confirm()           { play(AACEvent::Confirm); }
 
-    // Confirmation
-    void confirm();
+    // Settings
+    void adjust()            { play(AACEvent::Adjust); }
+    void modeChange()        { play(AACEvent::ModeChange); }
+    void safetyChange()      { play(AACEvent::SafetyChange); }
 
-    // Errors
-    void error();
+    void error()             { play(AACEvent::Error); }
 
     // Messaging
-    void messageReceived();
-    void messageSent();     // NEW
+    void messageReceived()        { play(AACEvent::MessageReceived); }
+    void privateMessageReceived() { play(AACEvent::PrivateMessageReceived); }
+    void messageSent()            { play(AACEvent::MessageSent); }
 
     // Channel events
-    void channelJoin();
-    void channelLeave();
-    void userJoin();
-    void userLeave();
+    void channelJoin()       { play(AACEvent::ChannelJoin); }
+    void channelLeave()      { play(AACEvent::ChannelLeave); }
+    void userJoin()          { play(AACEvent::UserJoin); }
+    void userLeave()         { play(AACEvent::UserLeave); }
 
-    // Reconnect events
-    void reconnectAttempt();
-    void reconnectFailed();
-    void reconnectSuccess();
+    // Talking
+    void transmitOn()        { play(AACEvent::TransmitOn); }
+    void transmitOff()       { play(AACEvent::TransmitOff); }
 
-    // Help
-    void help();
+    // Connection
+    void connectionLost()    { play(AACEvent::ConnectionLost); }
+    void reconnectAttempt()  { play(AACEvent::ReconnectAttempt); }
+    void reconnectFailed()   { play(AACEvent::ReconnectFailed); }
+    void reconnectSuccess()  { play(AACEvent::ReconnectSuccess); }
+
+    // Always plays at once
+    void help()              { play(AACEvent::Help); }
 
 private:
-    bool shouldSuppress(AACEvent ev, int minIntervalMs);
-    bool priorityAllows(AACPriority p);
-    void play(AACEvent ev, AACPriority p);
+    bool play(AACEvent ev); // true if it was heard now
+    qint64 waitFor(AACPriority p) const; // 0 when it can play now
+    void playWaiting();
+    void sound(AACEvent ev);
 
-private:
-    AACFramework* m_aac;
-    QElapsedTimer m_timer;
+    AACAccessibilityManager* m_aac = nullptr;
+    QElapsedTimer m_clock;
+    QHash<AACEvent, qint64> m_lastHeard;
 
-    AACEvent m_lastEvent = AACEvent::None;
-    qint64 m_lastTimeMs = 0;
+    bool m_heardAny = false;
+    AACPriority m_lastPriority = AACPriority::Tick;
+    qint64 m_lastTime = 0;
 
-    AACPriority m_lastPriority = AACPriority::VeryLow;
-    qint64 m_lastPriorityTimeMs = 0;
+    // News that arrived during a more important sound. It plays straight afterwards.
+    QList<AACEvent> m_waiting;
+    QTimer m_waitTimer;
+
+    QElapsedTimer m_sinceClick;
 };

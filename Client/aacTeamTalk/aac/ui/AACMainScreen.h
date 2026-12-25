@@ -13,7 +13,7 @@ class PredictiveStrip;
 class AACKeyButton;
 class AACMessageHistoryViewerQtAdapter;
 
-class AACMainScreen : public AACScreenBase, public AACScreenAdapter
+class AACMainScreen : public AACScreenBase
 {
     Q_OBJECT
 public:

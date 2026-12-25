@@ -1,6 +1,6 @@
 #pragma once
 #include <QObject>
-#include <QAudioOutput>
+#include <QAudioSink>
 #include <QBuffer>
 
 class AACAudioEngine : public QObject
@@ -16,6 +16,6 @@ public:
     void resume();
 
 private:
-    QAudioOutput* m_output = nullptr;
+    QAudioSink*   m_output = nullptr;
     QBuffer*      m_buffer = nullptr;
 };

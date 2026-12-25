@@ -1,6 +1,7 @@
 #include "AACSettingsPanel.h"
 #include "AACToggle.h"
 #include "AACKeyButton.h"
+#include "AACEarconRouter.h"
 #include "AACFramework.h"
 #include "AACFramework.h"
 #include "AACFramework.h"
@@ -79,10 +80,10 @@ void AACSettingsPanel::buildFooter()
 
 void AACSettingsPanel::onApply()
 {
-    auto* fb = m_mgr->feedback();
+    auto* fb = m_mgr->feedbackEngine();
     auto* speech = m_mgr->speechEngine();
 
-    fb->playAdjust();
+    m_mgr->earcons()->adjust();
     fb->hapticStrong();
 
     speech->speakNotification(tr("Settings saved"));
@@ -92,10 +93,10 @@ void AACSettingsPanel::onApply()
 
 void AACSettingsPanel::onCancel()
 {
-    auto* fb = m_mgr->feedback();
+    auto* fb = m_mgr->feedbackEngine();
     auto* speech = m_mgr->speechEngine();
 
-    fb->playAdjust();
+    m_mgr->earcons()->adjust();
     fb->hapticSoft();
 
     speech->speakNotification(tr("Changes cancelled"));

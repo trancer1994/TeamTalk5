@@ -11,8 +11,10 @@ class AACEarconRouter;
 class AACConversationRecorderViewer;
 class AACScreenBase;
 class AACScreenAdapter;
+class AACFramework;
 class AACAccessibilityManager;
 class BackendAdapter;
+class SipPuffManager;
 class AACServerDiscovery;
 class ServerService;
 
@@ -40,7 +42,7 @@ class AACMainWindow : public QMainWindow
 {
     Q_OBJECT
 public:
-    explicit AACMainWindow(AACAccessibilityManager* aac,
+    explicit AACMainWindow(AACFramework* framework,
                         BackendAdapter* backend,
                         AACServerDiscovery* discovery,
                         ServerService* serverService,
@@ -86,7 +88,9 @@ void onSendToUser(const AACMessage& msg);
 void onSpeakMessage(const AACMessage& msg);
 
     // Core services
+    AACFramework*            m_framework = nullptr;
     AACAccessibilityManager* m_aac = nullptr;
+    SipPuffManager*          m_inputManager = nullptr; // sip and puff, into the shared input controller
     BackendAdapter*          m_backend = nullptr;
     AACServerDiscovery*      m_discovery = nullptr;
     ServerService*           m_serverService = nullptr;

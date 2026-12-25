@@ -1,16 +1,150 @@
 #include "AACScreenBase.h"
 #include "AACFramework.h"
+#include "AACEarconRouter.h"
 #include "AACElementRegistry.h"
 #include "AACFocusManager.h"
+#include "AACInputController.h"
+#include <QGraphicsOpacityEffect>
 #include <QKeyEvent>
+#include <QLayout>
+#include <QPropertyAnimation>
 
 AACScreenBase::AACScreenBase(AACAccessibilityManager* aac,
                              QWidget* parent)
     : QWidget(parent)
     , m_aac(aac)
+    , m_manager(aac)
 {
     setObjectName("AACScreenBase");
 setFocusPolicy(Qt::NoFocus);
+}
+
+AACScreenBase::~AACScreenBase()
+{
+    closeForAAC();
+}
+
+void AACScreenBase::registerInteractive(QWidget* w, bool primary)
+{
+    if (!w)
+        return;
+    if (!m_registered.contains(w))
+        m_registered << w;
+    if (primary && !m_registeredPrimary.contains(w))
+        m_registeredPrimary << w;
+    w->installEventFilter(this);
+}
+
+static QList<QWidget*> stillThere(const QList<QPointer<QWidget>>& controls)
+{
+    QList<QWidget*> out;
+    for (const auto& w : controls)
+        if (w)
+            out << w;
+    return out;
+}
+
+QList<QWidget*> AACScreenBase::interactiveWidgets() const
+{
+    return stillThere(m_registered);
+}
+
+QList<QWidget*> AACScreenBase::primaryWidgets() const
+{
+    return stillThere(m_registeredPrimary);
+}
+
+QLayout* AACScreenBase::rootLayout() const
+{
+    return layout();
+}
+
+void AACScreenBase::applyVisualPulse(int strength)
+{
+    applyVisualPulseTo(this, strength);
+}
+
+void AACScreenBase::applyVisualPulseTo(QWidget* target, int strength)
+{
+    if (!target)
+        return;
+
+    const int duration = (strength == 1 ? 80 : strength == 2 ? 120 : 160);
+
+    auto* eff = new QGraphicsOpacityEffect(target);
+    target->setGraphicsEffect(eff);
+
+    auto* anim = new QPropertyAnimation(eff, "opacity");
+    anim->setParent(eff);
+    anim->setDuration(duration);
+    anim->setStartValue(0.0);
+    anim->setEndValue(1.0);
+    anim->setEasingCurve(QEasingCurve::OutQuad);
+
+    connect(anim, &QPropertyAnimation::finished, eff, &QObject::deleteLater);
+    anim->start(QAbstractAnimation::DeleteWhenStopped);
+}
+
+bool AACScreenBase::eventFilter(QObject* obj, QEvent* event)
+{
+    auto* w = qobject_cast<QWidget*>(obj);
+    AACInputController* input = m_manager ? m_manager->inputController() : nullptr;
+    if (w && input) {
+        if (event->type() == QEvent::Enter)
+            input->startDwellOn(w);
+        else if (event->type() == QEvent::Leave)
+            input->stopDwellOn(w);
+    }
+    return QWidget::eventFilter(obj, event);
+}
+
+void AACScreenBase::openForAAC()
+{
+    if (!m_manager)
+        return;
+    // Screens that list their own controls get dwell too
+    for (QWidget* w : interactiveWidgets())
+        if (w)
+            w->installEventFilter(this);
+    if (m_manager->inputController())
+        m_manager->inputController()->attachScreen(this);
+    if (m_manager->layoutEngine())
+        m_manager->layoutEngine()->applyLayout(this);
+}
+
+void AACScreenBase::closeForAAC()
+{
+    if (!m_manager)
+        return;
+    if (m_manager->inputController())
+        m_manager->inputController()->detachScreen(this);
+    if (m_manager->layoutEngine())
+        m_manager->layoutEngine()->forgetScreen(this);
+}
+
+void AACScreenBase::showEvent(QShowEvent* e)
+{
+    QWidget::showEvent(e);
+    openForAAC();
+}
+
+void AACScreenBase::hideEvent(QHideEvent* e)
+{
+    QWidget::hideEvent(e);
+    const bool wasCurrent = m_manager && m_manager->layoutEngine()
+                            && m_manager->layoutEngine()->currentScreen() == this;
+    closeForAAC();
+    if (!wasCurrent)
+        return;
+
+    // A screen inside another, such as the message history, gives way to the one around it
+    for (QWidget* w = parentWidget(); w; w = w->parentWidget()) {
+        if (auto* outer = qobject_cast<AACScreenBase*>(w)) {
+            if (outer->isVisible())
+                outer->openForAAC();
+            return;
+        }
+    }
 }
 
 void AACScreenBase::setScreenTitle(const QString& title)
@@ -78,7 +212,7 @@ m_aac->speechEngine()->speak(help);
             return;
 
         if (m_aac->earcons())
-            m_aac->earcons()->back();
+            m_aac->earcons()->navBack();
 
         emit requestTitleChange(QString());
         return;

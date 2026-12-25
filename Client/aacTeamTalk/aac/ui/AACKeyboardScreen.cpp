@@ -249,7 +249,7 @@ AACKeyboardScreen::AACKeyboardScreen(AACAccessibilityManager* accessibility,
     : QWidget(parent)
     , m_accessibility(accessibility)
 {
-m_inputController = new AACInputController(m_accessibility, this);
+    m_inputController = m_accessibility->inputController(); // shared by the whole app
 
     populateLettersRows();
     populateNumbersRows();

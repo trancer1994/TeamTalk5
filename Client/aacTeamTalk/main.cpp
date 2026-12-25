@@ -117,7 +117,7 @@ int main(int argc, char* argv[])
     ServerService serverService;
 
     // Opens the setup screens itself when no profile has been configured
-    AACMainWindow window(framework.accessibilityManager(), &backend,
+    AACMainWindow window(&framework, &backend,
                          &discovery, &serverService);
 
     // BackendAdapter has to be asked for new TeamTalk events

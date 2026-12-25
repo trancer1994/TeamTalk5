@@ -1,16 +1,16 @@
-#include <QAndroidJniObject>
-#include <QtAndroid>
+#include <QCoreApplication>
+#include <QJniObject>
 
 namespace HapticBackend_Android {
 
 bool perform(int strength)
 {
-    QAndroidJniObject ctx = QtAndroid::androidContext();
+    auto ctx = QNativeInterface::QAndroidApplication::context();
     if (!ctx.isValid())
         return false;
 
     // 1. Vibrator capability
-    jboolean hasVib = QAndroidJniObject::callStaticMethod<jboolean>(
+    jboolean hasVib = QJniObject::callStaticMethod<jboolean>(
         "org/aacframework/HapticHelper",
         "hasVibrator",
         "(Landroid/content/Context;)Z",
@@ -21,7 +21,7 @@ bool perform(int strength)
         return false;   // fallback needed
 
     // 2. TalkBack detection
-    jboolean talkback = QAndroidJniObject::callStaticMethod<jboolean>(
+    jboolean talkback = QJniObject::callStaticMethod<jboolean>(
         "org/aacframework/HapticHelper",
         "isTalkBackEnabled",
         "(Landroid/content/Context;)Z",
@@ -29,7 +29,7 @@ bool perform(int strength)
     );
 
     // 3. Deliver vibration using the Java helper
-    jboolean delivered = QAndroidJniObject::callStaticMethod<jboolean>(
+    jboolean delivered = QJniObject::callStaticMethod<jboolean>(
         "org/aacframework/HapticHelper",
         "performHaptic",
         "(Landroid/content/Context;I)Z",

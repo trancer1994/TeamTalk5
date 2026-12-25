@@ -12,6 +12,7 @@
 #include <QDomDocument>
 #include <QDir>
 #include <QUrlQuery>
+#include <QRegularExpression>
 
 extern NonDefaultSettings* ttSettings;
 
@@ -364,7 +365,7 @@ bool ServerService::exportTTFileMultiple(const QString& dir, const QList<ServerI
         QString safeName = info.name;
         if (safeName.isEmpty())
             safeName = QStringLiteral("Server");
-        safeName.replace(QRegExp("[^A-Za-z0-9_-]"), "_");
+        safeName.replace(QRegularExpression("[^A-Za-z0-9_-]"), "_");
 
         QString filePath = d.filePath(safeName + QStringLiteral(".tt"));
         QFile file(filePath);

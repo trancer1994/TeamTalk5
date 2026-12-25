@@ -1,6 +1,7 @@
 #include "BackendAdapter.h"
 #include "aac/core/AACMessageCodec.h"
 #include "AACFramework.h"
+#include "AACEarconRouter.h"
 #include "utilsound.h"
 #include "utiltt.h"
 #include <QCoreApplication>
@@ -116,9 +117,8 @@ void BackendAdapter::onLoggedIn()
     }
 
     if (std::exchange(m_connectionLost, false) &&
-        m_aacFramework && m_aacFramework->earcons() &&
-        !m_aacFramework->modes().fatigueMode)
-        m_aacFramework->earcons()->playConnectionRestored();
+        m_aacFramework && m_aacFramework->earcons())
+        m_aacFramework->earcons()->reconnectSuccess();
 
     emit connectionStateChanged(ConnectionState::Connected);
 }
@@ -137,9 +137,8 @@ void BackendAdapter::connectionEnded(const QString& reason)
     m_connectionLost = true;
     forgetServer();
 
-    if (m_aacFramework && m_aacFramework->earcons() &&
-        !m_aacFramework->modes().fatigueMode)
-        m_aacFramework->earcons()->playConnectionLost();
+    if (m_aacFramework && m_aacFramework->earcons())
+        m_aacFramework->earcons()->connectionLost();
 
     reportError(reason);
     emit connectionStateChanged(ConnectionState::Disconnected);
@@ -295,10 +294,6 @@ void BackendAdapter::onUserJoined(const User& user)
         if (TT_GetChannel(m_tt, user.nChannelID, &channel))
             m_sound->enterChannel(channel);
 
-        if (m_aacFramework && m_aacFramework->earcons() &&
-            !m_aacFramework->modes().fatigueMode)
-            m_aacFramework->earcons()->playUserJoin();
-
         // If somebody moved us, there is no command to wait for
         m_joinedChannel = true;
         if (m_joinCommand == 0)
@@ -360,9 +355,8 @@ void BackendAdapter::onUserLeft(const User& user, int channelId)
 
     // Joining another channel also leaves this one
     if (reason.isEmpty() && (m_leaveCommand > 0 || m_joinCommand > 0)) {
-        if (m_leaveCommand > 0 && m_aacFramework && m_aacFramework->earcons() &&
-            !m_aacFramework->modes().fatigueMode)
-            m_aacFramework->earcons()->playUserLeave();
+        if (m_leaveCommand > 0 && m_aacFramework && m_aacFramework->earcons())
+            m_aacFramework->earcons()->channelLeave();
 
         emit channelEvent({ChannelEventType::Left, channelId});
         return;
@@ -428,14 +422,11 @@ void BackendAdapter::setTransmitEnabled(bool enabled)
     log(QString("Transmit %1").arg(enabled ? "ON" : "OFF"));
 
     // AAC feedback for transmit on/off
-    if (m_aacFramework &&
-        m_aacFramework->earcons() &&
-        !m_aacFramework->modes().fatigueMode)
-    {
+    if (m_aacFramework && m_aacFramework->earcons()) {
         if (enabled)
-            m_aacFramework->earcons()->playTransmitOn();
+            m_aacFramework->earcons()->transmitOn();
         else
-            m_aacFramework->earcons()->playTransmitOff();
+            m_aacFramework->earcons()->transmitOff();
     }
 
     emit transmitStateChanged(enabled);

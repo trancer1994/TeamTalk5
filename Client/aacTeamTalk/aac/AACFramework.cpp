@@ -1,14 +1,11 @@
 #include "AACFramework.h"
 #include "AACFocusManager.h"
+#include "AACInputController.h"
 #include "AACKeyButton.h"
 #include "AACElementRegistry.h"
+#include "AACEarconRouter.h"
+#include "AACScreenBase.h"
 #include "AACConversationRecorderQtAdapter.h"
-#include "aac/backend/Hardware/SipPuffHidDevice.h"
-#include "aac/backend/Hardware/SipPuffSerial.h"
-#include "aac/backend/Hardware/SipPuffBle.h"
-#include "aac/backend/Hardware/SipPuffQtDevice.h"
-#include "aac/backend/Hardware/SipPuffThread.h"
-#include "aac/backend/Hardware/SipPuffManager.h"
 
 #include <QSettings>
 #include <QTextToSpeech>
@@ -56,6 +53,7 @@ AACAccessibilityManager::AACAccessibilityManager(QObject* parent)
 
     m_layoutEngine      = new AACLayoutEngine(this, this);
     m_feedbackEngine    = new AACFeedbackEngine(this, this);
+    m_earcons           = new AACEarconRouter(this, this);
     m_speechEngine      = new AACSpeechEngine(this, this);
     m_history           = new AACMessageHistory(this, this);
     m_vocabularyManager = new AACVocabularyManager(this);
@@ -63,6 +61,9 @@ AACAccessibilityManager::AACAccessibilityManager(QObject* parent)
 
     m_predictionEngine  = new AACPredictionEngine(this, this);
 m_audioEngine = new AACAudioEngine(this);
+
+    // Uses the focus manager and speech, so it comes after them
+    m_inputController = new AACInputController(this, this);
 
     connect(m_speechEngine, &AACSpeechEngine::speechStarted,
             this, &AACAccessibilityManager::speechStarted);
@@ -247,9 +248,9 @@ void AACAccessibilityManager::attachToAppLifecycle(QObject* app)
     connect(app, &QGuiApplication::applicationStateChanged,
             this, [this](Qt::ApplicationState state) {
         if (state == Qt::ApplicationActive) {
-            QAndroidJniObject ctx = QtAndroid::androidContext();
+            auto ctx = QNativeInterface::QAndroidApplication::context();
 
-            jboolean tb = QAndroidJniObject::callStaticMethod<jboolean>(
+            jboolean tb = QJniObject::callStaticMethod<jboolean>(
                 "org/aacframework/HapticHelper",
                 "isTalkBackEnabled",
                 "(Landroid/content/Context;)Z",
@@ -634,7 +635,7 @@ void AACAccessibilityManager::onVisualPulseRequested(int strength)
     if (!m_layoutEngine)
         return;
 
-    AACScreen* screen = m_layoutEngine->currentScreen();
+    auto* screen = dynamic_cast<AACScreenBase*>(m_layoutEngine->currentScreen());
     if (!screen)
         return;
 
@@ -703,8 +704,7 @@ void AACLayoutEngine::applyLayout(AACScreenAdapter* screen)
     if (modes.oneHandLayout)
         applyOneHandLayout(screen);
 
-    if (modes.ultraMinimal)
-        applyUltraMinimal(screen);
+    applyUltraMinimal(screen); // also brings controls back when it is off
 
     if (modes.predictiveStrip)
         applyPredictiveStrip(screen);
@@ -761,6 +761,14 @@ key->setSemanticPulse(pulse);
         key->setSemanticHighlighted(false, QColor());
     }
 }
+}
+
+void AACLayoutEngine::forgetScreen(AACScreenAdapter* screen)
+{
+    if (m_currentScreen == screen)
+        m_currentScreen = nullptr;
+}
+
 void AACLayoutEngine::applyLargeTargets(AACScreenAdapter* screen)
 {
     const bool enabled = m_mgr->modes().largeTargets;
@@ -789,16 +797,25 @@ if (m_mgr->modes().oneHandLayout) {
 
 void AACLayoutEngine::applyUltraMinimal(AACScreenAdapter* screen)
 {
+    static const char* const hiddenHere = "aacHiddenByUltraMinimal";
     const bool enabled = m_mgr->modes().ultraMinimal;
-    if (!enabled)
-        return;
 
     const QList<QWidget*> primary = screen->primaryWidgets();
     const QSet<QWidget*> primarySet(primary.begin(), primary.end());
 
     for (QWidget* w : screen->interactiveWidgets()) {
-        if (!primarySet.contains(w))
-            w->setVisible(false);
+        if (!w)
+            continue;
+        if (enabled && !primarySet.contains(w)) {
+            if (!w->isHidden()) {
+                w->setProperty(hiddenHere, true);
+                w->setVisible(false);
+            }
+        } else if (w->property(hiddenHere).toBool()) {
+            // Only bring back what this mode hid
+            w->setProperty(hiddenHere, QVariant());
+            w->setVisible(true);
+        }
     }
 }
 
@@ -818,23 +835,42 @@ void AACLayoutEngine::scaleInteractiveWidget(QWidget* w, bool enabled)
     if (!isButton)
         return;
 
+    // Layout runs every time a screen opens, so always work from the control's own size
+    static const char* const ownFont = "aacOwnFontSize";
+    static const char* const ownMinimum = "aacOwnMinimumSize";
+    const bool enlarged = w->property(ownFont).isValid();
+    if (enabled == enlarged)
+        return;
+
+    QFont f = w->font();
     if (enabled) {
-        w->setMinimumSize(AAC_MIN_TARGET, AAC_MIN_TARGET);
-        QFont f = w->font();
-        f.setPointSizeF(f.pointSizeF() * AAC_FONT_SCALE);
-        w->setFont(f);
+        w->setProperty(ownFont, f.pointSizeF());
+        w->setProperty(ownMinimum, w->minimumSize());
+        w->setMinimumSize(w->minimumSize().expandedTo(QSize(AAC_MIN_TARGET, AAC_MIN_TARGET)));
+        if (f.pointSizeF() > 0)
+            f.setPointSizeF(f.pointSizeF() * AAC_FONT_SCALE);
     } else {
-        w->setMinimumSize(0, 0);
-        QFont f = w->font();
-        f.setPointSizeF(f.pointSizeF() / AAC_FONT_SCALE);
-        w->setFont(f);
+        w->setMinimumSize(w->property(ownMinimum).toSize());
+        if (w->property(ownFont).toReal() > 0)
+            f.setPointSizeF(w->property(ownFont).toReal());
+        w->setProperty(ownFont, QVariant());
+        w->setProperty(ownMinimum, QVariant());
     }
+    w->setFont(f);
 }
 
 void AACLayoutEngine::scaleLayout(QLayout* lay, bool enabled)
 {
     if (!lay)
         return;
+
+    // Start from the screen's own spacing each time, so nothing adds up
+    static const char* const ownSpacing = "aacOwnSpacing";
+    static const char* const ownMargins = "aacOwnMargins";
+    if (!lay->property(ownSpacing).isValid()) {
+        lay->setProperty(ownSpacing, lay->spacing());
+        lay->setProperty(ownMargins, QVariant::fromValue(lay->contentsMargins()));
+    }
 
     if (enabled) {
         lay->setSpacing(AAC_MIN_SPACING);
@@ -845,8 +881,8 @@ void AACLayoutEngine::scaleLayout(QLayout* lay, bool enabled)
             AAC_MIN_SPACING
         );
     } else {
-        lay->setSpacing(8);
-        lay->setContentsMargins(8, 8, 8, 8);
+        lay->setSpacing(lay->property(ownSpacing).toInt());
+        lay->setContentsMargins(lay->property(ownMargins).value<QMargins>());
     }
 }
 
@@ -1498,6 +1534,19 @@ void AACSpeechEngine::speak(const QString& text)
     }
 }
 
+void AACSpeechEngine::speak(const QString& text, SpeechPriority priority)
+{
+    if (priority == SpeechPriority::Preview && isSpeaking())
+        return;
+    speak(text);
+}
+
+bool AACSpeechEngine::isSpeaking() const
+{
+    return m_tts && (m_tts->state() == QTextToSpeech::Speaking
+                     || m_tts->state() == QTextToSpeech::Synthesizing);
+}
+
 void AACSpeechEngine::speakNotification(const QString& text)
 {
     if (!m_tts)
@@ -1868,25 +1917,8 @@ AACFramework::AACFramework(QObject* parent)
     : QObject(parent)
 {
     m_accessibility = new AACAccessibilityManager(this);
-    AACInputController* controller = new AACInputController();
 
-    m_sipPuffManager = new SipPuffManager(controller, this);
-
-    m_sipPuffManager->activate(SipPuffTransport::Ble);
-    m_sipPuffManager->activate(SipPuffTransport::Hid);
-    m_sipPuffManager->activate(SipPuffTransport::Thread);
-    m_sipPuffManager->activate(SipPuffTransport::Serial);
-    m_sipPuffManager->activate(SipPuffTransport::QtDevice);
-
-    // --- Sip/Puff Hardware Transports ---
-    m_sipPuffHid    = new SipPuffHidDevice(controller);
-    m_sipPuffSerial = new SipPuffSerial(controller);
-    m_sipPuffBle    = new SipPuffBle(controller);
-    m_sipPuffQt     = new SipPuffQtDevice(controller);
-    m_sipPuffThread = new SipPuffThread(controller);
-
-    m_sipPuffThread->start();
-
+    // The app has one keyboard screen. The main window shows this one.
     m_keyboardScreen = new AACKeyboardScreen(m_accessibility);
     m_recorder      = new AACConversationRecorderQtAdapter(m_accessibility, this);
 
@@ -1919,7 +1951,7 @@ AACFramework::AACFramework(QObject* parent)
             &AACKeyboardScreen::characterTyped,
             m_accessibility->predictionEngine(),
             &AACPredictionEngine::onCharacterTyped);
-}
+
 // --------------------------------------------------------
 // Modes → keyboard (core symbols / curated strip dwell)
 // --------------------------------------------------------
@@ -1935,3 +1967,4 @@ connect(m_accessibility, &AACAccessibilityManager::modesChanged,
             m_keyboardScreen->setCoreSymbolsFirst(modes.coreSymbolsFirst);
             m_keyboardScreen->setCuratedStripDwellEnabled(modes.curatedStripDwell);
         });
+}

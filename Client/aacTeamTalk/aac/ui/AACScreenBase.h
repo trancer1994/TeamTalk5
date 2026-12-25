@@ -1,18 +1,21 @@
 #pragma once
 #include <QWidget>
+#include <QList>
+#include <QPointer>
 #include <QKeyEvent>
 #include <QString>
 
-class AACAccessibilityManager;
+#include "AACFramework.h"
 
-class AACScreenBase : public QWidget
+// The base of every AAC screen: its title, help keys, controls, dwell and visual pulses.
+class AACScreenBase : public QWidget, public AACScreenAdapter
 {
     Q_OBJECT
 public:
     explicit AACScreenBase(AACAccessibilityManager* aac,
                            QWidget* parent = nullptr);
 
-    virtual ~AACScreenBase() = default;
+    ~AACScreenBase() override;
 
     // Title handling
     void setScreenTitle(const QString& title);
@@ -26,10 +29,30 @@ public:
         return QString();
     }
 
+    // AACScreenAdapter. Screens can list their own controls instead of registering them.
+    QList<QWidget*> interactiveWidgets() const override;
+    QList<QWidget*> primaryWidgets() const override;
+    QLayout* rootLayout() const override;
+    QWidget* predictiveStripContainer() const override { return nullptr; }
+
+    // Pulses the whole screen, or one control on it
+    void applyVisualPulse(int strength);
+    void applyVisualPulseTo(QWidget* target, int strength);
+
 signals:
     void requestTitleChange(const QString& title);
 
 protected:
+    // Adds a control to this screen. Primary ones stay in Ultra-Minimal Mode.
+    void registerInteractive(QWidget* w, bool primary = false);
+
+    // Pointing at a control starts dwell, and moving away stops it
+    bool eventFilter(QObject* obj, QEvent* event) override;
+
+    // Tells the controller and the layout which screen is open
+    void showEvent(QShowEvent* e) override;
+    void hideEvent(QHideEvent* e) override;
+
     // Global key handling (F‑keys, Escape, scanning/dwell gating)
     void keyPressEvent(QKeyEvent* e) override;
     bool event(QEvent* ev) override;
@@ -41,4 +64,12 @@ protected:
 
     AACAccessibilityManager* m_aac = nullptr;
     QString m_title;
+
+private:
+    void openForAAC();
+    void closeForAAC();
+
+    QPointer<AACAccessibilityManager> m_manager; // may close before the screen does
+    QList<QPointer<QWidget>> m_registered;
+    QList<QPointer<QWidget>> m_registeredPrimary;
 };

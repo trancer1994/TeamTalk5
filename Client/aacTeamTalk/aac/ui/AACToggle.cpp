@@ -1,5 +1,6 @@
 #include "AACToggle.h"
 #include "AACFramework.h"
+#include "AACEarconRouter.h"
 #include <QAccessible>
 #include <QMetaMethod>
 #include <QStyle>
@@ -109,23 +110,24 @@ void AACToggle::applyVisualState()
 void AACToggle::playFeedbackOnConfirm(bool newState)
 {
     auto* fb = m_mgr->feedbackEngine();
+    auto* earcons = m_mgr->earcons();
 
     switch (m_role) {
     case AACRoleHelper::AACRole::SafetyToggle:
-        fb->playConnectionLost();
+        earcons->safetyChange();
         fb->hapticError();
         break;
 
     case AACRoleHelper::AACRole::TransportToggle:
         if (newState)
-            fb->playTransmitOn();
+            earcons->transmitOn();
         else
-            fb->playTransmitOff();
+            earcons->transmitOff();
         fb->hapticStrong();
         break;
 
     default:
-        fb->playAdjust();
+        earcons->adjust();
         fb->hapticSoft();
         break;
     }

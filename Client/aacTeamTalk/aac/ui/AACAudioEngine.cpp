@@ -19,7 +19,7 @@ void AACAudioEngine::playPcm(const QByteArray& pcm, int sampleRate, int channels
     fmt.setChannelCount(channels);
     fmt.setSampleFormat(QAudioFormat::Int16);
 
-    m_output = new QAudioOutput(fmt, this);
+    m_output = new QAudioSink(fmt, this);
 
     // Fatigue‑mode shaping (simple, AAC‑friendly)
     const qreal normalVolume  = 0.9;
