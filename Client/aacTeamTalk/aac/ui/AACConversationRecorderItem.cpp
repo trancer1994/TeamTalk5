@@ -33,8 +33,8 @@ setStyleSheet(QString("color: %1; background-color: %2")
 
     //
     // AACKeyButton activation semantics:
-    // - activated        = primary action (details)
-    // - longActivated    = replay audio
+    // - keyActivated     = primary action (details)
+    // - longPressed      = replay audio
     // - doubleActivated  = export conversation
     //
 
@@ -42,7 +42,7 @@ setStyleSheet(QString("color: %1; background-color: %2")
         emit requestDetails(m_event);
     });
 
-    connect(this, &AACKeyButton::longActivated, this, [this]() {
+    connect(this, &AACKeyButton::longPressed, this, [this]() {
         emit requestPlay();
     });
 

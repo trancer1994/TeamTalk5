@@ -14,7 +14,7 @@ public:
                     QWidget* parent = nullptr);
 
 public:
-void setHighlighted(bool on);
+Q_INVOKABLE void setHighlighted(bool on);
 void startDwell();
 void cancelDwell();
 void completeDwell();

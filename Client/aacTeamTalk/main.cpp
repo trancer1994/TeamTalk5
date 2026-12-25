@@ -20,6 +20,7 @@
  */
 
 #include "aac/ui/AACMainWindow.h"
+#include "aac/AACAccessibleControls.h"
 #include "aac/AACFramework.h"
 #include "aac/backend/BackendAdapter.h"
 #include "aac/services/discovery/aac_server_discovery.h"
@@ -93,6 +94,7 @@ int main(int argc, char* argv[])
     args.push_back(nullptr);
 
     QApplication app(count, args.data());
+    installAACAccessibility();
 
     QApplication::setOrganizationName(COMPANYNAME);
     QApplication::setApplicationName(APPNAME_SHORT);

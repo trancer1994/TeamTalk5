@@ -1,7 +1,7 @@
 #pragma once
 #include "AACScreenBase.h"
 
-class QLineEdit;
+class AACTextField;
 class AACKeyButton;
 
 class ChannelPasswordScreen : public AACScreenBase
@@ -10,12 +10,18 @@ class ChannelPasswordScreen : public AACScreenBase
 public:
     explicit ChannelPasswordScreen(AACAccessibilityManager* aac, QWidget* parent = nullptr);
 
+    QString contextualHelp() const override;
+
+    // Call this before showing the screen
+    void setChannel(const QString& id);
+
 signals:
-    void passwordEntered(const QString& pw);
-    void cancelled();
+    void passwordEntered(const QString& id, const QString& pw);
+    void backRequested();
 
 private:
-    QLineEdit*    m_edit = nullptr;
+    QString m_channelId;
+    AACTextField* m_edit = nullptr;
     AACKeyButton* m_joinBtn = nullptr;
     AACKeyButton* m_cancelBtn = nullptr;
 };

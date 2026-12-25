@@ -29,12 +29,10 @@ AACSymbolButton::AACSymbolButton(const QString& label,
 
 void AACSymbolButton::handleClick()
 {
-    emit symbolActivated(m_label);
+    emit symbolActivated(m_label); // the main window adds it to the message
 
-    if (m_aac) {
-        m_aac->inputController()->insertText(m_label + " ");
+    if (m_aac && m_aac->speechEngine())
         m_aac->speechEngine()->speak(m_label);
-    }
 }
 void AACSymbolButton::setHighlighted(bool on)
 {

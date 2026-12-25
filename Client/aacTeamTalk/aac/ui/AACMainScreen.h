@@ -13,7 +13,7 @@ class PredictiveStrip;
 class AACKeyButton;
 class AACMessageHistoryViewerQtAdapter;
 
-class AACMainScreen : public AACScreenBase
+class AACMainScreen : public AACScreenBase, public AACScreenAdapter
 {
     Q_OBJECT
 public:
@@ -24,9 +24,22 @@ public:
     QList<QWidget*> interactiveWidgets() const override;
     QList<QWidget*> primaryWidgets() const override;
     QLayout* rootLayout() const override;
+    QWidget* predictiveStripContainer() const override;
+
+    // Starts or goes on with a message to somebody, or to the channel if there is no name.
+    // An unfinished message to somebody else is kept for them.
+    void writeTo(int userId, const QString& username);
+    // User ids are only good for one connection. After it, people are found by name.
+    void forgetUserIds();
+    // Shows the keyboard, the symbols or both, as chosen in setup
+    void applyTypingMethod();
+    // For screen readers, or in the app's own voice without one.
+    // Problems are spoken in fatigue mode too.
+    void tell(const QString& text, bool problem = false);
 
 public slots:
     void onSemanticContextChanged(const QString& tag);
+    void speakMessage();
 
 signals:
 void sendToChannelMessage(const AACMessage& msg);
@@ -37,26 +50,53 @@ void speakAACMessage(const AACMessage& msg);
     void keyboardRequested();
     void symbolGridRequested();
     void recorderRequested();
+    // The message or the cursor changed. The AAC keyboard needs both, for Backspace among others.
+    void cursorContextChanged(int position, const QString& text);
 
 private slots:
-    void onEnterPressed();
     void onDone();
     void onTextChanged(const QString& text);
     void onSuggestionChosen(const QString& word);
     void onCursorMoved(int pos);
 
-    void onCharacterTyped(QChar ch);
+public slots:
+    // What the AAC keyboard does to the message. The main window calls these.
+    void onCharacterTyped(const QString& text);
+    // Adds a symbol's word to the end of the message, with a space before it
+    void appendWord(const QString& word);
+    // Sends the message, or says that it is empty
+    void onEnterPressed();
+    // The whole message has gone, so the box can be cleared
+    void messageSent();
+    // A message did not arrive. It goes back in the box, or is kept until the box is
+    // empty and for the same person. It is never lost, mixed up or sent to anybody else.
+    void messageReturned(const AACMessage& msg);
     void onBackspace();
     void onSpace();
+    void onDoubleSpace();
     void onClear();
     void onDeleteWord();
+    void onClearSentence();
     void onMoveCursorLeft();
     void onMoveCursorRight();
+    void onMoveCursorWordLeft();
+    void onMoveCursorWordRight();
+    void onSelectLeft();
+    void onSelectRight();
+    void onSelectWordLeft();
+    void onSelectWordRight();
 
 private:
+    void clearMessage();
+    bool showKeptMessage();
+    bool isForRecipient(const AACMessage& msg) const;
+    void showRecipient();
+    static QString nameFor(const AACMessage& msg);
+    QList<AACMessage> m_keptMessages;
+    // Who the message in the box is for. Without a name, it is for the channel.
+    int m_toUserId = 0;
+    QString m_toUsername;
 AACMessage buildAACMessageForSend() const;
-enum class SendMode { Channel, Private, Speak };
-SendMode m_sendMode = SendMode::Channel;
     AACAccessibilityManager* m_aac = nullptr;
 AACKeyButton* m_keyboardButton = nullptr;
 AACKeyButton* m_symbolsButton = nullptr;

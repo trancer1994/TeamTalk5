@@ -70,7 +70,7 @@ void StateMachine::onChannelsEnumerated(const QList<ChannelInfo>& channels)
     // Convert to UI-friendly format
     QList<QPair<int, QString>> uiList;
     for (const auto& ch : channels) {
-        uiList.append({ ch.id, ch.name });
+        uiList.append({ ch.id.toInt(), ch.name });
     }
 
     // Notify UI

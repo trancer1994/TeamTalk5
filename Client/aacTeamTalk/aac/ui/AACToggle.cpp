@@ -1,12 +1,13 @@
 #include "AACToggle.h"
 #include "AACFramework.h"
+#include <QAccessible>
+#include <QMetaMethod>
 #include <QStyle>
 
 AACToggle::AACToggle(AACAccessibilityManager* mgr, QWidget* parent)
     : AACKeyButton("", mgr, parent)
     , m_mgr(mgr)
 {
-    setCheckable(true);
     setProperty("aacToggle", true);
     applyVisualState();
 }
@@ -17,14 +18,20 @@ void AACToggle::setChecked(bool on)
         return;
 
     m_checked = on;
-    AACKeyButton::setChecked(on);
     applyVisualState();
+
+    QAccessible::State changed;
+    changed.checked = true;
+    QAccessibleStateChangeEvent event(this, changed);
+    QAccessible::updateAccessibility(&event);
+
     emit toggled(on);
 }
 
 void AACToggle::setDangerLevel(DangerLevel level)
 {
     m_danger = level;
+    setDeepWell(level == DangerLevel::Dangerous);
     setProperty("aacDangerLevel", static_cast<int>(level));
     style()->unpolish(this);
     style()->polish(this);
@@ -55,9 +62,20 @@ void AACToggle::onActivated()
     requestToggle(targetState);
 }
 
+// Holding a dangerous setting confirms it
+bool AACToggle::hasLongPress() const
+{
+    return m_danger == DangerLevel::Dangerous || AACKeyButton::hasLongPress();
+}
+
 void AACToggle::onDeepWellTriggered()
 {
-    bool targetState = !m_checked;
+    if (m_danger == DangerLevel::Dangerous)
+        confirmToggle(!m_checked);
+}
+
+void AACToggle::confirmToggle(bool targetState)
+{
     setChecked(targetState);
     playFeedbackOnConfirm(targetState);
     speakToggle(targetState);
@@ -66,38 +84,19 @@ void AACToggle::onDeepWellTriggered()
 
 void AACToggle::requestToggle(bool targetState)
 {
-    const auto modes = m_mgr->modes();
-
-    if (m_danger == DangerLevel::Normal) {
-        setChecked(targetState);
-        playFeedbackOnConfirm(targetState);
-        speakToggle(targetState);
-        emit activated(targetState);
+    // Dwelling on a dangerous setting confirms it, the same as holding it
+    if (m_danger == DangerLevel::Normal
+        || (m_danger == DangerLevel::Dangerous && m_mgr->modes().dwell)) {
+        confirmToggle(targetState);
         return;
     }
 
-    if (m_danger == DangerLevel::VeryDangerous) {
-        emit dialogRequested(targetState);
-        return;
+    // Anything else asks "are you sure?". Never leave the person wondering why nothing changed.
+    if (!isSignalConnected(QMetaMethod::fromSignal(&AACToggle::dialogRequested)) && m_mgr->speechEngine()) {
+        m_mgr->speechEngine()->speakNotification(m_danger == DangerLevel::Dangerous
+            ? tr("Not changed. Hold to confirm.") : tr("Not changed. This needs confirming."));
     }
-
-    if (modes.scanning || modes.stepScanning) {
-        return;
-    }
-
-    if (modes.dwellMode) {
-        enableDeepWell(true);
-        return;
-    }
-
-    if (deepWellEnabled()) {
-        return;
-    }
-
-    setChecked(targetState);
-    playFeedbackOnConfirm(targetState);
-    speakToggle(targetState);
-    emit activated(targetState);
+    emit dialogRequested(targetState);
 }
 
 void AACToggle::applyVisualState()
@@ -109,7 +108,7 @@ void AACToggle::applyVisualState()
 
 void AACToggle::playFeedbackOnConfirm(bool newState)
 {
-    auto* fb = m_mgr->feedback();
+    auto* fb = m_mgr->feedbackEngine();
 
     switch (m_role) {
     case AACRoleHelper::AACRole::SafetyToggle:

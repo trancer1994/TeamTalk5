@@ -1,4 +1,5 @@
 #include "AACFramework.h"
+#include "AACFocusManager.h"
 #include "AACKeyButton.h"
 #include "AACElementRegistry.h"
 #include "AACConversationRecorderQtAdapter.h"
@@ -9,12 +10,12 @@
 #include "aac/backend/Hardware/SipPuffThread.h"
 #include "aac/backend/Hardware/SipPuffManager.h"
 
+#include <QSettings>
 #include <QTextToSpeech>
 #include <QtGlobal>
 #include <QPainter>
 #include <QPen>
 #include <QEnterEvent>
-#include <QFocusEvent>
 #include <QMouseEvent>
 #include <QWidget>
 #include <QLayout>
@@ -49,6 +50,7 @@ AACAccessibilityManager::AACAccessibilityManager(QObject* parent)
     s_instance = this;
 
     m_registry = new AACElementRegistry(this);
+    m_focusManager = new AACFocusManager(this);
 
     m_storage = std::make_unique<AACStorage>();
 
@@ -104,11 +106,11 @@ void AACAccessibilityManager::loadProfile()
 {
     QSettings s;
 
-    // Profile
-    m_profile.configured   = s.value("aac/configured", false).toBool();
-    m_profile.commMethod   = static_cast<CommMethod>(s.value("aac/commMethod", 0).toInt());
-    m_profile.typingMethod = static_cast<TypingMethod>(s.value("aac/typingMethod", 0).toInt());
-    m_profile.vocabId      = s.value("aac/vocabId", "core").toString();
+    // Setup
+    m_setUp              = s.value("aac/configured", false).toBool();
+    m_setup.commMethod   = static_cast<CommMethod>(s.value("aac/commMethod", 0).toInt());
+    m_setup.typingMethod = static_cast<TypingMethod>(s.value("aac/typingMethod", 0).toInt());
+    m_setup.vocabId      = s.value("aac/vocabId", "core").toString();
 
     // Modes
     m_modes.largeTargets      = s.value("aac/modes/largeTargets", false).toBool();
@@ -127,6 +129,10 @@ void AACAccessibilityManager::loadProfile()
     m_modes.visualPulses      = s.value("aac/modes/visualPulses", true).toBool();
     m_modes.talkBackMode      = s.value("aac/modes/talkBackMode", false).toBool();
     m_modes.globalFeedback    = s.value("aac/modes/globalFeedback", false).toBool();
+    m_modes.helpMode          = s.value("aac/modes/helpMode", false).toBool();
+    m_setup.helpMode          = m_modes.helpMode;
+    if (m_setUp)
+        applySetup();
 
     // Timing
     m_modes.dwellTimeMs       = s.value("aac/modes/dwellTimeMs", 800).toInt();
@@ -143,17 +149,22 @@ m_userProfile.language = s.value("aac/profile/language", 0).toInt();
     m_lastPort     = s.value("aac/connection/port", 0).toUInt();
     m_lastUsername = s.value("aac/connection/username", "").toString();
     m_lastPassword = s.value("aac/connection/password", "").toString();
+
+    setGlobalListeningVolume(s.value("aac/volume/listening", int(NormalVolume)).toInt());
+    const QVariantMap people = s.value("aac/volume/people").toMap();
+    for (auto it = people.begin(); it != people.end(); ++it)
+        setUserVolume(it.key(), it.value().toInt());
 }
 
 void AACAccessibilityManager::saveProfile()
 {
     QSettings s;
 
-    // Profile
-    s.setValue("aac/configured",   m_profile.configured);
-    s.setValue("aac/commMethod",   static_cast<int>(m_profile.commMethod));
-    s.setValue("aac/typingMethod", static_cast<int>(m_profile.typingMethod));
-    s.setValue("aac/vocabId",      m_profile.vocabId);
+    // Setup
+    s.setValue("aac/configured",   m_setUp);
+    s.setValue("aac/commMethod",   static_cast<int>(m_setup.commMethod));
+    s.setValue("aac/typingMethod", static_cast<int>(m_setup.typingMethod));
+    s.setValue("aac/vocabId",      m_setup.vocabId);
 
     // Modes
     s.setValue("aac/modes/largeTargets",      m_modes.largeTargets);
@@ -174,6 +185,7 @@ void AACAccessibilityManager::saveProfile()
     s.setValue("aac/modes/visualPulses",      m_modes.visualPulses);
     s.setValue("aac/modes/talkBackMode",      m_modes.talkBackMode);
     s.setValue("aac/modes/globalFeedback",    m_modes.globalFeedback);
+    s.setValue("aac/modes/helpMode",          m_modes.helpMode);
 
     // Timing
     s.setValue("aac/modes/dwellTimeMs",       m_modes.dwellTimeMs);
@@ -191,6 +203,12 @@ s.setValue("aac/profile/language", m_userProfile.language);
     s.setValue("aac/connection/port",     m_lastPort);
     s.setValue("aac/connection/username", m_lastUsername);
     s.setValue("aac/connection/password", m_lastPassword);
+
+    s.setValue("aac/volume/listening", m_globalListeningVolume);
+    QVariantMap people;
+    for (auto it = m_userVolumes.begin(); it != m_userVolumes.end(); ++it)
+        people.insert(it.key(), it.value());
+    s.setValue("aac/volume/people", people);
 }
 void AACAccessibilityManager::setUserVolume(const QString& userId, int volume)
 {
@@ -538,6 +556,7 @@ void AACAccessibilityManager::setModes(const AACModeFlags& modes)
         old.talkBackMode      == corrected.talkBackMode      &&
         old.fatigueMode       == corrected.fatigueMode       &&
         old.globalFeedback    == corrected.globalFeedback    &&
+        old.helpMode          == corrected.helpMode          &&
         old.coreSymbolsFirst  == corrected.coreSymbolsFirst  &&
         old.curatedStripDwell == corrected.curatedStripDwell &&
         old.dwellTimeMs       == corrected.dwellTimeMs       &&
@@ -577,6 +596,28 @@ void AACAccessibilityManager::setModes(const AACModeFlags& modes)
     saveProfile();
 }
 
+void AACAccessibilityManager::finishSetup(const AACSetupConfig& setup)
+{
+    m_setup = setup;
+    m_setUp = true;
+
+    AACModeFlags modes = m_modes;
+    modes.dwell = setup.commMethod == CommMethod::GazeDwell;
+    modes.scanning = setup.commMethod == CommMethod::SwitchScanning;
+    modes.helpMode = setup.helpMode;
+    setModes(modes);
+
+    applySetup();
+    saveProfile();
+}
+
+// The parts of setup that are not saved as modes
+void AACAccessibilityManager::applySetup()
+{
+    setPredictionEnabled(m_setup.typingMethod != TypingMethod::SymbolGrid);
+    setActiveCategory(m_setup.vocabId);
+}
+
 void AACAccessibilityManager::setFatigueMode(bool on)
 {
     m_modes.fatigueMode = on;
@@ -587,15 +628,6 @@ void AACAccessibilityManager::setSpeechConfig(const AACSpeechConfig& cfg)
 {
     m_speechConfig = cfg;
     emit speechConfigChanged(m_speechConfig);
-}
-void AACAccessibilityManager::clearScanningHighlight()
-{
-    for (auto* w : m_currentScanningWidgets) {
-        if (auto* kb = qobject_cast<AACKeyButton*>(w))
-            kb->setHighlighted(false);
-        else if (auto* sb = qobject_cast<AACSymbolButton*>(w))
-            sb->setHighlighted(false);
-    }
 }
 void AACAccessibilityManager::onVisualPulseRequested(int strength)
 {
@@ -618,8 +650,8 @@ void AACAccessibilityManager::onVisualPulseRequested(int strength)
         return;
     }
 
-    // Try focused AACKeyButton first
-    QWidget* focus = screen->focusWidget();
+    // Try the AACKeyButton that has AAC focus first
+    QWidget* focus = m_focusManager->current();
     if (auto* key = qobject_cast<AACKeyButton*>(focus)) {
         screen->applyVisualPulseTo(key, strength);
         return;

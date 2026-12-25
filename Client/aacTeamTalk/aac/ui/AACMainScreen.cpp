@@ -1,5 +1,8 @@
 #include "AACMainScreen.h"
 #include "AACKeyButton.h"
+#include "AACFocusManager.h"
+#include "AACTextField.h"
+#include <QAccessible>
 #include <QLabel>
 
 #include "AACTextBar.h"
@@ -7,6 +10,7 @@
 #include "AACMessageHistoryViewerQtAdapter.h"
 
 #include <QHBoxLayout>
+#include <QRegularExpression>
 
 AACMainScreen::AACMainScreen(AACAccessibilityManager* aac,
                              QWidget* parent)
@@ -20,7 +24,6 @@ m_tabs = new QTabWidget(this);
 m_tabs->setTabPosition(QTabWidget::North);
 m_tabs->setFocusPolicy(Qt::NoFocus);
 m_tabs->tabBar()->setFocusPolicy(Qt::NoFocus);
-m_tabs->tabBar()->setAttribute(Qt::WA_NoFocus);
 
 // --- Compose tab container ---
 QWidget* composeTab = new QWidget(this);
@@ -32,8 +35,8 @@ m_rootLayout->setSpacing(8);
 // Text bar
 m_textBar = new AACTextBar(m_aac, this);
 m_rootLayout->addWidget(m_textBar);
-m_textBar->setAccessibleName("Message composer");
-m_textBar->setAccessibleDescription("Type or edit your AAC message here.");
+m_textBar->field()->setAccessibleName("Message composer");
+m_textBar->field()->setAccessibleDescription("Type or edit your AAC message here.");
 
 m_messageBar = new AACMessageBar(...)(m_aac, this);
 m_rootLayout->addWidget(m_messageBar);
@@ -101,33 +104,7 @@ m_symbolsButton->setAccessibleDescription("Open the AAC symbol grid.");
 // ------------------------------------------------------------
 // Typing Method Visibility (KeyboardOnly / SymbolGrid / Both)
 // ------------------------------------------------------------
-const TypingMethod tm = m_aac->profile().typingMethod;
-
-switch (tm) {
-
-case TypingMethod::KeyboardOnly:
-    // Hide symbol grid entry points
-    if (m_symbolsButton)
-        m_symbolsButton->setVisible(false);
-
-    if (m_messageBar)
-        m_messageBar->setVisible(false);
-
-    break;
-
-case TypingMethod::SymbolGrid:
-    // Hide keyboard entry points
-    if (m_keyboardButton)
-        m_keyboardButton->setVisible(false);
-
-    // Text bar stays visible because symbols insert text
-    // Message bar stays visible because symbols feed into text bar
-    break;
-
-case TypingMethod::Both:
-    // Both visible — no changes needed
-    break;
-}
+applyTypingMethod();
 
 m_sendChannelBtn = new AACKeyButton(tr("Send to Channel"), m_aac, this);
 buttonRow->addWidget(m_sendChannelBtn);
@@ -156,15 +133,15 @@ connect(m_symbolsButton, &AACKeyButton::keyActivated,
         this, [this]() { emit symbolGridRequested(); });
 
 connect(m_sendChannelBtn, &AACKeyButton::keyActivated, this, [this]() {
-    m_sendMode = SendMode::Channel;
+    onEnterPressed();
 });
 
 connect(m_sendPrivateBtn, &AACKeyButton::keyActivated, this, [this]() {
-    m_sendMode = SendMode::Private;
+    onEnterPressed();
 });
 
 connect(m_speakBtn, &AACKeyButton::keyActivated, this, [this]() {
-    m_sendMode = SendMode::Speak;
+    speakMessage();
 });
 connect(m_historyButton, &AACKeyButton::keyActivated, this, [this]() {
     m_tabs->setCurrentIndex(1);   // Switch to History tab
@@ -189,59 +166,23 @@ connect(m_recorderButton, &AACKeyButton::keyActivated,
             m_aac->predictionEngine()->unfreezePredictions();
     });
 }
-// ------------------------------------------------------------
-// Scanning highlight reset when switching surfaces
-// ------------------------------------------------------------
-connect(this, &AACMainScreen::keyboardRequested, this, [this]() {
-    if (m_aac)
-        m_aac->clearScanningHighlight();
-});
-
-connect(this, &AACMainScreen::symbolGridRequested, this, [this]() {
-    if (m_aac)
-        m_aac->clearScanningHighlight();
-});
-// ------------------------------------------------------------
-// Typing Method Switching Logic
-// ------------------------------------------------------------
-const TypingMethod tm = m_aac->profile().typingMethod;
-
-// --- Keyboard switching ---
-connect(this, &AACMainScreen::keyboardRequested, this, [this, tm]() {
-
-    // If keyboard is disabled, ignore the request
-    if (tm == TypingMethod::SymbolGrid)
-        return;
-
-    // Freeze predictions when switching surfaces
-    if (m_aac && m_aac->predictionEngine())
-        m_aac->predictionEngine()->freezePredictions();
-
-    // Show keyboard screen
-    emit keyboardRequested();   // your existing navigation signal
-});
-
-// --- Symbol grid switching ---
-connect(this, &AACMainScreen::symbolGridRequested, this, [this, tm]() {
-
-    // If symbol grid is disabled, ignore the request
-    if (tm == TypingMethod::KeyboardOnly)
-        return;
-
-    // Freeze predictions when switching surfaces
-    if (m_aac && m_aac->predictionEngine())
-        m_aac->predictionEngine()->freezePredictions();
-
-    // Show symbol grid screen
-    emit symbolGridRequested();
-});
     // Wiring: text bar → predictive strip
     connect(m_textBar, &AACTextBar::textChanged,
             this, &AACMainScreen::onTextChanged);
 
+    // Enter in the message box and Enter on the AAC keyboard do the same
+    connect(m_textBar, &AACTextBar::enterPressed,
+            this, &AACMainScreen::onEnterPressed);
+
     // Wiring: predictive strip → text bar
     connect(m_predictiveStrip, &PredictiveStrip::suggestionChosen,
             this, &AACMainScreen::onSuggestionChosen);
+
+    auto tellKeyboard = [this]() {
+        emit cursorContextChanged(m_textBar->cursorPosition(), m_textBar->text());
+    };
+    connect(m_textBar, &AACTextBar::textChanged, this, tellKeyboard);
+    connect(m_textBar, &AACTextBar::cursorMoved, this, tellKeyboard);
 
 connect(m_textBar, &AACTextBar::cursorMoved,
         this, &AACMainScreen::onCursorMoved);
@@ -258,6 +199,7 @@ connect(m_messageBar, &AACMessageBar::symbolMessageReady,
 
     m_textBar->setText(current);
     m_textBar->setCursorPosition(current.size());
+    m_aac->focusManager()->announceTyped(text);
 });
 // --- Add Compose tab ---
 m_tabs->addTab(composeTab, tr("Compose"));
@@ -301,10 +243,11 @@ connect(m_tabs, &QTabWidget::currentChanged,
 // --- Replace screen layout with tab widget ---
 m_outerLayout = new QVBoxLayout(this);
 m_outerLayout->addWidget(m_tabs);
+showRecipient();
 }
 QString AACMainScreen::contextualHelp() const
 {
-    const TypingMethod tm = m_aac->profile().typingMethod;
+    const TypingMethod tm = m_aac->setup().typingMethod;
 
     switch (tm) {
 
@@ -346,7 +289,7 @@ QString AACMainScreen::contextualHelp() const
 QList<QWidget*> AACMainScreen::interactiveWidgets() const
 {
     return {
-        m_textBar,
+        m_textBar->field(),
         m_messageBar,
         m_predictiveStrip,
         m_keyboardButton,
@@ -361,7 +304,7 @@ QList<QWidget*> AACMainScreen::interactiveWidgets() const
 QList<QWidget*> AACMainScreen::primaryWidgets() const
 {
     return {
-        m_textBar,
+        m_textBar->field(),
         m_predictiveStrip,
         m_keyboardButton,
         m_symbolsButton,
@@ -381,6 +324,10 @@ QLayout* AACMainScreen::rootLayout() const
 void AACMainScreen::onEnterPressed()
 {
     const QString text = m_textBar->text();
+    if (text.trimmed().isEmpty()) {
+        tell(tr("The message is empty"));
+        return;
+    }
 // Unified send pipeline
     if (m_aac && m_aac->predictionEngine()) {
         const QString trimmed = text.trimmed();
@@ -389,18 +336,126 @@ void AACMainScreen::onEnterPressed()
     }
 AACMessage msg = buildAACMessageForSend();
 
-switch (m_sendMode) {
-case SendMode::Channel:
-    emit sendToChannelMessage(msg);
-    break;
-case SendMode::Private:
+if (msg.isPrivate)
     emit sendToUserMessage(msg);
-    break;
-case SendMode::Speak:
-    emit speakAACMessage(msg);
-    break;
+else
+    emit sendToChannelMessage(msg);
 }
+
+void AACMainScreen::speakMessage()
+{
+    if (m_textBar->text().trimmed().isEmpty())
+        tell(tr("The message is empty"));
+    else
+        emit speakAACMessage(buildAACMessageForSend());
 }
+
+void AACMainScreen::writeTo(int userId, const QString& username)
+{
+    const AACMessage wanted = AACMessage::privateMsg(QString(), username, userId);
+    if (username.isEmpty() ? !m_toUsername.isEmpty() : !isForRecipient(wanted)) {
+        if (!m_textBar->text().isEmpty())
+            m_keptMessages.append(buildAACMessageForSend());
+        clearMessage();
+    }
+    m_toUserId = username.isEmpty() ? 0 : userId;
+    m_toUsername = username;
+    showRecipient();
+
+    tell(tr("Message to %1").arg(nameFor(buildAACMessageForSend())));
+    showKeptMessage();
+}
+
+void AACMainScreen::applyTypingMethod()
+{
+    const TypingMethod tm = m_aac->setup().typingMethod;
+    // The text bar always stays, because both of them write in it
+    m_keyboardButton->setVisible(tm != TypingMethod::SymbolGrid);
+    m_symbolsButton->setVisible(tm != TypingMethod::KeyboardOnly);
+    m_messageBar->setVisible(tm != TypingMethod::KeyboardOnly);
+}
+
+void AACMainScreen::forgetUserIds()
+{
+    m_toUserId = 0;
+    for (AACMessage& msg : m_keptMessages)
+        msg.toUserId = 0;
+}
+
+bool AACMainScreen::isForRecipient(const AACMessage& msg) const
+{
+    if (msg.isPrivate == m_toUsername.isEmpty())
+        return false;
+    if (!msg.isPrivate)
+        return true;
+    // Two people can have the same name
+    if (msg.toUserId != 0 && m_toUserId != 0)
+        return msg.toUserId == m_toUserId;
+    return msg.toUsername == m_toUsername;
+}
+
+QString AACMainScreen::nameFor(const AACMessage& msg)
+{
+    return msg.isPrivate ? tr("%1, private").arg(msg.toUsername) : tr("the channel");
+}
+
+void AACMainScreen::showRecipient()
+{
+    // Only the button for who the message is for can be used,
+    // so a private message can't go to the channel by mistake
+    const bool isPrivate = !m_toUsername.isEmpty();
+    m_sendChannelBtn->setEnabled(!isPrivate);
+    m_sendPrivateBtn->setEnabled(isPrivate);
+    m_textBar->field()->setAccessibleName(tr("Message to %1").arg(nameFor(buildAACMessageForSend())));
+}
+
+void AACMainScreen::tell(const QString& text, bool problem)
+{
+    m_aac->focusManager()->announce(text);
+    if (!QAccessible::isActive() && m_aac->speechEngine() && (problem || !m_aac->modes().fatigueMode))
+        m_aac->speechEngine()->speakNotification(text);
+}
+QWidget* AACMainScreen::predictiveStripContainer() const
+{
+    return m_predictiveStrip ? m_predictiveStrip->parentWidget() : nullptr;
+}
+
+void AACMainScreen::messageSent()
+{
+    const QString name = nameFor(buildAACMessageForSend());
+    clearMessage();
+    tell(tr("Sent to %1").arg(name));
+    showKeptMessage();
+}
+
+void AACMainScreen::messageReturned(const AACMessage& msg)
+{
+    if (isForRecipient(msg) && m_textBar->text().isEmpty()) {
+        m_textBar->setText(msg.text);
+        tell(tr("Your message to %1 was not sent. It is back in the message box.").arg(nameFor(msg)), true);
+        return;
+    }
+    m_keptMessages.append(msg);
+    tell(tr("An earlier message to %1 was not sent. It is kept for the next time you write there.")
+             .arg(nameFor(msg)), true);
+}
+
+bool AACMainScreen::showKeptMessage()
+{
+    if (!m_textBar->text().isEmpty())
+        return false;
+
+    for (int i = 0; i < m_keptMessages.size(); ++i) {
+        if (!isForRecipient(m_keptMessages.at(i)))
+            continue;
+        const AACMessage msg = m_keptMessages.takeAt(i);
+        m_textBar->setText(msg.text);
+        tell(tr("Your earlier message to %1 is back in the message box.").arg(nameFor(msg)));
+        return true;
+    }
+    return false;
+}
+
 void AACMainScreen::onDone()
 {
     const QString text = m_textBar->text();
@@ -421,7 +476,7 @@ if (m_aac && m_aac->predictionEngine()) {
     auto* engine = m_aac->predictionEngine();
 
 QString prefix = text.left(pos);
-    QString lastWord = prefix.split(' ').last();
+    QString lastWord = prefix.split(QRegularExpression("\\s")).last();
 
 engine->penalizeIgnored(
     std::string(),
@@ -474,6 +529,7 @@ void AACMainScreen::onSuggestionChosen(const QString& word)
 
     m_textBar->setText(updated);
     m_textBar->setCursorPosition(updated.size());
+    m_aac->focusManager()->announceTyped(word);
 
 if (m_aac && m_aac->predictionEngine()) {
     auto* engine = m_aac->predictionEngine();
@@ -490,9 +546,14 @@ if (m_aac && m_aac->predictionEngine()) {
                            m_predictiveStrip->currentSuggestionList());
 }
 }
-void AACMainScreen::onCharacterTyped(QChar ch)
+void AACMainScreen::onCharacterTyped(const QString& text)
 {
-    m_textBar->insertCharacter(ch);
+    m_textBar->insertText(text);
+}
+
+void AACMainScreen::appendWord(const QString& word)
+{
+    m_textBar->appendWord(word);
 }
 
 void AACMainScreen::onBackspace()
@@ -505,7 +566,21 @@ void AACMainScreen::onSpace()
     m_textBar->insertSpace();
 }
 
+void AACMainScreen::onDoubleSpace()
+{
+    m_textBar->replaceSpaceWithFullStop();
+}
+
 void AACMainScreen::onClear()
+{
+    const bool wasEmpty = m_textBar->text().isEmpty();
+    clearMessage();
+    tell(wasEmpty ? tr("The message is empty") : tr("Message cleared"));
+    emit clearRequested();
+    showKeptMessage();
+}
+
+void AACMainScreen::clearMessage()
 {
     m_textBar->setText(QString());
 
@@ -521,19 +596,17 @@ void AACMainScreen::onClear()
 
     // Clear internal breadcrumb
     m_textBar->updateCursorBreadcrumb(QString(), QString());
-
-    emit clearRequested();
 }
 
 void AACMainScreen::onDeleteWord()
 {
-    QString t = m_textBar->text().trimmed();
+    const QString t = m_textBar->text().trimmed();
 
     // -----------------------------------------
     // Prediction rollback for deleted autocomplete
     // -----------------------------------------
     if (m_aac && m_aac->predictionEngine()) {
-        QString deletedWord = t.split(' ').last();
+        QString deletedWord = t.split(QRegularExpression("\\s")).last();
         if (!deletedWord.isEmpty()) {
             m_aac->predictionEngine()->onUserDeletedAutocompleted(
                 deletedWord.toStdString()
@@ -542,13 +615,13 @@ void AACMainScreen::onDeleteWord()
     }
 
     // Now actually delete the word
-    int last = t.lastIndexOf(' ');
-    if (last >= 0)
-        t = t.left(last);
-    else
-        t.clear();
+    m_textBar->deleteLastWord();
+}
 
-    m_textBar->setText(t);
+void AACMainScreen::onClearSentence()
+{
+    if (!m_textBar->deleteSentence())
+        tell(tr("The message is empty"));
 }
 
 void AACMainScreen::onMoveCursorLeft()
@@ -665,7 +738,9 @@ AACMessage AACMainScreen::buildAACMessageForSend() const
     AACMessage msg;
 
     msg.text = m_textBar ? m_textBar->text() : QString();
-    msg.isPrivate = (m_sendMode == SendMode::Private);
+    msg.isPrivate = !m_toUsername.isEmpty();
+    msg.toUserId = m_toUserId;
+    msg.toUsername = m_toUsername;
 
     if (m_aac) {
         if (m_aac->predictionEngine()) {

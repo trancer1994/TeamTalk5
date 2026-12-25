@@ -11,6 +11,7 @@
 #include <functional>
 
 class AACAccessibilityManager;
+class AACFocusManager;
 class AACKeyButton;
 class AACSLPOverlay;
 class QWidget;
@@ -377,7 +378,7 @@ int pulseStrength = 0;
         QVector<AACNode*> curatedStrip;
         QVector<AACNode*> controlRow;
 
-        int row = 0;
+        int row = 0; // where AACFocus is in this layout
         int col = 0;
 
         AACNode* prevHighlighted = nullptr;
@@ -436,7 +437,10 @@ int previewPolitenessSlowMs = 80;
         //
         // Core callbacks (wired to Qt in outer class)
         //
+        std::function<bool()> readFocus;              // sets row and col from AACFocus
+        std::function<bool(AACNode*)> focusNode;      // moves AACFocus
         std::function<void(AACNode*)> onHighlightChanged;
+        std::function<void(AACNode*)> onChoose;              // presses the button itself
         std::function<void(AACNode*)> onActivationRequested;
         std::function<void(const QString&)> onSemanticHighlightChanged;
         std::function<void(int)> onRowEntered;
@@ -609,6 +613,13 @@ private:
     void rebuildCoreLayout(QGridLayout* grid,
                            QHBoxLayout* curatedStrip,
                            QHBoxLayout* controlRow);
+
+    // AACFocus says where the person is. The core's row and column are only read from it.
+    AACFocusManager* focus() const;
+    bool readFocus(); // false if the control in focus is not in this layout
+    bool focusNode(AACNode* node);
+    void moveFocus(void (AACFocusManager::*step)());
+    bool m_movingFocus = false;
 
 private slots:
     void onDwellTimeout();

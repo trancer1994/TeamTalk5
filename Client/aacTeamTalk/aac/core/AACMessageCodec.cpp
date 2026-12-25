@@ -1,31 +1,40 @@
 #include "aac/core/AACMessageCodec.h"
-#include <cstring>
 
 namespace AACMessageCodec
 {
-    void encodeToTeamTalk(const AACMessage& aac,
-                          TextMessage& tt,
-                          TTInstance* ttInstance)
+    TextMessage address(const AACMessage& aac)
     {
-        Q_UNUSED(ttInstance);
-        memset(&tt, 0, sizeof(tt));
-
-        const QByteArray utf8 = aac.text.toUtf8();
-        qstrncpy(tt.szMessage, utf8.constData(), sizeof(tt.szMessage));
-
-        tt.nChannelID = aac.channelId;
-        tt.nToUserID  = aac.toUserId;
+        TextMessage to = {};
+        to.nMsgType   = aac.isPrivate ? MSGTYPE_USER : MSGTYPE_CHANNEL;
+        to.nToUserID  = aac.isPrivate ? aac.toUserId : 0;
+        to.nChannelID = aac.isPrivate ? 0 : aac.channelId;
+        return to;
     }
 
-    AACMessage decodeFromTeamTalk(const TextMessage& tt,
-                                  const QString& fromUsername)
+    Text encodeText(const QString& text)
+    {
+#if defined(Q_OS_WIN)
+        return text.toStdWString();
+#else
+        return text.toStdString();
+#endif
+    }
+
+    AACMessage decode(const TextMessage& from,
+                      const Text& text,
+                      const QString& fromUsername)
     {
         AACMessage aac;
 
-        aac.text         = QString::fromUtf8(tt.szMessage);
-        aac.fromUserId   = tt.nFromUserID;
+#if defined(Q_OS_WIN)
+        aac.text         = QString::fromStdWString(text);
+#else
+        aac.text         = QString::fromStdString(text);
+#endif
+        aac.isPrivate    = from.nMsgType == MSGTYPE_USER;
+        aac.fromUserId   = from.nFromUserID;
         aac.fromUsername = fromUsername;
-        aac.channelId    = tt.nChannelID;
+        aac.channelId    = from.nChannelID;
         aac.timestamp    = QDateTime::currentDateTime();
 
         return aac;

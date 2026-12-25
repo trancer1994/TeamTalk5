@@ -8,17 +8,23 @@
 // ------------------------------------------------------------
 enum class ConnectionState {
     Connecting,
-    Connected,
-    Disconnected
+    Connected,      // logged in, so the channels are known
+    Disconnected,
+    Error           // could not connect or log in
 };
 
 // ------------------------------------------------------------
 // Channel info
 // ------------------------------------------------------------
-struct ChannelInfo {
-    int id;
-    int parentId;
+#include "aac/channelinfo.h"
+
+// ------------------------------------------------------------
+// Somebody in the channel we are in
+// ------------------------------------------------------------
+struct ChannelUser {
+    int id = 0;
     QString name;
+    bool isSelf = false;
 };
 
 // ------------------------------------------------------------
@@ -39,6 +45,20 @@ struct ChannelEvent {
 // ------------------------------------------------------------
 struct ErrorEvent {
     QString message;
+};
+
+// ------------------------------------------------------------
+// Microphone and speakers
+// ------------------------------------------------------------
+enum class AudioDeviceEventType {
+    Ready,
+    MicrophoneFailed,
+    SpeakersFailed
+};
+
+struct AudioDeviceEvent {
+    AudioDeviceEventType type;
+    QString message;    // for the user
 };
 
 // ------------------------------------------------------------

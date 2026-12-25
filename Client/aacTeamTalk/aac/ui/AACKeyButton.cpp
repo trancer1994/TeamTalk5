@@ -3,29 +3,45 @@
 #include "AACElementRegistry.h"
 #include "AACInputController.h"
 
+#include <QPointer>
+#include <QMetaMethod>
+#include <QApplication>
 #include <QPainter>
 #include <QElapsedTimer>
 #include <QMouseEvent>
 #include <QEnterEvent>
-#include <QFocusEvent>
 
 AACKeyButton::AACKeyButton(const QString& text,
                            AACAccessibilityManager* aac,
                            QWidget* parent)
     : QPushButton(text, parent)
     , m_aac(aac)
-    , m_keyText(text)
 {
     setFocusPolicy(Qt::NoFocus);
 
     // --- Long‑press timer ---
     m_longPressTimer = new QTimer(this);
     m_longPressTimer->setSingleShot(true);
-m_longPressTimer->setInterval(m_deepWell ? 650 : 500);
     connect(m_longPressTimer, &QTimer::timeout, this, [this]() {
+        if (!m_held || !isDown())
+            return;
+        QPointer<AACKeyButton> self(this);
         m_isLongPressActive = true;
+        if (m_deepWell)
+            onDeepWellTriggered();
         emit longPressed();
+        // A pop-up has taken over, so this button won't see the release
+        if (self && QApplication::activePopupWidget())
+            cancelHold();
     });
+
+    // --- Double press timer ---
+    m_doubleTimer = new QTimer(this);
+    m_doubleTimer->setSingleShot(true);
+    connect(m_doubleTimer, &QTimer::timeout, this, [this]() { activate(); });
+
+    // Every kind of press ends here, once
+    connect(this, &QPushButton::clicked, this, [this]() { handleChosen(); });
 
     // --- Dwell progress subscription ---
     if (m_aac) {
@@ -81,85 +97,134 @@ void AACKeyButton::enterEvent(QEnterEvent* event)
         m_aac->inputController()->startDwellOn(this);
     }
 }
+// Time since any button was last pressed, for fatigue mode
+static QElapsedTimer s_lastPress;
+
+bool AACKeyButton::tooSoon() const
+{
+    // Buttons with a double press merge quick presses themselves
+    if (isSignalConnected(QMetaMethod::fromSignal(&AACKeyButton::doubleActivated)))
+        return false;
+    return m_aac && m_aac->modes().fatigueMode && s_lastPress.isValid() && s_lastPress.elapsed() < 600;
+}
+
+bool AACKeyButton::hasLongPress() const
+{
+    return isSignalConnected(QMetaMethod::fromSignal(&AACKeyButton::longPressed));
+}
+
+void AACKeyButton::beginPress()
+{
+    // No click sound in fatigue mode
+    if (m_aac && !m_aac->modes().fatigueMode && m_aac->feedbackEngine())
+        m_aac->feedbackEngine()->playClick();
+
+    m_isLongPressActive = false;
+    m_held = true;
+    if (hasLongPress())
+        m_longPressTimer->start(m_deepWell ? 650 : 500);
+}
+
+bool AACKeyButton::finishPress()
+{
+    const bool wasLong = m_isLongPressActive;
+    m_longPressTimer->stop();
+    m_isLongPressActive = false;
+    m_held = false;
+    return wasLong;
+}
+
+void AACKeyButton::choose()
+{
+    if (!isEnabled() || tooSoon())
+        return;
+    beginPress();
+    finishPress();
+    click();
+}
+
+void AACKeyButton::startHold()
+{
+    if (!isEnabled() || m_held || tooSoon())
+        return;
+    setDown(true);
+    beginPress();
+}
+
+void AACKeyButton::endHold()
+{
+    if (!m_held)
+        return;
+    const bool wasLong = finishPress();
+    setDown(false);
+    if (wasLong)
+        emit released();
+    else
+        click();
+}
+
+void AACKeyButton::cancelHold()
+{
+    if (!m_held)
+        return;
+    finishPress();
+    setDown(false);
+    emit released();
+}
+
+void AACKeyButton::hideEvent(QHideEvent* e)
+{
+    cancelHold();
+    QPushButton::hideEvent(e);
+}
+
+void AACKeyButton::handleChosen()
+{
+    s_lastPress.start();
+
+    if (!isSignalConnected(QMetaMethod::fromSignal(&AACKeyButton::doubleActivated))) {
+        activate();
+    } else if (m_doubleTimer->isActive()) {
+        m_doubleTimer->stop();
+        emit doubleActivated();
+    } else {
+        m_doubleTimer->start(QApplication::doubleClickInterval());
+    }
+}
+
+void AACKeyButton::activate()
+{
+    const QString keyText = text();
+    if (m_deepWell) {
+        if (m_aac && m_aac->feedbackEngine())
+            m_aac->feedbackEngine()->playDeepWellHaptic(m_aac->modes().fatigueMode);
+        emit deepWellActivated(keyText);
+    }
+    onActivated();
+    emit keyActivated(keyText);
+}
+
 void AACKeyButton::mousePressEvent(QMouseEvent* e)
 {
-    const bool fatigue = m_aac && m_aac->modes().fatigueMode;
-
-    // --- Fatigue‑mode double‑activation guard ---
-    static QElapsedTimer s_fatigueGuard;
-    if (!s_fatigueGuard.isValid())
-        s_fatigueGuard.start();
-
-    if (fatigue) {
-        // Ignore rapid accidental re‑activations (<600ms)
-        if (s_fatigueGuard.elapsed() < 600) {
-            e->accept();
-            return;
-        }
-        s_fatigueGuard.restart();
+    if (e->button() == Qt::LeftButton && tooSoon()) {
+        e->accept();
+        return;
     }
-
-    // --- Sensory suppression (no click sound in fatigue mode) ---
-    if (!fatigue && m_aac && m_aac->feedbackEngine()) {
-        m_aac->feedbackEngine()->playClick();
-    }
-
-    // --- Your existing long‑press logic ---
-    m_isLongPressActive = false;
-    m_longPressTimer->start();
-
     QPushButton::mousePressEvent(e);
+    if (e->button() == Qt::LeftButton && isDown())
+        beginPress();
 }
 
 void AACKeyButton::mouseReleaseEvent(QMouseEvent* e)
 {
-    m_longPressTimer->stop();
-
-    // Only activate if the pointer is still inside the button
-    if (!rect().contains(e->pos())) {
-        m_isLongPressActive = false;
-        QPushButton::mouseReleaseEvent(e);
-        return;
+    if (e->button() == Qt::LeftButton && finishPress()) {
+        // The long press has done its job, so letting go is not a press as well
+        setDown(false);
+        emit released();
     }
-
-    const bool fatigue = m_aac && m_aac->modes().fatigueMode;
-
-    // --- Fatigue‑mode double‑activation guard ---
-    static QElapsedTimer s_fatigueGuard;
-    if (!s_fatigueGuard.isValid())
-        s_fatigueGuard.start();
-
-    if (fatigue) {
-        // Ignore rapid accidental re‑activations (<600ms)
-        if (s_fatigueGuard.elapsed() < 600) {
-            e->accept();
-            m_isLongPressActive = false;
-            return;
-        }
-        s_fatigueGuard.restart();
-    }
-
-if (m_deepWell) {
-    if (m_aac && m_aac->feedbackEngine()) {
-        m_aac->feedbackEngine()->playDeepWellHaptic(m_aac->modes().fatigueMode);
-    }
-    emit deepWellActivated(m_keyText);
-}
-
-    // --- Normal activation (only if not long‑press) ---
-    if (!m_isLongPressActive) {
-        emit keyActivated(m_keyText);
-    }
-
-    m_isLongPressActive = false;
     QPushButton::mouseReleaseEvent(e);
 }
 
-void AACKeyButton::focusInEvent(QFocusEvent* e)
-{
-    emit focused();
-    QPushButton::focusInEvent(e);
-}
 void AACKeyButton::paintEvent(QPaintEvent* event)
 {
     QPushButton::paintEvent(event);

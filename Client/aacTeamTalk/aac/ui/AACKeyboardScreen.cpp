@@ -1,7 +1,10 @@
 #include "AACKeyboardScreen.h"
+#include "AACFocusManager.h"
 #include "AACKeyButton.h"
 #include "AACFramework.h"
 #include "AACInputController.h"
+#include <QKeyEvent>
+#include <QScreen>
 #include <QGridLayout>
 #include <QHBoxLayout>
 #include <QVBoxLayout>
@@ -14,44 +17,44 @@
 // =====================================================
 
 static const QHash<QChar, QVector<QChar>> LETTER_VARIANTS = {
-    { 'a', { 'á','à','â','ä','ã','å','ā','æ' } },
-    { 'b', { 'ƀ','ɓ','β' } },
-    { 'c', { 'ç','ć','č','ĉ','ċ' } },
-    { 'd', { 'ď','đ','ɗ' } },
-    { 'e', { 'é','è','ê','ë','ē','ė','ę' } },
-    { 'f', { 'ƒ' } },
-    { 'g', { 'ğ','ĝ','ġ','ģ' } },
-    { 'h', { 'ĥ','ħ' } },
-    { 'i', { 'í','ì','î','ï','ī','į','ı' } },
-    { 'j', { 'ĵ' } },
-    { 'k', { 'ķ','ĸ' } },
-    { 'l', { 'ĺ','ļ','ľ','ŀ','ł' } },
-    { 'm', { 'ɱ' } },
-    { 'n', { 'ñ','ń','ň','ņ','ŋ' } },
-    { 'o', { 'ó','ò','ô','ö','õ','ō','ø','œ' } },
-    { 'p', { 'þ','ƥ' } },
-    { 'r', { 'ŕ','ř','ŗ' } },
-    { 's', { 'ś','š','ş','ŝ','ș' } },
-    { 't', { 'ť','ţ','ŧ','ț' } },
-    { 'u', { 'ú','ù','û','ü','ū','ů','ű','ų' } },
-    { 'w', { 'ŵ' } },
-    { 'y', { 'ý','ÿ','ŷ' } },
-    { 'z', { 'ź','ž','ż' } }
+    { u'a', { u'á',u'à',u'â',u'ä',u'ã',u'å',u'ā',u'æ' } },
+    { u'b', { u'ƀ',u'ɓ',u'β' } },
+    { u'c', { u'ç',u'ć',u'č',u'ĉ',u'ċ' } },
+    { u'd', { u'ď',u'đ',u'ɗ' } },
+    { u'e', { u'é',u'è',u'ê',u'ë',u'ē',u'ė',u'ę' } },
+    { u'f', { u'ƒ' } },
+    { u'g', { u'ğ',u'ĝ',u'ġ',u'ģ' } },
+    { u'h', { u'ĥ',u'ħ' } },
+    { u'i', { u'í',u'ì',u'î',u'ï',u'ī',u'į',u'ı' } },
+    { u'j', { u'ĵ' } },
+    { u'k', { u'ķ',u'ĸ' } },
+    { u'l', { u'ĺ',u'ļ',u'ľ',u'ŀ',u'ł' } },
+    { u'm', { u'ɱ' } },
+    { u'n', { u'ñ',u'ń',u'ň',u'ņ',u'ŋ' } },
+    { u'o', { u'ó',u'ò',u'ô',u'ö',u'õ',u'ō',u'ø',u'œ' } },
+    { u'p', { u'þ',u'ƥ' } },
+    { u'r', { u'ŕ',u'ř',u'ŗ' } },
+    { u's', { u'ś',u'š',u'ş',u'ŝ',u'ș' } },
+    { u't', { u'ť',u'ţ',u'ŧ',u'ț' } },
+    { u'u', { u'ú',u'ù',u'û',u'ü',u'ū',u'ů',u'ű',u'ų' } },
+    { u'w', { u'ŵ' } },
+    { u'y', { u'ý',u'ÿ',u'ŷ' } },
+    { u'z', { u'ź',u'ž',u'ż' } }
 };
 
 static const QHash<QChar, QVector<QChar>> PUNCT_VARIANTS = {
-    { '.', { '…','•','·' } },
-    { ',', { '‚','¸' } },
-    { '!', { '¡' } },
-    { '?', { '¿' } },
-    { '"', { '“','”','„','‟' } },
-    { '\'', { '‘','’','‚','‛' } },
-    { '-', { '–','—','‑' } },
-    { '(', { '〔','【','『','（' } },
-    { ')', { '〕','】','』','）' } },
-    { '/', { '⁄','∕' } },
-    { ':', { 'ː','꞉' } },
-    { ';', { ';' } }
+    { u'.', { u'…',u'•',u'·' } },
+    { u',', { u'‚',u'¸' } },
+    { u'!', { u'¡' } },
+    { u'?', { u'¿' } },
+    { u'"', { u'“',u'”',u'„',u'‟' } },
+    { u'\'', { u'‘',u'’',u'‚',u'‛' } },
+    { u'-', { u'–',u'—',u'‑' } },
+    { u'(', { u'〔',u'【',u'『',u'（' } },
+    { u')', { u'〕',u'】',u'』',u'）' } },
+    { u'/', { u'⁄',u'∕' } },
+    { u':', { u'ː',u'꞉' } },
+    { u';', { u';' } }
 };
 
 // =====================================================
@@ -172,6 +175,8 @@ QWidget* AACKeyboardScreen::buildPopupForKey(AACKeyButton* btn)
 {
     QWidget* popup = new QWidget(this, Qt::Popup);
     popup->setAttribute(Qt::WA_StyledBackground, true);
+    popup->setAttribute(Qt::WA_DeleteOnClose);
+    popup->setAccessibleName(tr("Other versions of %1").arg(btn->text()));
 
     popup->setStyleSheet(
         "background: #000000;"
@@ -195,14 +200,37 @@ QWidget* AACKeyboardScreen::buildPopupForKey(AACKeyButton* btn)
         opt->setFixedSize(64, 64);
 
         connect(opt, &AACKeyButton::keyActivated, this, [this, v, popup]() {
-            emit characterTyped(QString(v));
             popup->close();
+            emit characterTyped(QString(v));
+            if (m_shift && !m_capsLock)
+                toggleShift();
         });
 
         layout->addWidget(opt);
     }
 
     return popup;
+}
+
+// Holding a key opens its other versions, such as á and à for "a"
+void AACKeyboardScreen::addVariants(AACKeyButton* btn)
+{
+    if (btn->text().size() != 1 || resolveVariants(btn->text().at(0), false).size() < 2)
+        return;
+
+    connect(btn, &AACKeyButton::longPressed, this, [this, btn]() {
+        QWidget* popup = buildPopupForKey(btn);
+        popup->adjustSize();
+
+        // Above the key, or below it if there is no room, and always on the screen
+        const QRect area = btn->screen()->availableGeometry();
+        QPoint place = btn->mapToGlobal(QPoint(0, -popup->height()));
+        if (place.y() < area.top())
+            place = btn->mapToGlobal(QPoint(0, btn->height()));
+        place.setX(qMax(area.left(), qMin(place.x(), area.right() - popup->width())));
+        popup->move(place);
+        popup->show(); // AACFocus moves into it, and back to this key when it closes
+    });
 }
 
 // =====================================================
@@ -232,32 +260,19 @@ m_inputController = new AACInputController(m_accessibility, this);
     rebuildKeyboard();
     applyVisualSettings();
 
-m_inputController->setKeyboardLayout(m_keyboardGrid);
-
     QVector<QVector<QWidget*>> layoutVector = m_inputController->extractLayoutVector(m_keyboardGrid);
 m_accessibility->setKeyboardScanningLayout(layoutVector);
 
-connect(m_inputController, &AACInputController::highlightChanged,
-        this, &AACKeyboardScreen::updateUnifiedHighlight);
-
 connect(m_inputController, &AACInputController::activationRequested,
         this, [this](AACKeyButton* btn) {
-            handleKeyButtonActivated(btn->text());
+            const QString text = btn->text();
+            if (!handleEditingButton(text))
+                handleKeyButtonActivated(text);
         });
 
 connect(m_inputController, &AACInputController::semanticHighlightChanged,
         this, &AACKeyboardScreen::setSemanticHighlight);
-
-connect(m_inputController, &AACInputController::itemActivated,
-        this, [this](AACKeyButton* btn) {
-            QString t = btn->text();
-
-            if (t == tr("Word Left"))
-                emit moveCursorWordLeftRequested();
-
-            else if (t == tr("Word Right"))
-                emit moveCursorWordRightRequested();
-        });
+}
 
 QString AACKeyboardScreen::contextualHelp() const
 {
@@ -486,6 +501,10 @@ m_backspaceButton->setObjectName("backspaceButton");
 m_spaceButton->setObjectName("spaceButton");
     m_enterButton     = new AACKeyButton(tr("⏎"), m_accessibility, m_controlRowWidget);
 m_enterButton->setObjectName("enterButton");
+m_enterButton->setAccessibleName(tr("Enter"));
+m_enterButton->setAccessibleDescription(tr("Send or speak your message"));
+    m_newLineButton   = new AACKeyButton(tr("New line"), m_accessibility, m_controlRowWidget);
+m_newLineButton->setObjectName("newLineButton");
 auto* doneButton  = new AACKeyButton(tr("Done"), m_accessibility, m_controlRowWidget);
 doneButton->setObjectName("doneButton");
 
@@ -495,12 +514,15 @@ doneButton->setObjectName("doneButton");
             this, &AACKeyboardScreen::handleSpaceActivated);
     connect(m_enterButton, &AACKeyButton::keyActivated,
             this, &AACKeyboardScreen::handleEnterActivated);
+    connect(m_newLineButton, &AACKeyButton::keyActivated,
+            this, &AACKeyboardScreen::handleNewLineActivated);
 connect(doneButton, &AACKeyButton::keyActivated,
         this, &AACKeyboardScreen::doneRequested);
 
     m_controlRowLayout->addWidget(m_backspaceButton);
     m_controlRowLayout->addWidget(m_spaceButton, 1);
     m_controlRowLayout->addWidget(m_enterButton);
+    m_controlRowLayout->addWidget(m_newLineButton);
 m_controlRowLayout->addWidget(doneButton);
 
     // Backspace repeat (non-animated)
@@ -508,14 +530,16 @@ m_controlRowLayout->addWidget(doneButton);
     m_backspaceRepeatTimer->setInterval(60);
 
     connect(m_backspaceRepeatTimer, &QTimer::timeout,
-            this, [this]() { emit backspacePressed(); });
-
-    connect(m_backspaceButton, &AACKeyButton::pressed, this, [this]() {
+            this, [this]() {
+        if (m_cursorPosition <= 0)
+            m_backspaceRepeatTimer->stop(); // says "nothing to delete" once
         emit backspacePressed();
-        QTimer::singleShot(400, this, [this]() {
-            if (m_backspaceButton->isDown())
-                m_backspaceRepeatTimer->start();
-        });
+    });
+
+    // One press deletes once. Holding keeps deleting until it is let go.
+    connect(m_backspaceButton, &AACKeyButton::longPressed, this, [this]() {
+        emit backspacePressed();
+        m_backspaceRepeatTimer->start();
     });
 
     connect(m_backspaceButton, &AACKeyButton::released, this, [this]() {
@@ -571,7 +595,8 @@ void AACKeyboardScreen::rebuildKeyboard()
     case GridMode:    buildGridLayout();    break;
     }
 
-updateUnifiedHighlight();
+    m_inputController->setKeyboardLayout(m_keyboardGrid);
+    m_accessibility->focusManager()->controlsChanged();
 }
 // =====================================================
 //  Layout builders
@@ -600,10 +625,7 @@ btn->setObjectName("key_" + key);
 
             connect(btn, &AACKeyButton::keyActivated,
                     this, &AACKeyboardScreen::handleKeyButtonActivated);
-connect(btn, &AACKeyButton::hovered,
-        this, [this, btn]() {
-            if (!m_keyboardGrid)
-                return;
+            addVariants(btn);
 connect(btn, &AACKeyButton::hovered,
         this, [this, btn]() {
             m_inputController->handleHoverKey(btn);
@@ -636,6 +658,7 @@ btn->setObjectName("key_" + key);
 
             connect(btn, &AACKeyButton::keyActivated,
                     this, &AACKeyboardScreen::handleKeyButtonActivated);
+            addVariants(btn);
 connect(btn, &AACKeyButton::hovered,
         this, [this, btn]() {
             m_inputController->handleHoverKey(btn);
@@ -658,6 +681,7 @@ btn->setObjectName("key_" + key);
 
             connect(btn, &AACKeyButton::keyActivated,
                     this, &AACKeyboardScreen::handleKeyButtonActivated);
+            addVariants(btn);
 connect(btn, &AACKeyButton::hovered,
         this, [this, btn]() {
             m_inputController->handleHoverKey(btn);
@@ -678,7 +702,7 @@ void AACKeyboardScreen::buildGridLayout()
         auto* btn = new AACKeyButton(item, m_accessibility, this);
 btn->setObjectName("item_" + item);
 
-    if (item == tr("Clear") || item == tr("Delete word")) {
+    if (item == tr("Clear") || item == tr("Delete word") || item == tr("Clear sentence")) {
         btn->setDeepWell(true);
     }
         const QString tag = semanticTagForSymbol(item);
@@ -708,7 +732,6 @@ AAC::setRole(btn, "gridSymbol");
 void AACKeyboardScreen::setText(const QString& text)
 {
     m_currentText = text;
-updateUnifiedHighlight();
 }
 
 void AACKeyboardScreen::updateCursorContext(int cursorPosition, const QString& text)
@@ -718,7 +741,6 @@ void AACKeyboardScreen::updateCursorContext(int cursorPosition, const QString& t
 
     if (m_predictiveStrip)
         m_predictiveStrip->setContext(currentTokenAtCursor());
-updateUnifiedHighlight();
 }
 
 void AACKeyboardScreen::applyVisualSettings()
@@ -746,6 +768,28 @@ void AACKeyboardScreen::predictionChosen(const QString& word)
 //  Key handling + spacing + shift
 // =====================================================
 
+// The editing buttons on the grid page. They change the message, so their names are not typed.
+bool AACKeyboardScreen::handleEditingButton(const QString& text)
+{
+    if (text == tr("Left"))
+        emit moveCursorLeft();
+    else if (text == tr("Right"))
+        emit moveCursorRight();
+    else if (text == tr("Word Left"))
+        emit moveCursorWordLeftRequested();
+    else if (text == tr("Word Right"))
+        emit moveCursorWordRightRequested();
+    else if (text == tr("Clear"))
+        emit clearRequested();
+    else if (text == tr("Delete word"))
+        emit deleteWordRequested();
+    else if (text == tr("Clear sentence"))
+        emit clearSentenceRequested();
+    else
+        return false;
+    return true;
+}
+
 void AACKeyboardScreen::handleKeyButtonActivated(const QString& text)
 {
     QString out = applyAutoCapitalization(text);
@@ -762,9 +806,11 @@ void AACKeyboardScreen::handleKeyButtonActivated(const QString& text)
 
 void AACKeyboardScreen::handleBackspaceActivated()
 {
-    // If cursor at start → nothing to delete
-    if (m_cursorPosition <= 0)
+    // At the start there may still be a selection. The box says if there is nothing to delete.
+    if (m_cursorPosition <= 0) {
+        emit backspacePressed();
         return;
+    }
 
     const int pos = m_cursorPosition;
     const QString& t = m_currentText;
@@ -807,7 +853,11 @@ void AACKeyboardScreen::handleBackspaceActivated()
 void AACKeyboardScreen::handleEnterActivated()
 {
     emit enterPressed();
-    emit characterTyped("\n");
+}
+
+void AACKeyboardScreen::handleNewLineActivated()
+{
+    emit characterTyped(QStringLiteral("\n"));
 }
 
 void AACKeyboardScreen::handleSpaceActivated()
@@ -821,9 +871,8 @@ void AACKeyboardScreen::handleSpaceActivated()
             QChar beforeSpace = m_currentText.at(m_cursorPosition - 2);
 
             if (beforeSpace.isLetterOrNumber()) {
-                // Replace previous space with period, then insert a space
-                m_currentText[m_cursorPosition - 1] = '.';
-                emit characterTyped(" ");
+                // The message itself changes, and tells this keyboard its new text
+                emit doubleSpacePressed();
                 return;
             }
         }
@@ -1074,6 +1123,7 @@ case CursorAfterPunctuation:
     cursorPos = newText.size();
     break;
 }
+    }
 
     newText += after;
 
@@ -1112,42 +1162,6 @@ void AACKeyboardScreen::toggleCapsLock()
         m_shiftButtonRight->setHighlighted(m_shift || m_capsLock);
 }
 
-AACKeyButton* AACKeyboardScreen::highlightedButton() const
-{
-    auto [row, col] = m_inputController->scanPosition();
-    bool curated = m_inputController->scanCuratedStripEnabled();
-
-    // --- 1. Curated strip row (row 0) ---
-    if (curated && row == 0 && m_curatedStripLayout) {
-        if (col >= 0 && col < m_curatedStripLayout->count()) {
-            if (auto* item = m_curatedStripLayout->itemAt(col))
-                return qobject_cast<AACKeyButton*>(item->widget());
-        }
-        return nullptr;
-    }
-
-    // --- 2. Keyboard grid rows (row 1+) ---
-    if (!m_keyboardGrid)
-        return nullptr;
-
-    int gridRow = curated ? row - 1 : row;
-    if (gridRow < 0)
-        return nullptr;
-
-    if (auto* item = m_keyboardGrid->itemAtPosition(gridRow, col))
-        return qobject_cast<AACKeyButton*>(item->widget());
-
-    return nullptr;
-}
-
-void AACKeyboardScreen::updateUnifiedHighlight()
-{
-    if (auto* btn = highlightedButton()) {
-        btn->setHighlighted(true);
-        btn->setFocus();
-m_inputController->setPreviousHighlightedButton(btn);
-    }
-}
 void AACKeyboardScreen::keyPressEvent(QKeyEvent* e)
 {
     if (!m_inputController) {
@@ -1194,32 +1208,6 @@ void AACKeyboardScreen::keyPressEvent(QKeyEvent* e)
         }
     }
 
-    // ⭐ 4. NORMAL MOVEMENT
-    switch (e->key()) {
-
-    case Qt::Key_Left:
-        m_inputController->moveLeft();
-        return;
-
-    case Qt::Key_Right:
-        m_inputController->moveRight();
-        return;
-
-    case Qt::Key_Up:
-        m_inputController->moveUp();
-        return;
-
-    case Qt::Key_Down:
-        m_inputController->moveDown();
-        return;
-
-    case Qt::Key_Return:
-    case Qt::Key_Enter:
-        m_inputController->activateCurrent();
-        return;
-
-    default:
-        QWidget::keyPressEvent(e);
-        return;
-    }
+    // AACFocus handles moving and Enter
+    QWidget::keyPressEvent(e);
 }

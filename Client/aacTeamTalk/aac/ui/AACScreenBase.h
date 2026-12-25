@@ -34,6 +34,11 @@ protected:
     void keyPressEvent(QKeyEvent* e) override;
     bool event(QEvent* ev) override;
 
+    // Keep Qt focus off. AACFocusManager decides where the person is.
+    bool focusNextPrevChild(bool next) override;
+    void mousePressEvent(QMouseEvent* e) override;
+    void focusInEvent(QFocusEvent* e) override;
+
     AACAccessibilityManager* m_aac = nullptr;
     QString m_title;
 };

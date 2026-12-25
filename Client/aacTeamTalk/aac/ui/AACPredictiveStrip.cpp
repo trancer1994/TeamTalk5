@@ -322,7 +322,7 @@ void PredictiveStrip::applyConfidenceStyling(AACKeyButton* btn, float conf, floa
 "AACKeyButton:hover { "
 "  border: 2px solid #888; "
 "} "
-"AACKeyButton:focus { "
+"AACKeyButton[aacFocus=\"true\"] { "
 "  border: 2px solid #555; "
 "  background-color: rgb(%2, %2, %2); "
 "} "

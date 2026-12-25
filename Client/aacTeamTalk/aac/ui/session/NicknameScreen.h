@@ -1,7 +1,7 @@
 #pragma once
 #include "AACScreenBase.h"
 
-class QLineEdit;
+class AACTextField;
 class AACKeyButton;
 
 class NicknameScreen : public AACScreenBase
@@ -15,7 +15,7 @@ signals:
     void cancelled();
 
 private:
-    QLineEdit*    m_edit = nullptr;
+    AACTextField* m_edit = nullptr;
     AACKeyButton* m_okBtn = nullptr;
     AACKeyButton* m_cancelBtn = nullptr;
 };

@@ -1,11 +1,12 @@
 #include "AppSettingsScreen.h"
+#include "AACFocusManager.h"
 #include "AACToggle.h"
+#include "AACTextField.h"
 #include "AACFramework.h"
 
 #include <QVBoxLayout>
 #include <QHBoxLayout>
 #include <QLabel>
-#include <QLineEdit>
 #include <QSpinBox>
 #include <QComboBox>
 
@@ -45,7 +46,8 @@ AppSettingsScreen::AppSettingsScreen(AACAccessibilityManager* aac, QWidget* pare
     layout->addWidget(new QLabel(tr("Profile"), this));
     layout->addSpacing(20);
 
-m_nickname = new QLineEdit(this);
+m_nickname = new AACTextField(aac, this);
+m_nickname->setAccessibleName(tr("Nickname"));
 m_nickname->setInputMethodHints(Qt::ImhNoPredictiveText);
 addRow(tr("Nickname:"), m_nickname);
 
@@ -231,8 +233,8 @@ QVector<QWidget*> AppSettingsScreen::interactiveWidgets() const
 
 void AppSettingsScreen::focusFirstInteractive()
 {
-    if (m_nickname)
-        m_nickname->setFocus();
+    if (m_nickname && m_aac)
+        m_aac->focusManager()->focusOn(m_nickname);
 }
 QLayout* AppSettingsScreen::rootLayout() const
 {

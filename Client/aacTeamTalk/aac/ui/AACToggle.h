@@ -44,9 +44,11 @@ signals:
 protected:
     void onActivated() override; // AACKeyButton activation path
     void onDeepWellTriggered() override; // AACKeyButton deep-well path
+    bool hasLongPress() const override;
 
 private:
     void requestToggle(bool targetState);
+    void confirmToggle(bool targetState);
     void applyVisualState();
     void playFeedbackOnConfirm(bool newState);
     void speakToggle(bool newState);

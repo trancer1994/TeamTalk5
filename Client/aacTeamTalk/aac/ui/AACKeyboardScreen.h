@@ -53,6 +53,7 @@ signals:
     void characterTyped(const QString& text);
     void backspacePressed();
     void spacePressed();
+    void doubleSpacePressed(); // the space before the cursor becomes a full stop and a space
     void enterPressed();
     void modeChanged(KeyboardMode mode);
     void shiftStateChanged(bool shiftOn);
@@ -65,8 +66,11 @@ signals:
     // Grid navigation
     void clearRequested();
     void deleteWordRequested();
+    void clearSentenceRequested();
 
     void doneRequested();
+    void moveCursorLeft();
+    void moveCursorRight();
     void moveCursorWordLeftRequested();
     void moveCursorWordRightRequested();
     void selectLeftRequested();
@@ -96,11 +100,14 @@ protected:
 
     // Popup
     QWidget* buildPopupForKey(AACKeyButton* btn);
+    void addVariants(AACKeyButton* btn);
 
     // Key handling
     void handleKeyButtonActivated(const QString& text);
+    bool handleEditingButton(const QString& text);
     void handleBackspaceActivated();
     void handleEnterActivated();
+    void handleNewLineActivated();
     void handleSpaceActivated();
 
     // Auto-capitalization + spacing
@@ -153,6 +160,7 @@ private:
     AACKeyButton* m_backspaceButton = nullptr;
     AACKeyButton* m_spaceButton = nullptr;
     AACKeyButton* m_enterButton = nullptr;
+    AACKeyButton* m_newLineButton = nullptr;
 
     AACKeyButton* m_shiftButtonLeft = nullptr;
     AACKeyButton* m_shiftButtonRight = nullptr;

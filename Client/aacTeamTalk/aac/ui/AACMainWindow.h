@@ -3,6 +3,7 @@
 #include <QMainWindow>
 #include <QStackedWidget>
 #include <QHash>
+#include "core/AACSetupConfig.h"
 
 class QVBoxLayout;
 class AACTitleBar;
@@ -46,6 +47,7 @@ public:
                         QWidget* parent = nullptr);
     ~AACMainWindow() override;
 
+    // The same order as createScreens() adds them
     enum ScreenId {
 Screen_AACCommMethod,
 Screen_AACTypingMethod,
@@ -54,6 +56,8 @@ Screen_AACSummary,
 Screen_ConnectionHub,
 Screen_AACServerDiscovery,
         Screen_Connect,
+        Screen_ChannelList,
+        Screen_ChannelPassword,
         Screen_InChannel,
         Screen_AACMain,
         Screen_AACKeyboard,
@@ -68,9 +72,16 @@ Screen_AACServerDiscovery,
 
 protected:
     void closeEvent(QCloseEvent* event) override;
+    void keyPressEvent(QKeyEvent* e) override;
 
 private:
 void onSendToChannel(const AACMessage& msg);
+bool finishSending(bool sent, const AACMessage& msg);
+void onAACMessageReceived(const AACMessage& aac);
+enum class AACInput { Keyboard, SymbolGrid };
+// Opens the AAC keyboard or symbols for a message to somebody, or to the channel without a name
+void startWriting(int userId, const QString& username, AACInput input);
+void onMessageNotSent(const AACMessage& msg);
 void onSendToUser(const AACMessage& msg);
 void onSpeakMessage(const AACMessage& msg);
 
@@ -110,14 +121,17 @@ AACConversationRecorderViewer* m_recorderScreen = nullptr;
     // Internal helpers
     void createScreens();
     void wireNavigation();
+    void showSetupSummary();
     void applyInitialFocus(ScreenId id);
     AACScreenAdapter* currentAACScreen() const;
 bool isCommunicationContext() const;
-enum class AACInput { Keyboard, SymbolGrid };
 AACInput m_lastUsedAACInput = AACInput::Keyboard;
+    // The setup choices so far. They are used once setup is finished.
+    AACSetupConfig m_pendingSetup;
 
 void initHelpRegistry();
 void speakContextualHelp();
+    void giveControlsToFocus(QWidget* screen);
 bool m_skipNextContextualHelp = false;
 
 struct HelpEntry {

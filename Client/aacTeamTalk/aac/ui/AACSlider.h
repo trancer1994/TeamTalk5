@@ -13,11 +13,10 @@ public:
 
 signals:
     void hovered(AACSlider* self);
-    void focused();
+    void focused(); // AAC focus, sent by AACFocusManager
 
 protected:
     void enterEvent(QEnterEvent* event) override;
-    void focusInEvent(QFocusEvent* event) override;
     void paintEvent(QPaintEvent* event) override;
 
 private:
@@ -25,6 +24,6 @@ private:
     bool m_highlighted = false;
 
 public:
-    void setHighlighted(bool on) { m_highlighted = on; update(); }
+    Q_INVOKABLE void setHighlighted(bool on) { m_highlighted = on; update(); }
     bool isHighlighted() const { return m_highlighted; }
 };

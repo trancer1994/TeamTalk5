@@ -1,7 +1,6 @@
 #pragma once
 #include "AACScreenBase.h"
-
-enum class TypingMethod { KeyboardOnly, SymbolGrid, Both };
+#include "core/AACSetupConfig.h"
 
 class AACTypingMethodScreen : public AACScreenBase
 {

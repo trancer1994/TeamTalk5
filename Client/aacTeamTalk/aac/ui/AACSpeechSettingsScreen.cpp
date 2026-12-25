@@ -1,5 +1,5 @@
 #include "AACSpeechSettingsScreen.h"
-#include <QTextEdit>
+#include "AACTextField.h"
 #include <QLabel>
 #include "AACKeyButton.h"
 #include "AACComboBox.h"
@@ -65,12 +65,12 @@ AACSpeechIdentityBlock::AACSpeechIdentityBlock(AACAccessibilityManager *aac, QWi
     m_categoryLabel  = new QLabel("-", this);
     m_regionalLabel  = new QLabel("-", this);
 
-    m_notesEdit = new QTextEdit(this);
+    m_notesEdit = new AACTextField(aac, this);
+    m_notesEdit->setAccessibleName(tr("Notes"));
+    m_notesEdit->setSeveralLines(true);
 m_notesEdit->setInputMethodHints(Qt::ImhNoPredictiveText);
-m_notesEdit->setAcceptRichText(false);
 m_notesEdit->setFixedHeight(80);
-m_notesEdit->setUndoRedoEnabled(false);
-    m_notesEdit->setPlaceholderText(tr("Identity notes…"));
+    m_notesEdit->setHint(tr("Identity notes…"));
 
     form->addRow(tr("Voice:"),   m_voiceNameLabel);
     form->addRow(tr("Locale:"),  m_localeLabel);
@@ -100,12 +100,12 @@ void AACSpeechIdentityBlock::setRegionalInfo(const QStringList &locales)
 
 void AACSpeechIdentityBlock::setIdentityNotes(const QString &notes)
 {
-    m_notesEdit->setPlainText(notes);
+    m_notesEdit->setText(notes);
 }
 
 QString AACSpeechIdentityBlock::identityNotes() const
 {
-    return m_notesEdit->toPlainText();
+    return m_notesEdit->text();
 }
 
 // ---------------- Presets Block ----------------

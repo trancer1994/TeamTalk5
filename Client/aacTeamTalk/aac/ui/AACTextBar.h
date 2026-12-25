@@ -22,23 +22,41 @@ public:
 
 public:
     void insertCharacter(QChar ch);
+    void insertText(const QString& text);
     void insertSpace();
+    void replaceSpaceWithFullStop();
     void backspace();
+    void deleteLastWord();
+    bool deleteSentence();
+    void appendWord(const QString& word);
+
+    // The box itself does all of these
+    AACTextField* field() const { return m_edit; }
+    int cursorPosition() const;
+    void setCursorPosition(int pos);
     void moveCursorLeft();
     void moveCursorRight();
-    void appendWord(const QString& word);
+    void moveCursorWordLeft();
+    void moveCursorWordRight();
+    void extendSelectionLeft();
+    void extendSelectionRight();
+    void extendSelectionWordLeft();
+    void extendSelectionWordRight();
+    void setSemanticTag(const QString& tag);
     void updateCursorBreadcrumb(const QString& token, const QString& tag);
 
 signals:
     void cursorMoved(int position);
     void textChanged(const QString& text);
+    void textEdited(const QString& text);
+    void enterPressed();
     void speakRequested(const QString& text);
     void stopRequested();
 
 private slots:
     void onSpeak();
     void onStop();
-    void onSpeakAsYouTypeChanged(const QString& text);
+    void onTyped(const QString& text);
 
 private:
     void buildUi();

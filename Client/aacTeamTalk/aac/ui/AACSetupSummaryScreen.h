@@ -1,15 +1,7 @@
 #pragma once
 class AACToggle;
 #include "AACScreenBase.h"
-#include "AACCommunicationMethodScreen.h"
-#include "AACTypingMethodScreen.h"
-
-struct AACSetupConfig {
-    CommMethod   commMethod;
-    TypingMethod typingMethod;
-    QString      vocabId;
-bool helpMode = false;
-};
+#include "core/AACSetupConfig.h"
 
 class AACSetupSummaryScreen : public AACScreenBase
 {

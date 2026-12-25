@@ -1,6 +1,8 @@
 #include "ChannelListScreen.h"
+#include "AACFocusManager.h"
 #include "AACFramework.h"
 #include "AACKeyButton.h"
+#include <QAccessible>
 #include <QVBoxLayout>
 #include <QHBoxLayout>
 #include <QLabel>
@@ -13,7 +15,32 @@ ChannelListScreen::ChannelListScreen(AACAccessibilityManager* aac, QWidget* pare
     auto* title = new QLabel(tr("Channels"), this);
     main->addWidget(title);
 
-    setLayout(main);
+    // AACFocus keeps the arrow keys, Home and End inside this list
+    auto* list = new QWidget(this);
+    list->setProperty("aacList", true);
+    m_list = new QVBoxLayout(list);
+    m_list->setContentsMargins(0, 0, 0, 0);
+    main->addWidget(list);
+
+    // Back + Refresh row
+    auto* row = new QHBoxLayout();
+    auto* backBtn = new AACKeyButton(tr("Back"), m_aac, this);
+    auto* refreshBtn = new AACKeyButton(tr("Refresh"), m_aac, this);
+    row->addWidget(backBtn);
+    row->addWidget(refreshBtn);
+    main->addLayout(row);
+
+    connect(backBtn, &AACKeyButton::keyActivated, this, [this]() {
+        if (m_aac->speechEngine())
+            m_aac->speechEngine()->speak(tr("Back"));
+        emit backRequested();
+    });
+
+    connect(refreshBtn, &AACKeyButton::keyActivated, this, [this]() {
+        if (m_aac->speechEngine())
+            m_aac->speechEngine()->speak(tr("Refreshing"));
+        emit refreshRequested();
+    });
 }
 QString ChannelListScreen::contextualHelp() const
 {
@@ -25,60 +52,66 @@ QString ChannelListScreen::contextualHelp() const
 }
 void ChannelListScreen::setChannels(const QList<ChannelInfo>& channels)
 {
+    // Remember the channel the person is on, so refreshing does not move them
+    AACFocusManager* focus = m_aac ? m_aac->focusManager() : nullptr;
+    QString focusedId;
+    int focusedIndex = -1;
+    for (int i = 0; focus && i < m_channelButtons.size(); ++i)
+        if (m_channelButtons[i] == focus->current()) {
+            focusedId = m_channels[i].id;
+            focusedIndex = i;
+        }
+
+    const bool wasEmpty = m_channelButtons.isEmpty();
     m_channels = channels;
 
-    auto* main = qobject_cast<QVBoxLayout*>(layout());
-
-    // Clear everything except title (index 0)
-    while (main->count() > 1) {
-        auto* item = main->takeAt(1);
-        delete item->widget();
-        delete item;
+    for (auto* btn : m_channelButtons) {
+        m_list->removeWidget(btn);
+        btn->hide();
+        btn->deleteLater();
     }
-
     m_channelButtons.clear();
 
     // Build channel buttons
+    AACKeyButton* stayOn = nullptr;
     for (const auto& ch : m_channels) {
-        auto* btn = new AACKeyButton(ch.name, aac(), this);
-        main->addWidget(btn);
+        auto* btn = new AACKeyButton(ch.name, m_aac, m_list->parentWidget());
+        m_list->addWidget(btn);
+        btn->show();
         m_channelButtons.append(btn);
+        if (!focusedId.isEmpty() && ch.id == focusedId)
+            stayOn = btn;
 
         connect(btn, &AACKeyButton::keyActivated, this, [this, ch]() {
             emit channelChosen(ch.id);
         });
+
+        // Say the channel's name when AACFocus reaches it. A screen reader says it itself.
+        connect(btn, &AACKeyButton::focused, this, [this, ch]() {
+            if (!QAccessible::isActive() && m_aac && m_aac->speechEngine())
+                m_aac->speechEngine()->speak(ch.name);
+        });
     }
-
-    // Back + Refresh row
-    auto* row = new QHBoxLayout();
-    auto* backBtn = new AACKeyButton(tr("Back"), aac(), this);
-    auto* refreshBtn = new AACKeyButton(tr("Refresh"), aac(), this);
-    row->addWidget(backBtn);
-    row->addWidget(refreshBtn);
-    main->addLayout(row);
-
-    connect(backBtn, &AACKeyButton::keyActivated, this, [this]() {
-        if (aac()->speechEngine())
-            aac()->speechEngine()->speak(tr("Back"));
-        emit backRequested();
-    });
-
-    connect(refreshBtn, &AACKeyButton::keyActivated, this, [this]() {
-        if (aac()->speechEngine())
-            aac()->speechEngine()->speak(tr("Refreshing"));
-        emit refreshRequested();
-    });
 
     // AAC-native spoken announcement
     announceChannelCount(m_channels.size());
 
-m_currentIndex = m_channelButtons.isEmpty() ? -1 : 0;
-updateHighlight();
+    // When the list first fills up, start on the first channel
+    if (wasEmpty && !m_channelButtons.isEmpty())
+        stayOn = m_channelButtons.first();
+    // If their channel has gone, use the nearest one
+    if (!stayOn && focusedIndex >= 0 && !m_channelButtons.isEmpty())
+        stayOn = m_channelButtons[qMin(focusedIndex, int(m_channelButtons.size()) - 1)];
+
+    if (focus && stayOn)
+        focus->focusOn(stayOn);
+    else if (focus)
+        focus->controlsChanged();
 }
 
 void ChannelListScreen::announceChannelCount(int count)
 {
-    if (!aac() || !aac()->speechEngine())
+    if (!m_aac || !m_aac->speechEngine())
         return;
 
     QString msg;
@@ -89,7 +122,7 @@ void ChannelListScreen::announceChannelCount(int count)
     else
         msg = tr("%1 channels found").arg(count);
 
-    aac()->speechEngine()->speak(msg);
+    m_aac->speechEngine()->speak(msg);
 }
 
 void ChannelListScreen::keyPressEvent(QKeyEvent* e)
@@ -100,54 +133,5 @@ void ChannelListScreen::keyPressEvent(QKeyEvent* e)
         return;
     }
 
-    // Home → first channel (AAC-native: no Qt focus)
-    if (e->key() == Qt::Key_Home && !m_channelButtons.isEmpty()) {
-        m_currentIndex = 0;
-        speakCurrentChannel();
-        updateHighlight();
-        return;
-    }
-
-    // End → last channel (AAC-native: no Qt focus)
-    if (e->key() == Qt::Key_End && !m_channelButtons.isEmpty()) {
-        m_currentIndex = m_channelButtons.size() - 1;
-        speakCurrentChannel();
-        updateHighlight();
-        return;
-    }
-
-    // Down → next channel
-    if (e->key() == Qt::Key_Down) {
-        if (m_currentIndex < m_channelButtons.size() - 1)
-            m_currentIndex++;
-        speakCurrentChannel();
-        updateHighlight();
-        return;
-    }
-
-    // Up → previous channel
-    if (e->key() == Qt::Key_Up) {
-        if (m_currentIndex > 0)
-            m_currentIndex--;
-        speakCurrentChannel();
-        updateHighlight();
-        return;
-    }
-
-    // Enter → activate selected channel
-    if (e->key() == Qt::Key_Return || e->key() == Qt::Key_Enter) {
-        if (m_currentIndex >= 0)
-            emit channelChosen(m_channels[m_currentIndex].id);
-        return;
-    }
-
     AACScreenBase::keyPressEvent(e);
-}
-void ChannelListScreen::speakCurrentChannel()
-{
-    if (!aac() || !aac()->speechEngine())
-        return;
-
-    if (m_currentIndex >= 0 && m_currentIndex < m_channels.size())
-        aac()->speechEngine()->speak(m_channels[m_currentIndex].name);
 }
