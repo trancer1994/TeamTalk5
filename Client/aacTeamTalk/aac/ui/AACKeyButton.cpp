@@ -1,4 +1,5 @@
 #include "AACKeyButton.h"
+#include "AACFocusManager.h"
 #include "AACFramework.h"
 #include "AACEarconRouter.h"
 #include "AACElementRegistry.h"
@@ -181,24 +182,28 @@ void AACKeyButton::enterEvent(QEnterEvent* event)
 
     emit hovered(this);
 
+    // --- Dwell activation (existing) ---
+    // This comes first, because it moves AACFocus here and that gives the name to say
+    const bool wasHere = AACFocusManager::hasFocus(this);
+    if (m_aac &&
+        m_aac->modes().dwell &&
+        m_aac->modes().curatedStripDwell)
+    {
+        m_aac->inputController()->startDwellOn(this);
+    }
+    const bool arrived = !wasHere && AACFocusManager::hasFocus(this);
+
     // --- AAC metadata speech (new) ---
-    if (m_aac && m_aac->registry()) {
+    // In help mode, moving AACFocus here has already said the help
+    if (m_aac && m_aac->registry() && !(arrived && m_aac->modes().helpMode)) {
         auto md = m_aac->registry()->metadata(this);
 
         if (!md.helpText.isEmpty() &&
             m_aac->speechEngine() &&
             !m_aac->modes().fatigueMode)
         {
-            m_aac->speechEngine()->speakNotification(md.helpText);
+            m_aac->speechEngine()->speakHelp(md.helpText, arrived);
         }
-    }
-
-    // --- Dwell activation (existing) ---
-    if (m_aac &&
-        m_aac->modes().dwell &&
-        m_aac->modes().curatedStripDwell)
-    {
-        m_aac->inputController()->startDwellOn(this);
     }
 }
 // Time since any button was last pressed, for fatigue mode

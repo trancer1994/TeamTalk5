@@ -26,7 +26,7 @@ ConnectionHubScreen::ConnectionHubScreen(AACAccessibilityManager* aac, QWidget* 
 
         // --- AAC metadata registry ---
         if (aac->registry()) {
-            AACMetadata md;
+            AACElementMetadata md;
             md.label      = accessibleName;
             md.helpText   = helpText;
             md.speechText = accessibleName;

@@ -65,7 +65,7 @@ AACSetupSummaryScreen::AACSetupSummaryScreen(AACAccessibilityManager* aac, QWidg
     registerInteractive(helpInfo);
 
     if (aac->registry()) {
-        AACMetadata md;
+        AACElementMetadata md;
         md.label = tr("Learn more about Help Mode");
         md.helpText = tr("Explains how Help Mode provides spoken guidance.");
         md.speechText = tr("Learn more about Help Mode");
@@ -90,7 +90,7 @@ AACSetupSummaryScreen::AACSetupSummaryScreen(AACAccessibilityManager* aac, QWidg
     layout->addWidget(finishBtn);
 
     if (aac->registry()) {
-        AACMetadata md;
+        AACElementMetadata md;
         md.label = tr("Finish Setup");
         md.helpText = tr("Completes setup and starts the AAC system.");
         md.speechText = tr("Finish Setup");

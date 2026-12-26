@@ -217,6 +217,11 @@ AACProfile profile() const              { return m_profile; }
     bool isSetUp() const { return m_setUp; }
 AACModeFlags modes() const              { return m_modes; }
 AACSpeechConfig speechConfig() const    { return m_speechConfig; }
+    // The one speak-as-you-type setting. Speech Settings and the message bar both use it.
+    AACSpeechConfig::SpeakAsYouTypeMode speakAsYouType() const { return m_speechConfig.speakAsYouTypeMode; }
+    void setSpeakAsYouType(AACSpeechConfig::SpeakAsYouTypeMode mode);
+    // Off, or back to what was last chosen. Letters if nothing has been.
+    void turnSpeakAsYouType(bool on);
 bool predictionEnabled() const          { return m_predictionEnabled; }
 UserProfile& userProfile()              { return m_userProfile; }
 const UserProfile& userProfile() const  { return m_userProfile; }
@@ -279,6 +284,7 @@ signals:
     void profileChanged(AACProfile profile);
     void modesChanged(const AACModeFlags& modes);
     void speechConfigChanged(const AACSpeechConfig& config);
+    void speakAsYouTypeChanged(AACSpeechConfig::SpeakAsYouTypeMode mode);
     void predictionEnabledChanged(bool enabled);
     void speechStarted(const QString& text);
     void speechFinished(const QString& text);
@@ -317,6 +323,7 @@ UserProfile m_userProfile;
 AACAudioEngine* m_audioEngine = nullptr;
 
     AACSpeechConfig m_speechConfig;
+    AACSpeechConfig::SpeakAsYouTypeMode m_lastSpeakAsYouType = AACSpeechConfig::SpeakLetters;
 
     QVector<QVector<QWidget*>> m_keyboardScanningLayout;
 
@@ -457,16 +464,26 @@ void speakNotification(const QString& text);
 void speakNotification(const QString& text, SpeechPriority p);
     void speakScanningRow(const QString& label);
     void speakScanningItem(const QString& label);
+    // The name of the control AACFocus is on. Never talks over a message or a screen reader:
+    // it waits for the message, and only the newest name is kept.
+    void speakFocusName(const QString& name);
+    // The name just given, for speech that says it together with something else.
+    QString takeFocusName();
+    // A control's help. Its name goes first if AACFocus has moved there too.
+    void speakHelp(const QString& help, bool withName);
     void stop();
 
     void setVoice(const QString& voiceName);
     void setRate(double rate);
     void setPitch(double pitch);
 
+    // What is being typed. Each does nothing unless the person chose it.
     void speakLetter(const QString& letter);
     void speakWord(const QString& word);
     void speakPhrase(const QString& phrase);
-    void echoOnSend(const QString& text);
+    // A message has been sent. Says the end of it, if speak as you type has not said it yet,
+    // and then the notice, in one go so that neither cuts off the other.
+    void echoOnSend(const QString& unsaid, const QString& notice);
 
 public slots:
     void applyConfig(const AACSpeechConfig& cfg);
@@ -480,11 +497,21 @@ private:
     void lowIntensityShaping(AACSpeechConfig& cfg);
     void applyPresetShaping(AACSpeechConfig& cfg);
     void speakQueued();
+    bool shouldSpeakFocus() const;
+    void speakWaiting();
+    void speakTyped(const QString& text);
+    bool screenReaderSaysTyping() const;
 
     AACAccessibilityManager* m_mgr = nullptr;
     QTextToSpeech* m_tts = nullptr;
+    QString m_focusName;
+    QString m_waiting; // a control's name, or something typed
+    bool m_nameIsWaiting = false;
+    QTimer m_waitingTimer;
+    QElapsedTimer m_sinceSpeech;
+    bool m_sayingWaiting = false;
+    bool m_otherSpeech = false; // the last thing said was a message or a notice
     AACSpeechConfig m_cfg;
-    AACSpeechConfig::SpeakAsYouTypeMode m_sayMode = AACSpeechConfig::SpeakNone;
 QQueue<SpeechItem> m_queue;
 bool m_speaking = false;
 SpeechPriority m_currentPriority = SpeechPriority::Ambient;

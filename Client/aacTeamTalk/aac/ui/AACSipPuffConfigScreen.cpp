@@ -26,7 +26,7 @@ AACSipPuffConfigScreen::AACSipPuffConfigScreen(AACAccessibilityManager* aac,
     sipSlider->setToolTip(tr("Lower values make sip activation easier."));
 
     if (aac->registry()) {
-        AACMetadata md;
+        AACElementMetadata md;
         md.label = tr("Sip sensitivity");
         md.helpText = tr("Adjust how strong a sip must be to activate.");
         md.speechText = tr("Sip sensitivity");
@@ -48,7 +48,7 @@ AACSipPuffConfigScreen::AACSipPuffConfigScreen(AACAccessibilityManager* aac,
     puffSlider->setToolTip(tr("Lower values make puff activation easier."));
 
     if (aac->registry()) {
-        AACMetadata md;
+        AACElementMetadata md;
         md.label = tr("Puff sensitivity");
         md.helpText = tr("Adjust how strong a puff must be to activate.");
         md.speechText = tr("Puff sensitivity");
@@ -71,7 +71,7 @@ AACSipPuffConfigScreen::AACSipPuffConfigScreen(AACAccessibilityManager* aac,
         btn->setToolTip(helpText);
 
         if (aac->registry()) {
-            AACMetadata md;
+            AACElementMetadata md;
             md.label = accessibleName;
             md.helpText = helpText;
             md.speechText = accessibleName;

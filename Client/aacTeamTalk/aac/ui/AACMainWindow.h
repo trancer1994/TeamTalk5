@@ -135,7 +135,7 @@ AACInput m_lastUsedAACInput = AACInput::Keyboard;
     AACSetupConfig m_pendingSetup;
 
 void initHelpRegistry();
-void speakContextualHelp();
+void speakContextualHelp(const QString& name = QString()); // name: the control's, said first
     void giveControlsToFocus(QWidget* screen);
 bool m_skipNextContextualHelp = false;
 

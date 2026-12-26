@@ -339,7 +339,9 @@ m_autoScanSpeed->setToolTip(tr("Lower values slow scanning. Higher values speed 
 
 if (m_aac->registry()) {
     AACElementMetadata md;
+    md.label = tr("Auto-scan speed");
     md.helpText = tr("Adjust how fast automatic scanning moves.");
+    md.speechText = tr("Auto-scan speed");
     m_aac->registry()->setMetadata(m_autoScanSpeed, md);
 }
 
@@ -364,7 +366,9 @@ m_stepScanSpeed->setToolTip(tr("Controls repeat rate when holding the step switc
 
 if (m_aac->registry()) {
     AACElementMetadata md;
+    md.label = tr("Step scanning speed");
     md.helpText = tr("Adjust how fast step scanning repeats when held.");
+    md.speechText = tr("Step scanning speed");
     m_aac->registry()->setMetadata(m_stepScanSpeed, md);
 }
 
@@ -389,7 +393,9 @@ m_sipThreshold->setToolTip(tr("Lower values make sip activation easier."));
 
 if (m_aac->registry()) {
     AACElementMetadata md;
+    md.label = tr("Sip threshold");
     md.helpText = tr("Adjust how strong a sip must be to activate.");
+    md.speechText = tr("Sip threshold");
     m_aac->registry()->setMetadata(m_sipThreshold, md);
 }
 
@@ -414,7 +420,9 @@ m_puffThreshold->setToolTip(tr("Lower values make puff activation easier."));
 
 if (m_aac->registry()) {
     AACElementMetadata md;
+    md.label = tr("Puff threshold");
     md.helpText = tr("Adjust how strong a puff must be to activate.");
+    md.speechText = tr("Puff threshold");
     m_aac->registry()->setMetadata(m_puffThreshold, md);
 }
 
@@ -439,7 +447,9 @@ m_sipPuffSensitivity->setToolTip(tr("Higher values make sip/puff detection more 
 
 if (m_aac->registry()) {
     AACElementMetadata md;
+    md.label = tr("Sip/Puff sensitivity");
     md.helpText = tr("Adjust how responsive sip and puff detection is.");
+    md.speechText = tr("Sip/Puff sensitivity");
     m_aac->registry()->setMetadata(m_sipPuffSensitivity, md);
 }
 
@@ -465,7 +475,9 @@ m_sipPuffHold->setToolTip(tr("Useful for emergency stop or cancel actions."));
 
 if (m_aac->registry()) {
     AACElementMetadata md;
+    md.label = tr("Sip/Puff hold behaviour");
     md.helpText = tr("Choose what happens when sip or puff is held.");
+    md.speechText = tr("Sip/Puff hold behaviour");
     m_aac->registry()->setMetadata(m_sipPuffHold, md);
 }
 
@@ -485,7 +497,9 @@ m_sipPuffCalibrate->setToolTip(tr("Use this to calibrate sip and puff input for 
 
 if (m_aac->registry()) {
     AACElementMetadata md;
+    md.label = tr("Calibrate Sip-and-Puff");
     md.helpText = tr("Run calibration to detect sip and puff strength.");
+    md.speechText = tr("Calibrate Sip-and-Puff");
     m_aac->registry()->setMetadata(m_sipPuffCalibrate, md);
 }
 
@@ -503,7 +517,9 @@ m_sipPuffSettingsButton->setToolTip(tr("Open detailed sip‑and‑puff configura
 
 if (m_aac->registry()) {
     AACElementMetadata md;
+    md.label = tr("Sip‑and‑Puff Settings");
     md.helpText = tr("Open detailed sip‑and‑puff configuration.");
+    md.speechText = tr("Sip‑and‑Puff Settings");
     m_aac->registry()->setMetadata(m_sipPuffSettingsButton, md);
 }
 
@@ -526,7 +542,9 @@ m_dualSwitchAssign->setToolTip(tr("Useful for users with asymmetric motor abilit
 
 if (m_aac->registry()) {
     AACElementMetadata md;
+    md.label = tr("Dual switch assignment");
     md.helpText = tr("Choose which switch moves and which activates.");
+    md.speechText = tr("Dual switch assignment");
     m_aac->registry()->setMetadata(m_dualSwitchAssign, md);
 }
 

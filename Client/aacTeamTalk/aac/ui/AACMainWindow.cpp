@@ -62,8 +62,11 @@ AACMainWindow::AACMainWindow(AACFramework* framework,
             m_earcons->focusWrapped();
     });
     connect(focus, &AACFocusManager::focusChanged, this, [this]() {
-        if (m_aac->modes().helpMode && !m_skipNextContextualHelp)
-            speakContextualHelp();
+        if (m_aac->modes().helpMode && !m_skipNextContextualHelp) {
+            // Help is not spoken in fatigue mode, so the name is said on its own
+            const bool together = m_aac->speechEngine() && !m_aac->modes().fatigueMode;
+            speakContextualHelp(together ? m_aac->speechEngine()->takeFocusName() : QString());
+        }
     });
 
     applyHighContrast(m_aac->highContrastEnabled());
@@ -1439,7 +1442,7 @@ if (auto* scr = qobject_cast<InChannelScreen*>(m_stack->currentWidget())) {
     //
     QMainWindow::keyPressEvent(e);
 }
-void AACMainWindow::speakContextualHelp()
+void AACMainWindow::speakContextualHelp(const QString& name)
 {
     if (!m_aac || !m_aac->speechEngine())
         return;
@@ -1457,7 +1460,7 @@ void AACMainWindow::speakContextualHelp()
     auto* screen = currentAACScreen();
     if (!screen) {
         m_aac->speechEngine()->speakNotification(
-            tr("Help not available for this screen."),
+            name.isEmpty() ? tr("Help not available for this screen.") : name,
             SpeechPriority::Navigation
         );
         return;
@@ -1489,6 +1492,9 @@ void AACMainWindow::speakContextualHelp()
     // 5. Fallback
     if (text.isEmpty())
         text = tr("Help not available for this screen.");
+
+    if (!name.isEmpty())
+        text = name + QStringLiteral(". ") + text;
 
     // Suppress prediction speech
     m_aac->predictionEngine()->suspendForNavigation();

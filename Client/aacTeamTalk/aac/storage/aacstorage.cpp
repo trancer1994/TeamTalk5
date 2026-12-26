@@ -83,13 +83,12 @@ void AACStorage::hydrate(AACAccessibilityManager& mgr)
     }
 
     if (root.contains("speechConfig")) {
-        AACSpeechConfig c;
+        AACSpeechConfig c = mgr.speechConfig(); // speak as you type is kept with the profile
         const QJsonObject o = root["speechConfig"].toObject();
         c.voiceName          = o["voiceName"].toString();
         c.rate               = o["rate"].toDouble();
         c.pitch              = o["pitch"].toDouble();
         c.volume             = o["volume"].toDouble();
-        c.speakAsYouTypeMode = static_cast<AACSpeechConfig::SpeakAsYouTypeMode>(o["speakAsYouTypeMode"].toInt());
         c.echoOnSend         = o["echoOnSend"].toBool();
         c.highIntelligible   = o["highIntelligible"].toBool();
         c.lowIntensity       = o["lowIntensity"].toBool();
@@ -148,7 +147,6 @@ void AACStorage::persist(const AACAccessibilityManager& mgr)
         o["rate"]               = c.rate;
         o["pitch"]              = c.pitch;
         o["volume"]             = c.volume;
-        o["speakAsYouTypeMode"] = static_cast<int>(c.speakAsYouTypeMode);
         o["echoOnSend"]         = c.echoOnSend;
         o["highIntelligible"]   = c.highIntelligible;
         o["lowIntensity"]       = c.lowIntensity;

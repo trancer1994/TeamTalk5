@@ -55,7 +55,7 @@ AACVocabularyScreen::AACVocabularyScreen(AACAccessibilityManager* aac, QWidget* 
 
         // --- AAC metadata registry ---
         if (aac->registry()) {
-            AACMetadata md;
+            AACElementMetadata md;
             md.label      = v.accessibleName;
             md.helpText   = v.helpText;
             md.speechText = v.accessibleName;

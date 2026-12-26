@@ -27,7 +27,7 @@ AACSwitchActivationMethodScreen::AACSwitchActivationMethodScreen(AACAccessibilit
 
         // --- AAC metadata registry (speech + help mode) ---
         if (aac->registry()) {
-            AACMetadata md;
+            AACElementMetadata md;
             md.label = accessibleName;     // spoken when focused
             md.helpText = helpText;        // spoken in help mode
             md.speechText = accessibleName;

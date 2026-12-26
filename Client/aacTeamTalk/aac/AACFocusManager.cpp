@@ -317,6 +317,7 @@ void AACFocusManager::moveTo(QWidget* control)
         window->setAttribute(Qt::WA_InputMethodEnabled, textBox(control) != nullptr);
         QGuiApplication::inputMethod()->update(Qt::ImQueryInput);
     }
+    sayWhereWeAre();
     emit focusChanged(control);
     // Controls can have their own focused() signal. It now means AAC focus.
     if (control->metaObject()->indexOfSignal("focused()") >= 0)
@@ -331,6 +332,12 @@ void AACFocusManager::tellScreenReader()
         return;
     QAccessibleEvent event(control, QAccessible::Focus);
     QAccessible::updateAccessibility(&event);
+}
+
+void AACFocusManager::sayWhereWeAre()
+{
+    if (current() && activeWindow() && activeWindow()->isActiveWindow())
+        emit controlReached(current());
 }
 
 void AACFocusManager::announce(const QString& message)
@@ -600,9 +607,10 @@ bool AACFocusManager::eventFilter(QObject* object, QEvent* event)
     case QEvent::WindowActivate:
         if (object == activeWindow())
             QTimer::singleShot(0, this, [this] {
-                if (current())
+                if (current()) {
                     tellScreenReader();
-                else
+                    sayWhereWeAre();
+                } else
                     repair(); // the first screen can be set up before its window is shown
             });
         break;

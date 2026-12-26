@@ -207,6 +207,7 @@ connect(m_messageBar, &AACMessageBar::symbolMessageReady,
     m_textBar->setText(current);
     m_textBar->setCursorPosition(current.size());
     m_aac->focusManager()->announceTyped(text);
+    m_textBar->sayChosen(text);
 });
 // --- Add Compose tab ---
 m_tabs->addTab(composeTab, tr("Compose"));
@@ -429,9 +430,12 @@ QWidget* AACMainScreen::predictiveStripContainer() const
 
 void AACMainScreen::messageSent()
 {
-    const QString name = nameFor(buildAACMessageForSend());
+    const QString sent = tr("Sent to %1").arg(nameFor(buildAACMessageForSend()));
+    const QString unsaid = m_textBar->unsaidEnding();
     clearMessage();
-    tell(tr("Sent to %1").arg(name));
+    m_aac->focusManager()->announce(sent);
+    if (!QAccessible::isActive() && m_aac->speechEngine())
+        m_aac->speechEngine()->echoOnSend(unsaid, m_aac->modes().fatigueMode ? QString() : sent);
     showKeptMessage();
 }
 
@@ -537,6 +541,7 @@ void AACMainScreen::onSuggestionChosen(const QString& word)
     m_textBar->setText(updated);
     m_textBar->setCursorPosition(updated.size());
     m_aac->focusManager()->announceTyped(word);
+    m_textBar->sayChosen(word);
 
 if (m_aac && m_aac->predictionEngine()) {
     auto* engine = m_aac->predictionEngine();

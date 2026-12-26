@@ -29,6 +29,10 @@ public:
     void deleteLastWord();
     bool deleteSentence();
     void appendWord(const QString& word);
+    // A prediction or symbol the app has put in, for speak as you type
+    void sayChosen(const QString& words);
+    // The last word or sentence, if speak as you type is still waiting for it to be finished
+    QString unsaidEnding() const;
 
     // The box itself does all of these
     AACTextField* field() const { return m_edit; }
@@ -57,10 +61,15 @@ private slots:
     void onSpeak();
     void onStop();
     void onTyped(const QString& text);
+    void showSpeakAsYouType();
 
 private:
     void buildUi();
     void connectSignals();
+    // The word that was just said, so the space after it does not say it again
+    int m_saidEnd = -1;
+    QString m_saidWord;
+    bool m_endWasTyped = false; // not put there by the app, such as an earlier message
     QLabel* m_cursorBreadcrumb = nullptr;
 
     AACAccessibilityManager* m_mgr = nullptr;

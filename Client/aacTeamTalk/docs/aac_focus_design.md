@@ -265,6 +265,14 @@ Two voices must not talk over each other. There are three kinds of speech:
 - **Control names, as focus moves:** spoken by the app, the screen reader or both. See decision 1.
 - **Status, such as "Muted":** spoken once, by whichever voice is used for controls.
 
+### Saying a control's name
+
+When no screen reader is running, the app says the `label` from a control's `AACElementMetadata` as AAC focus reaches it (project owner, 26 December 2026). Controls without a label are not spoken yet.
+
+- A name never cuts off a message. It waits, and only the newest name is said.
+- During scanning, the scanning speech settings decide.
+- In help mode the name comes first, then the help. Pointing with dwell or eye gaze does the same.
+
 ### Announcing what is typed
 
 `AACFocusManager` also announces letters as they are written (project owner, 25 December 2026).
@@ -274,7 +282,10 @@ Two voices must not talk over each other. There are three kinds of speech:
 - Spaces, capitals and punctuation are named, such as "space", "cap B" and "full stop". A screen reader can stay silent when given only a full stop.
 - Deleting says what was deleted.
 - Passwords are never announced.
-- The existing "speak as you type" setting (nothing, letters, words or phrases) decides how much is announced. The test always announces letters.
+- With a screen reader, every letter is announced and the app's own voice stays quiet.
+- Without one, "speak as you type" decides what the app says in the message box: Off, Letters, Words or Sentences (project owner, 26 December 2026). It is one setting, `AACAccessibilityManager::speakAsYouType()`, used by Speech Settings and the button on the message bar. The button turns it off, and back on to the last choice.
+- Typing never cuts off a message being spoken. Only the newest letter, word or sentence follows it.
+- Sending says the last word or sentence if it was not finished, together with "Sent to" and the name, so neither cuts off the other (project owner, 26 December 2026). This is `echoOnSend`.
 - NVDA has its own setting for speaking typed characters. If it is set to always, letters may be heard twice. This needs testing.
 
 ## 11. Order of work
@@ -334,6 +345,7 @@ Recommended: let them work, and have any key press pause the scan or dwell timer
 
 ## 15. Decided
 
+- The type for a control's words is `AACElementMetadata`, not `AACMetadata`, and it includes `label` and `speechText` (project owner, 26 December 2026).
 - The server password is saved after a successful login, with the rest of the server details (project owner, 25 December 2026).
 - Enter on the AAC keyboard sends the message once and clears the box. A separate "New line" key adds a line break (project owner, 25 December 2026).
 - `AACKeyButton` handling its own press, instead of using Qt's `clicked`, waits until later (project owner, 25 December 2026).

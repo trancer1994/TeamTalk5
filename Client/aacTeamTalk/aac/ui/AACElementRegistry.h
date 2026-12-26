@@ -2,10 +2,9 @@
 
 #include <QObject>
 #include <QHash>
+#include <QWidget>
 
 #include "AACElementMetadata.h"
-
-class QWidget;
 
 class AACElementRegistry : public QObject
 {
@@ -17,6 +16,9 @@ public:
 
     void setMetadata(QWidget* w, const AACElementMetadata& md)
     {
+        // A new control must never get the words of one that has gone
+        if (!m_map.contains(w))
+            connect(w, &QObject::destroyed, this, [this, w]() { m_map.remove(w); });
         m_map[w] = md;
         emit metadataChanged(w);
     }

@@ -89,6 +89,9 @@ public:
 
 signals:
     void focusChanged(QWidget* control);
+    // The person has arrived at a control, or come back to the window it is in.
+    // Sent just before focusChanged, so its name can be said before its help.
+    void controlReached(QWidget* control);
     void wrapped();
     void cancelRequested();
 
@@ -119,6 +122,7 @@ private:
     void repair();
     void refresh();
     void tellScreenReader();
+    void sayWhereWeAre();
     static void showFocus(QWidget* control, bool on);
     static AACTextField* textBox(QWidget* control);
     void finishWriting();

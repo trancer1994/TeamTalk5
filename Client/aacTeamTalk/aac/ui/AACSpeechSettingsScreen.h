@@ -18,15 +18,6 @@ class AACKeyButton;
 class AACToggle;
 
 /*
- * Speak-as-you-type behaviour
- */
-enum class SpeakAsYouTypeMode {
-    Off = 0,
-    Word,
-    Sentence
-};
-
-/*
  * AACVoiceResolver / AACPresetEngine / AACSpeechSafety
  * (unchanged from your original header)
  */
@@ -216,14 +207,14 @@ class AACSpeechTypingBlock : public QWidget
 public:
     explicit AACSpeechTypingBlock(AACAccessibilityManager *aac, QWidget *parent = nullptr);
 
-    void setMode(SpeakAsYouTypeMode mode);
-    SpeakAsYouTypeMode mode() const;
+    void setMode(AACSpeechConfig::SpeakAsYouTypeMode mode);
+    AACSpeechConfig::SpeakAsYouTypeMode mode() const;
 
     void setFatigueMode(bool on);
     bool fatigueMode() const;
 
 signals:
-    void typingModeChanged(SpeakAsYouTypeMode mode);
+    void typingModeChanged(AACSpeechConfig::SpeakAsYouTypeMode mode);
     void fatigueModeChanged(bool on);
 
 private:
@@ -398,11 +389,9 @@ public:
 
     void setProfileId(const QString &profileId);
 
-    SpeakAsYouTypeMode speakAsYouTypeMode() const;
     bool fatigueMode() const;
 
 signals:
-    void speakAsYouTypeModeChanged(SpeakAsYouTypeMode mode);
     void fatigueModeChanged(bool on);
 
 private slots:
@@ -410,7 +399,7 @@ private slots:
     void onVoiceChanged(int index);
     void onShapingChanged();
     void onPreviewRequested(double rate, double pitch, double volume, int speedPreset);
-    void onTypingModeChanged(SpeakAsYouTypeMode mode);
+    void onTypingModeChanged(AACSpeechConfig::SpeakAsYouTypeMode mode);
     void onFatigueModeChanged(bool on);
     void onPhrasePreviewRequested(const QString &text);
     void onHistoryItemSelected(int index);

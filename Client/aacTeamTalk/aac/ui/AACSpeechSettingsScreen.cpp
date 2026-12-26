@@ -349,13 +349,17 @@ AACSpeechTypingBlock::AACSpeechTypingBlock(AACAccessibilityManager *aac, QWidget
     title->setProperty("aacBlockTitle", true);
     layout->addWidget(title);
 
+    auto *modeLabel = new QLabel(tr("Speak as you type"), this);
     m_modeCombo = new AACComboBox(m_aac, this);
-    m_modeCombo->addItem(tr("Off"));
-    m_modeCombo->addItem(tr("Word"));
-    m_modeCombo->addItem(tr("Sentence"));
+    m_modeCombo->setAccessibleName(tr("Speak as you type"));
+    m_modeCombo->addItem(tr("Off"), AACSpeechConfig::SpeakNone);
+    m_modeCombo->addItem(tr("Letters"), AACSpeechConfig::SpeakLetters);
+    m_modeCombo->addItem(tr("Words"), AACSpeechConfig::SpeakWords);
+    m_modeCombo->addItem(tr("Sentences"), AACSpeechConfig::SpeakPhrases);
 
     m_fatigueToggle = new AACToggle(tr("Fatigue mode"), this);
 
+    layout->addWidget(modeLabel);
     layout->addWidget(m_modeCombo);
     layout->addWidget(m_fatigueToggle);
 
@@ -363,16 +367,21 @@ AACSpeechTypingBlock::AACSpeechTypingBlock(AACAccessibilityManager *aac, QWidget
             this, SLOT(onModeChanged(int)));
     connect(m_fatigueToggle, &AACToggle::toggled,
             this, &AACSpeechTypingBlock::onFatigueChanged);
+
+    // The message bar can change this too
+    setMode(m_aac->speakAsYouType());
+    connect(m_aac, &AACAccessibilityManager::speakAsYouTypeChanged,
+            this, &AACSpeechTypingBlock::setMode);
 }
 
-void AACSpeechTypingBlock::setMode(SpeakAsYouTypeMode mode)
+void AACSpeechTypingBlock::setMode(AACSpeechConfig::SpeakAsYouTypeMode mode)
 {
-    m_modeCombo->setCurrentIndex(static_cast<int>(mode));
+    m_modeCombo->setCurrentIndex(m_modeCombo->findData(int(mode)));
 }
 
-SpeakAsYouTypeMode AACSpeechTypingBlock::mode() const
+AACSpeechConfig::SpeakAsYouTypeMode AACSpeechTypingBlock::mode() const
 {
-    return static_cast<SpeakAsYouTypeMode>(m_modeCombo->currentIndex());
+    return static_cast<AACSpeechConfig::SpeakAsYouTypeMode>(m_modeCombo->currentData().toInt());
 }
 
 void AACSpeechTypingBlock::setFatigueMode(bool on)
@@ -385,9 +394,9 @@ bool AACSpeechTypingBlock::fatigueMode() const
     return m_fatigueToggle->isChecked();
 }
 
-void AACSpeechTypingBlock::onModeChanged(int index)
+void AACSpeechTypingBlock::onModeChanged(int)
 {
-    emit typingModeChanged(static_cast<SpeakAsYouTypeMode>(index));
+    emit typingModeChanged(mode());
 }
 
 void AACSpeechTypingBlock::onFatigueChanged(bool on)
@@ -919,11 +928,6 @@ void AACSpeechSettingsScreen::setProfileId(const QString &profileId)
     updateHistoryBlock();
 }
 
-SpeakAsYouTypeMode AACSpeechSettingsScreen::speakAsYouTypeMode() const
-{
-    return m_typingBlock->mode();
-}
-
 bool AACSpeechSettingsScreen::fatigueMode() const
 {
     return m_typingBlock->fatigueMode();
@@ -1228,9 +1232,7 @@ void AACSpeechSettingsScreen::loadSettings()
         applyVoiceByIndex(voiceIndex);
     }
 
-    const int mode = s.value("typingMode", int(SpeakAsYouTypeMode::Off)).toInt();
     const bool fatigue = s.value("fatigueMode", false).toBool();
-    m_typingBlock->setMode(static_cast<SpeakAsYouTypeMode>(mode));
     m_typingBlock->setFatigueMode(fatigue);
 
     m_voiceHistory = s.value("voiceHistory").toStringList();
@@ -1254,7 +1256,6 @@ void AACSpeechSettingsScreen::saveSettings() const
     s.setValue("pitch",  m_shapingBlock->pitch());
     s.setValue("volume", m_shapingBlock->volume());
     s.setValue("voiceIndex", m_lastVoiceIndex);
-    s.setValue("typingMode", int(m_typingBlock->mode()));
     s.setValue("fatigueMode", m_typingBlock->fatigueMode());
     s.setValue("voiceHistory", m_voiceHistory);
     s.setValue("lockEnabled", m_lockEnabled);
@@ -1330,9 +1331,9 @@ bool AACSpeechSettingsScreen::importProfileJson(const QByteArray &data)
     m_shapingBlock->setPitch(root.value("pitch").toInt(0));
     m_shapingBlock->setVolume(root.value("volume").toInt(80));
 
-    const int mode = root.value("typingMode").toInt(int(SpeakAsYouTypeMode::Off));
+    const int mode = root.value("typingMode").toInt(int(AACSpeechConfig::SpeakNone));
     const bool fatigue = root.value("fatigueMode").toBool(false);
-    m_typingBlock->setMode(static_cast<SpeakAsYouTypeMode>(mode));
+    m_aac->setSpeakAsYouType(static_cast<AACSpeechConfig::SpeakAsYouTypeMode>(mode));
     m_typingBlock->setFatigueMode(fatigue);
 
     m_voiceHistory.clear();
@@ -1376,9 +1377,9 @@ void AACSpeechSettingsScreen::onPreviewRequested(double rate, double pitch, doub
     m_tts->say(tr("This is my voice."));
 }
 
-void AACSpeechSettingsScreen::onTypingModeChanged(SpeakAsYouTypeMode mode)
+void AACSpeechSettingsScreen::onTypingModeChanged(AACSpeechConfig::SpeakAsYouTypeMode mode)
 {
-    emit speakAsYouTypeModeChanged(mode);
+    m_aac->setSpeakAsYouType(mode);
 }
 
 void AACSpeechSettingsScreen::onFatigueModeChanged(bool on)
@@ -1466,7 +1467,7 @@ void AACSpeechSettingsScreen::onResetRequested()
     m_shapingBlock->setRate(0);
     m_shapingBlock->setPitch(0);
     m_shapingBlock->setVolume(80);
-    m_typingBlock->setMode(SpeakAsYouTypeMode::Off);
+    m_typingBlock->setMode(AACSpeechConfig::SpeakNone);
     m_typingBlock->setFatigueMode(false);
     m_voiceHistory.clear();
     m_lockEnabled = false;

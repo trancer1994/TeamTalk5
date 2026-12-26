@@ -11,6 +11,7 @@
 
 #include <QSettings>
 #include <QTextToSpeech>
+#include <QAccessible>
 #include <QtGlobal>
 #include <QPainter>
 #include <QPen>
@@ -72,6 +73,12 @@ m_audioEngine = new AACAudioEngine(this);
             this, &AACAccessibilityManager::speechStarted);
     connect(m_speechEngine, &AACSpeechEngine::speechFinished,
             this, &AACAccessibilityManager::speechFinished);
+
+    connect(m_focusManager, &AACFocusManager::controlReached, this, [this](QWidget* control) {
+        const AACElementMetadata md = m_registry->metadata(control);
+        const bool quiet = m_modes.fatigueMode && md.suppressInFatigue;
+        m_speechEngine->speakFocusName(quiet ? QString() : md.label);
+    });
 
     connect(m_history, &AACMessageHistory::historyChanged,
             this, &AACAccessibilityManager::historyChanged);
@@ -163,6 +170,16 @@ void AACAccessibilityManager::loadProfile()
         static_cast<SipPuffTransport>(
             s.value("aac/modes/sipPuffTransport",
                     static_cast<int>(SipPuffTransport::None)).toInt());
+
+    // Speak as you type
+    const auto typingMode = [&s](const char* key, AACSpeechConfig::SpeakAsYouTypeMode standard) {
+        const int mode = s.value(key, int(standard)).toInt();
+        return mode < AACSpeechConfig::SpeakNone || mode > AACSpeechConfig::SpeakPhrases
+            ? standard : static_cast<AACSpeechConfig::SpeakAsYouTypeMode>(mode);
+    };
+    m_speechConfig.speakAsYouTypeMode = typingMode("aac/speech/speakAsYouType", AACSpeechConfig::SpeakNone);
+    m_lastSpeakAsYouType = typingMode("aac/speech/lastSpeakAsYouType", AACSpeechConfig::SpeakLetters);
+
 m_userProfile.nickname = s.value("aac/profile/nickname", "").toString();
 m_userProfile.theme    = s.value("aac/profile/theme", 0).toInt();
 m_userProfile.language = s.value("aac/profile/language", 0).toInt();
@@ -231,6 +248,9 @@ void AACAccessibilityManager::saveProfile()
     // sip‑and‑puff transport
     s.setValue("aac/modes/sipPuffTransport",
                static_cast<int>(m_modes.sipPuffTransport));
+
+    s.setValue("aac/speech/speakAsYouType", int(m_speechConfig.speakAsYouTypeMode));
+    s.setValue("aac/speech/lastSpeakAsYouType", int(m_lastSpeakAsYouType));
 
 s.setValue("aac/profile/nickname", m_userProfile.nickname);
 s.setValue("aac/profile/theme",    m_userProfile.theme);
@@ -674,8 +694,30 @@ void AACAccessibilityManager::setFatigueMode(bool on)
 }
 void AACAccessibilityManager::setSpeechConfig(const AACSpeechConfig& cfg)
 {
+    const auto before = m_speechConfig.speakAsYouTypeMode;
     m_speechConfig = cfg;
+    m_speechConfig.speakAsYouTypeMode = before;
     emit speechConfigChanged(m_speechConfig);
+    setSpeakAsYouType(cfg.speakAsYouTypeMode);
+}
+
+void AACAccessibilityManager::setSpeakAsYouType(AACSpeechConfig::SpeakAsYouTypeMode mode)
+{
+    if (mode < AACSpeechConfig::SpeakNone || mode > AACSpeechConfig::SpeakPhrases)
+        mode = AACSpeechConfig::SpeakNone; // from a damaged or older file
+    if (mode == m_speechConfig.speakAsYouTypeMode)
+        return;
+    m_speechConfig.speakAsYouTypeMode = mode;
+    if (mode != AACSpeechConfig::SpeakNone)
+        m_lastSpeakAsYouType = mode;
+    emit speakAsYouTypeChanged(mode);
+    saveProfile();
+}
+
+void AACAccessibilityManager::turnSpeakAsYouType(bool on)
+{
+    if (on != (speakAsYouType() != AACSpeechConfig::SpeakNone))
+        setSpeakAsYouType(on ? m_lastSpeakAsYouType : AACSpeechConfig::SpeakNone);
 }
 void AACAccessibilityManager::onVisualPulseRequested(int strength)
 {
@@ -1529,6 +1571,12 @@ AACSpeechEngine::AACSpeechEngine(AACAccessibilityManager* mgr, QObject* parent)
                 else if (st == QTextToSpeech::Ready)
                     emit speechFinished(QString());
             });
+    connect(m_tts, &QTextToSpeech::aboutToSynthesize, this, [this]() {
+        m_otherSpeech = !m_sayingWaiting;
+        m_sinceSpeech.restart();
+    });
+    m_waitingTimer.setSingleShot(true);
+    connect(&m_waitingTimer, &QTimer::timeout, this, &AACSpeechEngine::speakWaiting);
 }
 
 bool AACSpeechEngine::shouldSpeakScanning() const
@@ -1745,6 +1793,80 @@ void AACSpeechEngine::speakScanningItem(const QString& label)
 
     m_tts->say(label);
 }
+
+bool AACSpeechEngine::shouldSpeakFocus() const
+{
+    // A screen reader already says what has focus
+    if (QAccessible::isActive())
+        return false;
+
+    const AACModeFlags m = m_mgr->modes();
+    if (m.talkBackMode || m.voiceOverMode || m.switchControlScanning || m.globalFeedback)
+        return false;
+
+    // While scanning, the scanning speech settings decide
+    return !m.scanning || shouldSpeakScanning();
+}
+
+void AACSpeechEngine::speakFocusName(const QString& name)
+{
+    m_focusName = m_mgr && m_tts && shouldSpeakFocus() ? name : QString();
+    // Moving to a key without a name must not lose the word just typed
+    if (m_focusName.isEmpty() && !m_nameIsWaiting)
+        return;
+    m_waiting = m_focusName;
+    m_nameIsWaiting = true;
+    speakWaiting();
+}
+
+QString AACSpeechEngine::takeFocusName()
+{
+    const QString name = m_focusName;
+    m_focusName.clear();
+    if (m_nameIsWaiting)
+        m_waiting.clear();
+    return name;
+}
+
+bool AACSpeechEngine::screenReaderSaysTyping() const
+{
+    return QAccessible::isActive() || m_mgr->modes().talkBackMode || m_mgr->modes().voiceOverMode;
+}
+
+void AACSpeechEngine::speakTyped(const QString& text)
+{
+    if (!m_tts || text.trimmed().isEmpty() || screenReaderSaysTyping())
+        return;
+    m_waiting = text;
+    m_nameIsWaiting = false;
+    speakWaiting();
+}
+
+void AACSpeechEngine::speakHelp(const QString& help, bool withName)
+{
+    const QString name = withName ? takeFocusName() : QString();
+    speakNotification(name.isEmpty() ? help : name + QStringLiteral(". ") + help);
+}
+
+// Names and typing never cut off a message. They wait, and only the newest is said.
+void AACSpeechEngine::speakWaiting()
+{
+    if (m_waiting.isEmpty())
+        return;
+
+    // Windows voices take up to a fifth of a second to say that they are speaking
+    if (m_otherSpeech && (isSpeaking() || m_sinceSpeech.elapsed() < 400)) {
+        m_waitingTimer.start(100);
+        return;
+    }
+
+    const QString words = m_waiting;
+    m_waiting.clear();
+    m_sayingWaiting = true;
+    speakNotification(words);
+    m_sayingWaiting = false;
+}
+
 void AACSpeechEngine::speakQueued()
 {
     if (m_queue.isEmpty())
@@ -1757,6 +1879,7 @@ void AACSpeechEngine::stop()
 {
     if (!m_tts)
         return;
+    m_waiting.clear();
     m_tts->stop();
 }
 
@@ -1790,13 +1913,8 @@ void AACSpeechEngine::setPitch(double pitch)
 
 void AACSpeechEngine::speakLetter(const QString& letter)
 {
-    if (!m_tts)
-        return;
-    if (m_sayMode != AACSpeechConfig::SpeakLetters)
-        return;
-    if (letter.trimmed().isEmpty())
-        return;
-    speak(letter);
+    if (m_mgr->speakAsYouType() == AACSpeechConfig::SpeakLetters)
+        speakTyped(AACFocusManager::spokenText(letter));
 }
 
 void AACSpeechEngine::intelligibilityShaping(AACSpeechConfig& cfg)
@@ -1870,38 +1988,40 @@ void AACSpeechEngine::applyConfig(const AACSpeechConfig& cfg)
     m_tts->setRate(m_cfg.rate);
     m_tts->setPitch(m_cfg.pitch);
     m_tts->setVolume(m_cfg.volume);
-    m_sayMode = m_cfg.speakAsYouTypeMode;
 }
 
 void AACSpeechEngine::speakWord(const QString& word)
 {
-    if (!m_tts)
-        return;
-    if (m_sayMode != AACSpeechConfig::SpeakWords)
-        return;
-    if (word.trimmed().isEmpty())
-        return;
-    speak(word);
+    if (m_mgr->speakAsYouType() == AACSpeechConfig::SpeakWords)
+        speakTyped(word);
 }
 
 void AACSpeechEngine::speakPhrase(const QString& phrase)
 {
-    if (!m_tts)
-        return;
-    if (m_sayMode != AACSpeechConfig::SpeakPhrases)
-        return;
-    if (phrase.trimmed().isEmpty())
-        return;
-    speak(phrase);
+    if (m_mgr->speakAsYouType() == AACSpeechConfig::SpeakPhrases)
+        speakTyped(phrase);
 }
 
-void AACSpeechEngine::echoOnSend(const QString& text)
+void AACSpeechEngine::echoOnSend(const QString& unsaid, const QString& notice)
 {
-    if (!m_cfg.echoOnSend)
+    if (!m_tts)
         return;
-    if (text.trimmed().isEmpty())
-        return;
-    speak(text);
+
+    QString words = unsaid.trimmed();
+    if (!m_nameIsWaiting) {
+        // A word still waiting to be said would otherwise come after the notice
+        if (words.isEmpty())
+            words = m_waiting.trimmed();
+        m_waiting.clear();
+    }
+    if (!m_cfg.echoOnSend || screenReaderSaysTyping())
+        words.clear();
+
+    if (!words.isEmpty() && !notice.isEmpty())
+        words += words.back().isPunct() ? QStringLiteral(" ") : QStringLiteral(". ");
+    words += notice;
+    if (!words.isEmpty())
+        speakNotification(words);
 }
 
 QByteArray AACSpeechEngine::synthesizeToPcm(const QString& text,
