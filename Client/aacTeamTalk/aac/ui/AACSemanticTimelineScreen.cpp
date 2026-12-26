@@ -2,7 +2,7 @@
 #include <QVBoxLayout>
 
 AACSemanticTimelineScreen::AACSemanticTimelineScreen(
-        AACConversationRecorderQtAdapter* recorder,
+        AACConversationRecorder* recorder,
         AACAccessibilityManager* aac,
         QWidget* parent)
     : AACScreenBase(aac, parent)

@@ -5,7 +5,7 @@
 #include <QJsonDocument>
 
 AACExportOptionsScreen::AACExportOptionsScreen(
-AACConversationRecorderQtAdapter* recorder,
+AACConversationRecorder* recorder,
         AACAccessibilityManager* aac,
         QWidget* parent)
     : AACScreenBase(aac, parent)
@@ -52,10 +52,10 @@ AACConversationRecorderQtAdapter* recorder,
 
     for (const auto& ev : events) {
         switch (ev.type) {
-        case AACConversationRecorderQtAdapter::EventType::AACMessageSent:     aacSent++; break;
-        case AACConversationRecorderQtAdapter::EventType::AACMessageSpoken:   aacSpoken++; break;
-        case AACConversationRecorderQtAdapter::EventType::AudioToUser:        audioToUser++; break;
-        case AACConversationRecorderQtAdapter::EventType::AudioFromUser:      audioFromUser++; break;
+        case AACConversationRecorder::EventType::AACMessageSent:     aacSent++; break;
+        case AACConversationRecorder::EventType::AACMessageSpoken:   aacSpoken++; break;
+        case AACConversationRecorder::EventType::AudioToUser:        audioToUser++; break;
+        case AACConversationRecorder::EventType::AudioFromUser:      audioFromUser++; break;
         default: break;
         }
     }

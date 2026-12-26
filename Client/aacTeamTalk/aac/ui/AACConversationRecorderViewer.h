@@ -6,7 +6,7 @@ class AACJumpLastMessageButton;
 #include <QScrollArea>
 #include <QVBoxLayout>
 #include "AACScreenBase.h"
-#include "AACConversationRecorderQtAdapter.h"
+#include "AACConversationRecorder.h"
 #include "AACConversationRecorderItem.h"
 
 class AACConversationRecorderViewer : public AACScreenBase
@@ -14,7 +14,7 @@ class AACConversationRecorderViewer : public AACScreenBase
     Q_OBJECT
 
 public:
-    explicit AACConversationRecorderViewer(AACConversationRecorderQtAdapter* recorder,
+    explicit AACConversationRecorderViewer(AACConversationRecorder* recorder,
                                            AACAccessibilityManager* aac,
                                            QWidget* parent = nullptr);
 
@@ -29,16 +29,16 @@ signals:
     void requestPlayConversation();
 
     // Show metadata for a specific event
-    void requestShowDetails(const AACConversationRecorderQtAdapter::Event& ev);
+    void requestShowDetails(const AACConversationRecorder::Event& ev);
 
     // Export entire conversation audio
     void requestExportConversation();
 
 private slots:
-    void onConversationUpdated(const QVector<AACConversationRecorderQtAdapter::Event>& events);
+    void onConversationUpdated(const QVector<AACConversationRecorder::Event>& events);
 
 private:
-    AACConversationRecorderQtAdapter* m_recorder = nullptr;
+    AACConversationRecorder* m_recorder = nullptr;
 
     QScrollArea* m_scrollArea = nullptr;
     QWidget* m_scrollWidget = nullptr;
@@ -52,7 +52,7 @@ AACKeyButton* m_summaryButton = nullptr;
 AACKeyButton* m_replayOptionsButton = nullptr;
 AACKeyButton* m_exportOptionsButton = nullptr;
 void scrollToIndex(int index);
-void scrollToEvent(const AACConversationRecorderQtAdapter::Event& ev);
+void scrollToEvent(const AACConversationRecorder::Event& ev);
     QVector<int> m_jumpHistory;
     AACKeyButton* m_semanticNavButton = nullptr;
     AACKeyButton* m_bookmarkManagerButton = nullptr;

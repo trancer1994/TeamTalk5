@@ -3,7 +3,7 @@
 
 AACJumpHistoryScreen::AACJumpHistoryScreen(
         const QVector<int>& history,
-        const QVector<AACConversationRecorderQtAdapter::Event>& events,
+        const QVector<AACConversationRecorder::Event>& events,
         AACAccessibilityManager* aac,
         QWidget* parent)
     : AACScreenBase(aac, parent)

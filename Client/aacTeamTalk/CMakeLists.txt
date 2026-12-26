@@ -116,8 +116,6 @@ set (AAC_SOURCES
   aac/ui/AACConversationRecorder.h
   aac/ui/AACConversationRecorderItem.cpp
   aac/ui/AACConversationRecorderItem.h
-  aac/ui/AACConversationRecorderQtAdapter.cpp
-  aac/ui/AACConversationRecorderQtAdapter.h
   aac/ui/AACConversationRecorderViewer.cpp
   aac/ui/AACConversationRecorderViewer.h
   aac/ui/AACConversationSummaryScreen.cpp

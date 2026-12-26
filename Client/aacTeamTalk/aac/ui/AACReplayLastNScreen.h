@@ -1,7 +1,7 @@
 #pragma once
 
 #include "AACScreenBase.h"
-#include "AACConversationRecorderQtAdapter.h"
+#include "AACConversationRecorder.h"
 #include "AACKeyButton.h"
 
 class AACReplayLastNScreen : public AACScreenBase
@@ -9,15 +9,15 @@ class AACReplayLastNScreen : public AACScreenBase
     Q_OBJECT
 
 public:
-    explicit AACReplayLastNScreen(AACConversationRecorderQtAdapter* recorder,
+    explicit AACReplayLastNScreen(AACConversationRecorder* recorder,
                                   AACAccessibilityManager* aac,
                                   QWidget* parent = nullptr);
 
 signals:
-    void requestReplayEvents(const QVector<AACConversationRecorderQtAdapter::Event>& events);
+    void requestReplayEvents(const QVector<AACConversationRecorder::Event>& events);
 
 private:
-    AACConversationRecorderQtAdapter* m_recorder = nullptr;
+    AACConversationRecorder* m_recorder = nullptr;
 
     AACKeyButton* m_buttonLast3 = nullptr;
     AACKeyButton* m_buttonLast5 = nullptr;

@@ -1,7 +1,7 @@
 #pragma once
 
 #include "AACScreenBase.h"
-#include "AACConversationRecorderQtAdapter.h"
+#include "AACConversationRecorder.h"
 #include "AACKeyButton.h"
 
 class AACExportOptionsScreen : public AACScreenBase
@@ -9,7 +9,7 @@ class AACExportOptionsScreen : public AACScreenBase
     Q_OBJECT
 
 public:
-    explicit AACExportOptionsScreen(AACConversationRecorderQtAdapter* recorder,
+    explicit AACExportOptionsScreen(AACConversationRecorder* recorder,
                                     AACAccessibilityManager* aac,
                                     QWidget* parent = nullptr);
 

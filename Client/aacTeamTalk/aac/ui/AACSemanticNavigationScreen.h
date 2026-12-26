@@ -1,7 +1,7 @@
 #pragma once
 
 #include "AACScreenBase.h"
-#include "AACConversationRecorderQtAdapter.h"
+#include "AACConversationRecorder.h"
 #include "AACKeyButton.h"
 
 #include <QWidget>
@@ -12,7 +12,7 @@ class AACSemanticNavigationScreen : public AACScreenBase
 {
     Q_OBJECT
 public:
-    AACSemanticNavigationScreen(AACConversationRecorderQtAdapter* rec,
+    AACSemanticNavigationScreen(AACConversationRecorder* rec,
                                 AACAccessibilityManager* aac,
                                 QWidget* parent = nullptr)
         : AACScreenBase(aac, parent)
@@ -44,5 +44,5 @@ signals:
     void requestJumpToIndex(int index);
 
 private:
-    AACConversationRecorderQtAdapter* m_rec;
+    AACConversationRecorder* m_rec;
 };

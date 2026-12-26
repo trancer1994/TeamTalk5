@@ -2,7 +2,7 @@
 #include "AACWaveformPreview.h"
 
 #include "AACScreenBase.h"
-#include "AACConversationRecorderQtAdapter.h"
+#include "AACConversationRecorder.h"
 #include "AACKeyButton.h"
 
 class AACEventMetadataScreen : public AACScreenBase
@@ -10,18 +10,18 @@ class AACEventMetadataScreen : public AACScreenBase
     Q_OBJECT
 
 public:
-    explicit AACEventMetadataScreen(const AACConversationRecorderQtAdapter::Event& ev,
+    explicit AACEventMetadataScreen(const AACConversationRecorder::Event& ev,
                                     AACAccessibilityManager* aac,
                                     QWidget* parent = nullptr);
 
 signals:
-    void requestReplayEvent(const AACConversationRecorderQtAdapter::Event& ev);
-    void requestExportEvent(const AACConversationRecorderQtAdapter::Event& ev);
-    void requestJumpToEvent(const AACConversationRecorderQtAdapter::Event& ev);
-    void requestToggleBookmark(const AACConversationRecorderQtAdapter::Event& ev);
+    void requestReplayEvent(const AACConversationRecorder::Event& ev);
+    void requestExportEvent(const AACConversationRecorder::Event& ev);
+    void requestJumpToEvent(const AACConversationRecorder::Event& ev);
+    void requestToggleBookmark(const AACConversationRecorder::Event& ev);
 
 private:
-    AACConversationRecorderQtAdapter::Event m_event;
+    AACConversationRecorder::Event m_event;
 
     // UI elements
     AACKeyButton* m_labelTimestamp = nullptr;

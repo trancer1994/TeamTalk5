@@ -7,7 +7,7 @@
 #include "AACElementRegistry.h"
 #include "AACEarconRouter.h"
 #include "AACScreenBase.h"
-#include "AACConversationRecorderQtAdapter.h"
+#include "AACConversationRecorder.h"
 
 #include <QSettings>
 #include <QTextToSpeech>
@@ -65,6 +65,7 @@ AACAccessibilityManager::AACAccessibilityManager(QObject* parent)
 
     m_predictionEngine  = new AACPredictionEngine(this, this);
 m_audioEngine = new AACAudioEngine(this);
+    m_recorder = new AACConversationRecorder(this, this);
 
     // Uses the focus manager and speech, so it comes after them
     m_inputController = new AACInputController(this, this);
@@ -2119,7 +2120,6 @@ AACFramework::AACFramework(QObject* parent)
 
     // The app has one keyboard screen. The main window shows this one.
     m_keyboardScreen = new AACKeyboardScreen(m_accessibility);
-    m_recorder      = new AACConversationRecorderQtAdapter(m_accessibility, this);
 
     // Symbol tapped → semantic feedback
     connect(m_keyboardScreen,

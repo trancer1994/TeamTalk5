@@ -116,8 +116,6 @@ void AACMainWindow::applyHighContrast(bool on)
 
 void AACMainWindow::createScreens()
 {
-m_recorder = new AACConversationRecorder(m_aac, this);
-
 m_aacCommMethodScreen = new AACCommunicationMethodScreen(m_aac, this);
 m_stack->addWidget(m_aacCommMethodScreen);
 
@@ -167,7 +165,7 @@ connect(m_aacMainScreen, &AACMainScreen::sendToUserMessage,
 connect(m_aacMainScreen, &AACMainScreen::speakAACMessage,
         this, &AACMainWindow::onSpeakMessage);
 
-// ⭐ Recorder wiring (BackendAdapter → AACMainWindow → AACFramework::recorder)
+// ⭐ Recorder wiring (BackendAdapter → AACMainWindow → AACAccessibilityManager::recorder)
 connect(m_backend, &BackendAdapter::selfVoiceEvent,
         this, &AACMainWindow::onSelfVoiceEvent);
 
@@ -196,7 +194,7 @@ connect(m_backend, &BackendAdapter::userAudioFrame,
                      int sampleRate,
                      int channels)
 {
-    if (!m_recorder)
+    if (!m_aac->recorder())
         return;
 
     // Resolve username for event markers
@@ -207,7 +205,7 @@ connect(m_backend, &BackendAdapter::userAudioFrame,
     QString channelId = QString::number(chId);
 
     // Append PCM to continuous stream + add event marker
-    m_recorder->recordAudioFrame(username,
+    m_aac->recorder()->recordAudioFrame(username,
                                  channelId,
                                  pcm,
                                  sampleRate,
@@ -245,18 +243,18 @@ connect(m_aac->predictionEngine(),
 
 void AACMainWindow::showConversationRecorder()
 {
-    auto* viewer = new AACConversationRecorderViewer(m_recorder, m_aac, this);
+    auto* viewer = new AACConversationRecorderViewer(m_aac->recorder(), m_aac, this);
 
     // Play entire conversation
     connect(viewer, &AACConversationRecorderViewer::requestPlayConversation,
             this, [this]() {
-                m_recorder->playConversationAudio();
+                m_aac->recorder()->playConversationAudio();
             });
 
     // Export entire conversation
     connect(viewer, &AACConversationRecorderViewer::requestExportConversation,
             this, [this]() {
-                QByteArray wav = m_recorder->exportConversationAudioWav();
+                QByteArray wav = m_aac->recorder()->exportConversationAudioWav();
                 if (wav.isEmpty())
                     return;
 
@@ -282,7 +280,7 @@ void AACMainWindow::showConversationRecorder()
     m_stack->setCurrentWidget(viewer);
     giveControlsToFocus(viewer);
 }
-void AACMainWindow::showRecorderEventDetails(const AACConversationRecorderQtAdapter::Event& ev)
+void AACMainWindow::showRecorderEventDetails(const AACConversationRecorder::Event& ev)
 {
     // You can show this inline in a side panel, or in your AACScreenBase footer.
     // Example:
@@ -1117,23 +1115,6 @@ connect(m_aacMainScreen, &AACMainScreen::recorderRequested,
         this, [this]() {
             showScreen(Screen_AACConversationRecorder);
         });
-connect(m_backend, &BackendAdapter::userAudioFrame,
-        this, [this](int userId,
-                     const QByteArray& pcm,
-                     int sampleRate,
-                     int channels)
-{
-    QString username = m_backend->usernameForId(userId);
-    QString channelId = QString::number(TT_GetMyChannelID(m_backend->ttInstance()));
-
-    m_aac->recorder()->recordAudioFrame(
-        username,
-        channelId,
-        pcm,
-        sampleRate,
-        channels
-    );
-});
 }
 void AACMainWindow::showSetupSummary()
 {

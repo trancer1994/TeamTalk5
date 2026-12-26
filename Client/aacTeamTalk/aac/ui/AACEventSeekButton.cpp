@@ -1,7 +1,7 @@
 #include "AACEventSeekButton.h"
 
 AACEventSeekButton::AACEventSeekButton(
-        const AACConversationRecorderQtAdapter::Event& ev,
+        const AACConversationRecorder::Event& ev,
         int index,
         QWidget* parent)
     : AACKeyButton(parent)

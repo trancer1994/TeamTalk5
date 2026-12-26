@@ -1,21 +1,21 @@
 #pragma once
 #include "AACKeyButton.h"
-#include "AACConversationRecorderQtAdapter.h"
+#include "AACConversationRecorder.h"
 
 class AACEventSeekButton : public AACKeyButton
 {
     Q_OBJECT
 
 public:
-AACEventSeekButton(const AACConversationRecorderQtAdapter::Event& ev,
+AACEventSeekButton(const AACConversationRecorder::Event& ev,
                        int index,
                        QWidget* parent = nullptr);
 
 signals:
     void seekToEvent(int index);
-    void showEventDetails(const AACConversationRecorderQtAdapter::Event& ev);
+    void showEventDetails(const AACConversationRecorder::Event& ev);
 
 private:
-AACConversationRecorderQtAdapter::Event m_event;
+AACConversationRecorder::Event m_event;
     int m_index;
 };

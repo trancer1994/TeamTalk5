@@ -2,7 +2,7 @@
 #include <QVBoxLayout>
 
 AACReplayLastNScreen::AACReplayLastNScreen(
-        AACConversationRecorderQtAdapter* recorder,
+        AACConversationRecorder* recorder,
         AACAccessibilityManager* aac,
         QWidget* parent)
     : AACScreenBase(aac, parent)
@@ -19,7 +19,7 @@ AACReplayLastNScreen::AACReplayLastNScreen(
     // Helper lambda to slice last N events
     //
     auto sliceLast = [&](int n) {
-        QVector<AACConversationRecorderQtAdapter::Event> out;
+        QVector<AACConversationRecorder::Event> out;
         int start = qMax(0, events.size() - n);
         for (int i = start; i < events.size(); ++i)
             out << events[i];

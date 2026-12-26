@@ -2,7 +2,7 @@
 #include <QVBoxLayout>
 
 AACBookmarkManagerScreen::AACBookmarkManagerScreen(
-        AACConversationRecorderQtAdapter* recorder,
+        AACConversationRecorder* recorder,
         AACAccessibilityManager* aac,
         QWidget* parent)
     : AACScreenBase(aac, parent)

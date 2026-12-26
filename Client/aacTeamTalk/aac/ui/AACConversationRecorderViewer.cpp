@@ -15,7 +15,7 @@
 #include <QFile>
 
 AACConversationRecorderViewer::AACConversationRecorderViewer(
-        AACConversationRecorderQtAdapter* recorder,
+        AACConversationRecorder* recorder,
         AACAccessibilityManager* aac,
         QWidget* parent)
     : AACScreenBase(aac, parent)
@@ -179,11 +179,11 @@ root->addLayout(controls);
         onConversationUpdated(m_recorder->events());
 
     if (m_recorder)
-        connect(m_recorder, &AACConversationRecorderQtAdapter::conversationUpdated,
+        connect(m_recorder, &AACConversationRecorder::conversationUpdated,
                 this, &AACConversationRecorderViewer::onConversationUpdated);
 
 connect(this, &AACConversationRecorderViewer::requestShowDetails,
-        this, [this](const AACConversationRecorderQtAdapter::Event& ev) {
+        this, [this](const AACConversationRecorder::Event& ev) {
             auto* screen = new AACEventMetadataScreen(ev, aacManager(), this);
 
             // ⭐ Connect bookmark jump
@@ -191,7 +191,7 @@ connect(this, &AACConversationRecorderViewer::requestShowDetails,
                     this, &AACConversationRecorderViewer::scrollToEvent);
 
 connect(screen, &AACEventMetadataScreen::requestToggleBookmark,
-        this, [this](const AACConversationRecorderQtAdapter::Event& ev2) {
+        this, [this](const AACConversationRecorder::Event& ev2) {
             toggleBookmarkForEvent(ev2);
         });
             screen->show();
@@ -208,7 +208,7 @@ connect(this, &AACConversationRecorderViewer::requestExportConversation,
 }
 
 void AACConversationRecorderViewer::onConversationUpdated(
-        const QVector<AACConversationRecorderQtAdapter::Event>& events)
+        const QVector<AACConversationRecorder::Event>& events)
 {
 m_seekButtons.clear();
     for (auto* item : m_items)
@@ -235,14 +235,14 @@ m_seekButtons.clear();
 
         // Show event metadata
 connect(item, &AACConversationRecorderItem::requestDetails,
-        this, [this](const AACConversationRecorderQtAdapter::Event& ev) {
+        this, [this](const AACConversationRecorder::Event& ev) {
             auto* screen = new AACEventMetadataScreen(ev, aacManager(), this);
 
             connect(screen, &AACEventMetadataScreen::requestJumpToEvent,
                     this, &AACConversationRecorderViewer::scrollToEvent);
 
             connect(screen, &AACEventMetadataScreen::requestToggleBookmark,
-                    this, [this](const AACConversationRecorderQtAdapter::Event& ev2) {
+                    this, [this](const AACConversationRecorder::Event& ev2) {
                         toggleBookmarkForEvent(ev2);
                     });
             screen->show();
@@ -281,7 +281,7 @@ connect(item, &AACConversationRecorderItem::requestDetails,
 m_seekButtons << seekButton;
 
         connect(seekButton, &AACEventSeekButton::seekToEvent,
-                m_recorder, &AACConversationRecorderQtAdapter::playEventAudio);
+                m_recorder, &AACConversationRecorder::playEventAudio);
 
         connect(seekButton, &AACEventSeekButton::showEventDetails,
                 this, &AACConversationRecorderViewer::requestShowDetails);
@@ -294,7 +294,7 @@ m_seekButtons << seekButton;
     //
 m_jumpLastMessage = new AACJumpLastMessageButton(this);
 connect(m_jumpLastMessage, &AACJumpLastMessageButton::jumpToLastAACMessage,
-        m_recorder, &AACConversationRecorderQtAdapter::playLastAACMessage);
+        m_recorder, &AACConversationRecorder::playLastAACMessage);
 m_listLayout->addWidget(m_jumpLastMessage);
 
     //
@@ -302,7 +302,7 @@ m_listLayout->addWidget(m_jumpLastMessage);
     //
 m_jumpLastAudioFrame = new AACJumpLastAudioFrameButton(this);
 connect(m_jumpLastAudioFrame, &AACJumpLastAudioFrameButton::jumpToLastAudioFrame,
-        m_recorder, &AACConversationRecorderQtAdapter::playLastAudioFrame);
+        m_recorder, &AACConversationRecorder::playLastAudioFrame);
 m_listLayout->addWidget(m_jumpLastAudioFrame);
 
 //
@@ -461,7 +461,7 @@ void AACConversationRecorderViewer::rebuildListFromIndices(const QList<int>& ind
         m_seekButtons << seekButton;
 
         connect(seekButton, &AACEventSeekButton::seekToEvent,
-                m_recorder, &AACConversationRecorderQtAdapter::playEventAudio);
+                m_recorder, &AACConversationRecorder::playEventAudio);
 
         connect(seekButton, &AACEventSeekButton::showEventDetails,
                 this, &AACConversationRecorderViewer::requestShowDetails);
@@ -495,7 +495,7 @@ void AACConversationRecorderViewer::scrollToIndex(int index)
     // Scroll so the target widget is visible
     m_scrollArea->ensureWidgetVisible(target, 20, 20);
 }
-void AACConversationRecorderViewer::scrollToEvent(const AACConversationRecorderQtAdapter::Event& ev)
+void AACConversationRecorderViewer::scrollToEvent(const AACConversationRecorder::Event& ev)
 {
     // Find the event index
     const auto& events = m_recorder->events();
@@ -507,7 +507,7 @@ void AACConversationRecorderViewer::scrollToEvent(const AACConversationRecorderQ
     }
 }
 void AACConversationRecorderViewer::toggleBookmarkForEvent(
-        const AACConversationRecorderQtAdapter::Event& ev)
+        const AACConversationRecorder::Event& ev)
 {
     const auto& events = m_recorder->events();
     for (int i = 0; i < events.size(); ++i) {
@@ -522,7 +522,7 @@ void AACConversationRecorderViewer::toggleBookmarkForEvent(
     }
 }
 void AACConversationRecorderViewer::toggleBookmarkForEvent(
-        const AACConversationRecorderQtAdapter::Event& ev)
+        const AACConversationRecorder::Event& ev)
 {
     const auto& events = m_recorder->events();
     for (int i = 0; i < events.size(); ++i) {

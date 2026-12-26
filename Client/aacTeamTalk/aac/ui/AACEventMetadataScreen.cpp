@@ -79,7 +79,7 @@ static QColor semanticBorderForTag(const QString& tag, bool emergency)
     return QColor("#999999");     // neutral
 }
 AACEventMetadataScreen::AACEventMetadataScreen(
-        const AACConversationRecorderQtAdapter::Event& ev,
+        const AACConversationRecorder::Event& ev,
         AACAccessibilityManager* aac,
         QWidget* parent)
     : AACScreenBase(aac, parent)
@@ -113,16 +113,16 @@ root->setContentsMargins(12, 12, 12, 12);
     //
     QString typeText;
     switch (ev.type) {
-    case AACConversationRecorderQtAdapter::EventType::AACMessageSent:
+    case AACConversationRecorder::EventType::AACMessageSent:
         typeText = tr("AAC message sent");
         break;
-    case AACConversationRecorderQtAdapter::EventType::AACMessageSpoken:
+    case AACConversationRecorder::EventType::AACMessageSpoken:
         typeText = tr("AAC message spoken");
         break;
-    case AACConversationRecorderQtAdapter::EventType::AudioFromUser:
+    case AACConversationRecorder::EventType::AudioFromUser:
         typeText = tr("Audio from user");
         break;
-    case AACConversationRecorderQtAdapter::EventType::AudioToUser:
+    case AACConversationRecorder::EventType::AudioToUser:
         typeText = tr("Audio to user");
         break;
     default:
@@ -149,9 +149,9 @@ root->setContentsMargins(12, 12, 12, 12);
     // Direction
     //
     QString directionText;
-    if (ev.type == AACConversationRecorderQtAdapter::EventType::AudioToUser)
+    if (ev.type == AACConversationRecorder::EventType::AudioToUser)
         directionText = tr("Audio to user");
-    else if (ev.type == AACConversationRecorderQtAdapter::EventType::AudioFromUser)
+    else if (ev.type == AACConversationRecorder::EventType::AudioFromUser)
         directionText = tr("Audio from user");
     else
         directionText = tr("Not applicable");

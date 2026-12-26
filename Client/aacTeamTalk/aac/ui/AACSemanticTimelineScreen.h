@@ -1,13 +1,13 @@
 #pragma once
 #include "AACScreenBase.h"
-#include "AACConversationRecorderQtAdapter.h"
+#include "AACConversationRecorder.h"
 #include "AACKeyButton.h"
 
 class AACSemanticTimelineScreen : public AACScreenBase
 {
     Q_OBJECT
 public:
-    AACSemanticTimelineScreen(AACConversationRecorderQtAdapter* recorder,
+    AACSemanticTimelineScreen(AACConversationRecorder* recorder,
                               AACAccessibilityManager* aac,
                               QWidget* parent = nullptr);
 

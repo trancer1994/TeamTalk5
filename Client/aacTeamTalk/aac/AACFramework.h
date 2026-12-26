@@ -66,7 +66,7 @@ class AACMessageHistory;
 class AACVocabularyManager;
 class AACPredictionEngine;
 class AACScreenAdapter;
-class AACConversationRecorderQtAdapter;
+class AACConversationRecorder;
 class AACAudioEngine;
 class AACElementRegistry;
 
@@ -249,6 +249,8 @@ bool switchControlDetected() const      { return m_switchControlDetected; }
     AACPredictionEngine* predictionEngine() const;
     AACVocabularyManager* vocabularyManager() const;
 AACAudioEngine* audioEngine() const { return m_audioEngine; }
+    // The one conversation recorder. Everything that is recorded goes to it.
+    AACConversationRecorder* recorder() const { return m_recorder; }
     AACLayoutEngine* layoutEngine() const { return m_layoutEngine; }
 
     // Live TalkBack update from Android (Java → C++)
@@ -321,6 +323,7 @@ UserProfile m_userProfile;
     AACPredictionEngine* m_predictionEngine = nullptr;
     bool m_predictionEnabled = true;
 AACAudioEngine* m_audioEngine = nullptr;
+    AACConversationRecorder* m_recorder = nullptr;
 
     AACSpeechConfig m_speechConfig;
     AACSpeechConfig::SpeakAsYouTypeMode m_lastSpeakAsYouType = AACSpeechConfig::SpeakLetters;
@@ -602,5 +605,4 @@ public:
 private:
     AACAccessibilityManager* m_accessibility = nullptr;
     AACKeyboardScreen*       m_keyboardScreen = nullptr;
-    AACConversationRecorderQtAdapter* m_recorder = nullptr;
 };
