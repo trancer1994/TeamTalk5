@@ -78,7 +78,11 @@ m_audioEngine = new AACAudioEngine(this);
     connect(m_focusManager, &AACFocusManager::controlReached, this, [this](QWidget* control) {
         const AACElementMetadata md = m_registry->metadata(control);
         const bool quiet = m_modes.fatigueMode && md.suppressInFatigue;
-        m_speechEngine->speakFocusName(quiet ? QString() : md.label);
+        QString name = md.label;
+        // A switch keeps its name, so it also has to say whether it is on
+        if (!name.isEmpty() && control->property("aacToggle").toBool())
+            name = control->property("aacOn").toBool() ? tr("%1, on").arg(name) : tr("%1, off").arg(name);
+        m_speechEngine->speakFocusName(quiet ? QString() : name);
     });
 
     connect(m_history, &AACMessageHistory::historyChanged,
@@ -150,6 +154,7 @@ void AACAccessibilityManager::loadProfile()
     m_modes.reduceScanningSoundIntensity = s.value("aac/modes/reduceScanningSoundIntensity", m_modes.reduceScanningSoundIntensity).toBool();
     m_modes.autoReconnect = s.value("aac/modes/autoReconnect", m_modes.autoReconnect).toBool();
     m_modes.speakIncomingMessages = s.value("aac/modes/speakIncomingMessages", m_modes.speakIncomingMessages).toBool();
+    m_modes.speakIntoChannel = s.value("aac/modes/speakIntoChannel", m_modes.speakIntoChannel).toBool();
     m_modes.autoScanSpeed = s.value("aac/modes/autoScanSpeed", m_modes.autoScanSpeed).toInt();
     m_modes.stepScanSpeed = s.value("aac/modes/stepScanSpeed", m_modes.stepScanSpeed).toInt();
     m_modes.sipThreshold = s.value("aac/modes/sipThreshold", m_modes.sipThreshold).toInt();
@@ -232,6 +237,7 @@ void AACAccessibilityManager::saveProfile()
     s.setValue("aac/modes/reduceScanningSoundIntensity", m_modes.reduceScanningSoundIntensity);
     s.setValue("aac/modes/autoReconnect", m_modes.autoReconnect);
     s.setValue("aac/modes/speakIncomingMessages", m_modes.speakIncomingMessages);
+    s.setValue("aac/modes/speakIntoChannel", m_modes.speakIntoChannel);
     s.setValue("aac/modes/autoScanSpeed", m_modes.autoScanSpeed);
     s.setValue("aac/modes/stepScanSpeed", m_modes.stepScanSpeed);
     s.setValue("aac/modes/sipThreshold", m_modes.sipThreshold);
@@ -623,6 +629,7 @@ void AACAccessibilityManager::setModes(const AACModeFlags& modes)
         old.reduceScanningSoundIntensity == corrected.reduceScanningSoundIntensity &&
         old.autoReconnect == corrected.autoReconnect &&
         old.speakIncomingMessages == corrected.speakIncomingMessages &&
+        old.speakIntoChannel == corrected.speakIntoChannel &&
         old.autoScanSpeed == corrected.autoScanSpeed &&
         old.stepScanSpeed == corrected.stepScanSpeed &&
         old.sipThreshold == corrected.sipThreshold &&
@@ -1896,6 +1903,13 @@ void AACSpeechEngine::setVoice(const QString& voiceName)
             break;
         }
     }
+}
+
+// At its normal loudness and speed, also in fatigue mode: that is softer for the person here,
+// and would only make them harder to understand for everybody else.
+void AACSpeechEngine::makeSoundOf(const QString& text, const AACSpeechSoundReady& ready)
+{
+    makeAACSpeechSound(text, m_tts ? m_tts->voice().name() : QString(), m_cfg.rate, m_cfg.pitch, this, ready);
 }
 
 void AACSpeechEngine::setRate(double rate)

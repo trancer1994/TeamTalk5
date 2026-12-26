@@ -1,24 +1,18 @@
 #include "AACEventSeekButton.h"
+#include "AACFramework.h"
+#include "AACSemanticLook.h"
 
 AACEventSeekButton::AACEventSeekButton(
         const AACConversationRecorder::Event& ev,
         int index,
+        AACAccessibilityManager* aac,
         QWidget* parent)
-    : AACKeyButton(parent)
+    : AACKeyButton(tr("Play from here"), aac, parent)
     , m_event(ev)
     , m_index(index)
 {
-    QString icon = semanticIconForTag(ev.semanticTag, ev.emergency);
-    QString base = ev.text.isEmpty() ? tr("Event %1").arg(index) : ev.text;
-    setText(icon + " " + base);
-
-    setAccessibleName(tr("Seek to event %1").arg(index));
-
-    QColor fg = semanticColorForTag(ev.semanticTag, ev.emergency);
-    QColor bg = semanticBackgroundForTag(ev.semanticTag, ev.emergency);
-
-    setStyleSheet(QString("color: %1; background-color: %2")
-                  .arg(fg.name(), bg.name()));
+    setAccessibleName(tr("Play from here, %1").arg(AACConversationRecorder::describe(ev)));
+    setStyleSheet(semanticStyle(ev.semanticTag, ev.emergency, aac->highContrastEnabled()));
 
     connect(this, &AACKeyButton::keyActivated, this, [this]() {
         emit seekToEvent(m_index);

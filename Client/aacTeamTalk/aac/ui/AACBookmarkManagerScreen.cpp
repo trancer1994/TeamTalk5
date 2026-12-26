@@ -1,4 +1,5 @@
 #include "AACBookmarkManagerScreen.h"
+#include "AACPagedArea.h"
 #include <QVBoxLayout>
 
 AACBookmarkManagerScreen::AACBookmarkManagerScreen(
@@ -10,7 +11,7 @@ AACBookmarkManagerScreen::AACBookmarkManagerScreen(
 {
     setScreenTitle(tr("Bookmarks"));
 
-    auto* root = new QVBoxLayout(this);
+    auto* root = AACPagedArea::fill(this, m_aac);
     root->setSpacing(8);
     root->setContentsMargins(12, 12, 12, 12);
 
@@ -25,8 +26,8 @@ AACBookmarkManagerScreen::AACBookmarkManagerScreen(
         auto* row = new AACKeyButton(QString(), m_aac, this);
         row->setText(tr("%1 — %2")
                      .arg(ev.timestamp.toString("hh:mm:ss"))
-                     .arg(ev.text.isEmpty() ? tr("(no text)") : ev.text.left(40)));
-        row->setAccessibleName(tr("Bookmark at %1").arg(ev.timestamp.toString("hh:mm:ss")));
+                     .arg(AACConversationRecorder::describe(ev)));
+        row->setAccessibleName(tr("%1, %2").arg(AACConversationRecorder::describe(ev), ev.timestamp.toString("hh:mm:ss")));
         connect(row, &AACKeyButton::keyActivated, this, [this, idx]() {
             emit requestJumpToIndex(idx);
         });

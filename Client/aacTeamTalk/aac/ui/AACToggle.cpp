@@ -85,6 +85,11 @@ void AACToggle::confirmToggle(bool targetState)
 
 void AACToggle::requestToggle(bool targetState)
 {
+    if (m_asksFirst) {
+        emit changeRequested(targetState);
+        return;
+    }
+
     // Dwelling on a dangerous setting confirms it, the same as holding it
     if (m_danger == DangerLevel::Normal
         || (m_danger == DangerLevel::Dangerous && m_mgr->modes().dwell)) {

@@ -8,7 +8,12 @@ class AACConversationRecorderItem : public AACKeyButton
 
 public:
     AACConversationRecorderItem(const AACConversationRecorder::Event& ev,
+                                AACAccessibilityManager* aac,
                                 QWidget* parent = nullptr);
+
+    const AACConversationRecorder::Event& event() const { return m_event; }
+    using AACKeyButton::event; // Qt's own, for its events
+    void setBookmarked(bool on);
 
 signals:
     void requestPlay();
@@ -16,6 +21,9 @@ signals:
     void requestExport();
 
 private:
+    void showLabel();
+
     AACConversationRecorder::Event m_event;
-QString m_timestamp;
+    QString m_timestamp;
+    bool m_bookmarked = false;
 };

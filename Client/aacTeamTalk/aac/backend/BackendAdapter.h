@@ -75,6 +75,19 @@ public:
     QList<AACSoundDevice> speakers() const;
     void chooseSoundDevices(const QString& microphoneId, const QString& speakersId);
 
+    // Speaks a message to everybody in the channel, in place of the microphone. The microphone
+    // comes back by itself afterwards. False if nobody would hear it, and then "why" says so.
+    bool speakIntoChannel(const QByteArray& pcm, int sampleRate, int channels, QString* why);
+    bool canSpeakIntoChannel(QString* why) const;
+    bool isSpeakingIntoChannel() const { return m_speaking; }
+
+    // Everybody in the channel mixed into one sound, ourselves included, with the pauses.
+    // It comes through channelAudio. False if this channel does not allow recording.
+    bool startChannelAudio(QString* why);
+    void stopChannelAudio();
+    int channelAudioRate() const { return m_audioFormat.nSampleRate; }
+    int channelAudioChannels() const { return m_audioFormat.nChannels; }
+
     // Volume, in percent. 50 is TeamTalk's own volume.
     int listeningVolume() const { return m_listeningVolume; }
     void setListeningVolume(int percent);
@@ -115,10 +128,11 @@ signals:
     void aacMessageReceived(const AACMessage& msg);
     // The server refused the message, or the connection was lost before it answered
     void messageNotSent(const AACMessage& msg);
-    void userAudioFrame(int userId,
-                        const QByteArray& pcm,
-                        int sampleRate,
-                        int channels);
+    void channelAudio(const QByteArray& pcm);
+    // It stopped by itself, such as when we left the channel
+    void channelAudioEnded(const QString& reason);
+    // Part of a spoken message could not be sent
+    void speechNotHeard();
 
 private:
     // TeamTalk instance
@@ -134,6 +148,34 @@ private:
 
     // Transmit mode
     AACTransmitMode m_mode = AACTransmitMode::TapToToggle;
+
+    // The sound of the channel, for the conversation recorder
+    AudioFormat m_audioFormat = {};
+    bool m_channelAudio = false;
+    int m_audioChannel = 0;
+    quint32 m_nextSample = 0;
+    bool mayRecord(QString* why) const;
+    void receiveChannelAudio(int source, StreamTypes types);
+    void checkChannelAudio();
+    void endChannelAudio(const QString& reason);
+
+    // Messages being spoken into the channel
+    struct Speech {
+        QByteArray pcm;
+        int sampleRate = 0;
+        int channels = 0;
+    };
+    QList<Speech> m_speech;
+    qsizetype m_speechSent = 0;
+    int m_speechStream = 0;
+    bool m_speaking = false;
+    bool m_speechEnding = false;
+    int m_speechWaits = 0;
+    bool m_microphoneAfter = false; // whether it was on before the message
+    QTimer* m_speechTimer = nullptr;
+    void sendSpeech();
+    void endSpeech(bool heard);
+    bool setMicrophone(bool on);
 
     // Auto‑silence state
     QTimer* m_autoSilenceTimer = nullptr;

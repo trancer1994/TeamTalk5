@@ -13,6 +13,7 @@
 #include <QStyleOption>
 #include <QTextBoundaryFinder>
 #include <QTextLayout>
+#include <QtMath>
 
 static QColor semanticColor(const QString& tag) {
     const QString t = tag.toLower();
@@ -326,6 +327,11 @@ void AACTextField::keepCursorInView()
             m_scroll.rx() -= r.left() - c.left();
         else if (c.right() > r.right())
             m_scroll.rx() += c.right() - r.right();
+        // After the box has become wider, everything that fits is shown again
+        QTextLayout layout;
+        layOut(layout);
+        const int text = layout.lineCount() ? qCeil(layout.lineAt(0).naturalTextWidth()) + c.width() : 0;
+        m_scroll.setX(qBound(0, m_scroll.x(), qMax(0, text - r.width())));
     }
     if (m_text.isEmpty() && m_building.isEmpty())
         m_scroll = QPoint();

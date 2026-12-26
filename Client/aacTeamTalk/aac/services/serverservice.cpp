@@ -8,7 +8,6 @@
 #include <QNetworkReply>
 #include <QUrl>
 #include <QFile>
-#include <QFileDialog>
 #include <QDomDocument>
 #include <QDir>
 #include <QUrlQuery>

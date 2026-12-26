@@ -147,6 +147,13 @@ void AACScreenBase::hideEvent(QHideEvent* e)
     }
 }
 
+void AACScreenBase::closeEvent(QCloseEvent* e)
+{
+    QWidget::closeEvent(e);
+    if (e->isAccepted())
+        emit closed();
+}
+
 void AACScreenBase::setScreenTitle(const QString& title)
 {
     m_title = title;

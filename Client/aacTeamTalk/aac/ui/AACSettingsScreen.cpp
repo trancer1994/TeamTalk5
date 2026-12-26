@@ -709,6 +709,10 @@ m_autoReconnect = makeToggle(tr("Reconnect automatically"));
 commBlock->addWidget(m_autoReconnect);
 m_speakIncoming = makeToggle(tr("Speak incoming messages"));
 commBlock->addWidget(m_speakIncoming);
+m_speakIntoChannel = makeToggle(tr("Speak into the channel too"));
+m_speakIntoChannel->setAccessibleDescription(tr("When you press Speak, everybody in the channel hears your message. "
+                                                "Private messages are only spoken on this device."));
+commBlock->addWidget(m_speakIntoChannel);
 
 // Order is AAC‑friendly: simplest → most automatic
 m_transmitMode->addItem(tr("Toggle transmit"),      (int)BackendAdapter::AACTransmitMode::TapToToggle);
@@ -818,7 +822,7 @@ presetBlock->addWidget(m_presetSipPuff);
                   << m_feedbackEnabled << m_auditory << m_haptics << m_highlightStyle
                   << m_predictive << m_coreSymbolsFirst << m_curatedStripDwell
                   << m_gridSize
-                  << m_sipPuffTransport << m_autoReconnect << m_speakIncoming << m_transmitMode;
+                  << m_sipPuffTransport << m_autoReconnect << m_speakIncoming << m_speakIntoChannel << m_transmitMode;
     for (AACKeyButton* btn : m_testButtons)
         m_interactive << btn;
     m_interactive << m_presetTouch << m_presetEyeGaze << m_presetSwitch
@@ -868,6 +872,7 @@ connect(m_feedbackEnabled, &AACToggle::toggled,
     connect(m_curatedStripDwell, &AACToggle::toggled, this, &AACSettingsScreen::applyToManager);
 connect(m_autoReconnect, &AACToggle::toggled, this, &AACSettingsScreen::applyToManager);
 connect(m_speakIncoming, &AACToggle::toggled, this, &AACSettingsScreen::applyToManager);
+connect(m_speakIntoChannel, &AACToggle::toggled, this, &AACSettingsScreen::applyToManager);
     connect(m_gridSize,       &AACComboBox::currentIndexChanged, this, &AACSettingsScreen::onGridSizeChanged);
     connect(m_highlightStyle, &AACComboBox::currentIndexChanged, this, &AACSettingsScreen::onHighlightStyleChanged);
     connect(m_scanningSpeed,  &AACSlider::valueChanged,          this, &AACSettingsScreen::onScanningSpeedChanged);
@@ -972,6 +977,7 @@ void AACSettingsScreen::onModesChanged(const AACModeFlags& modes)
     m_coreSymbolsFirst->setChecked(modes.coreSymbolsFirst);
     m_autoReconnect->setChecked(modes.autoReconnect);
     m_speakIncoming->setChecked(modes.speakIncomingMessages);
+    m_speakIntoChannel->setChecked(modes.speakIntoChannel);
     m_curatedStripDwell->setChecked(modes.curatedStripDwell);
 
     m_dwellTime->setValue(modes.dwellTimeMs);
@@ -1014,6 +1020,7 @@ modes.feedbackEnabled = m_feedbackEnabled->isChecked();
     modes.coreSymbolsFirst  = m_coreSymbolsFirst->isChecked();
 modes.autoReconnect = m_autoReconnect->isChecked();
 modes.speakIncomingMessages = m_speakIncoming->isChecked();
+modes.speakIntoChannel = m_speakIntoChannel->isChecked();
     modes.curatedStripDwell = m_curatedStripDwell->isChecked();
 modes.sipPuffTransport =
     (SipPuffTransport)m_sipPuffTransport->currentData().toInt();
@@ -1051,6 +1058,8 @@ void AACSettingsScreen::applyPreset(const AACModeFlags& modes)
     // high contrast that they need to see them.
     AACModeFlags chosen = modes;
     chosen.highContrast = m_aac->modes().highContrast;
+    // Nor decide who hears them
+    chosen.speakIntoChannel = m_aac->modes().speakIntoChannel;
 
     m_aac->setModes(chosen);
     onModesChanged(m_aac->modes());

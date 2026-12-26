@@ -1,4 +1,5 @@
 #include "AACSemanticTimelineScreen.h"
+#include "AACPagedArea.h"
 #include <QVBoxLayout>
 
 AACSemanticTimelineScreen::AACSemanticTimelineScreen(
@@ -9,7 +10,7 @@ AACSemanticTimelineScreen::AACSemanticTimelineScreen(
 {
     setScreenTitle(tr("Semantic timeline"));
 
-    auto* root = new QVBoxLayout(this);
+    auto* root = AACPagedArea::fill(this, m_aac);
     root->setSpacing(8);
     root->setContentsMargins(12, 12, 12, 12);
 
@@ -24,9 +25,9 @@ AACSemanticTimelineScreen::AACSemanticTimelineScreen(
         row->setText(tr("%1 — %2 (%3)")
                      .arg(ev.timestamp.toString("hh:mm:ss"))
                      .arg(ev.semanticTag)
-                     .arg(ev.text.isEmpty() ? tr("(no text)") : ev.text.left(40)));
-        row->setAccessibleName(tr("Semantic event %1 at %2")
-                               .arg(ev.semanticTag,
+                     .arg(AACConversationRecorder::describe(ev)));
+        row->setAccessibleName(tr("%1, %2, %3")
+                               .arg(AACConversationRecorder::describe(ev), ev.semanticTag,
                                     ev.timestamp.toString("hh:mm:ss")));
         connect(row, &AACKeyButton::keyActivated, this, [this, i]() {
             emit requestJumpToIndex(i);

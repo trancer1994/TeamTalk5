@@ -6,6 +6,7 @@
 #include "aac/backend/BackendAdapter.h"
 
 #include <QAccessible>
+#include <QEvent>
 #include <QHBoxLayout>
 #include <QLabel>
 #include <QPixmap>
@@ -26,12 +27,18 @@ public:
         , m_aac(aac)
         , m_backend(backend)
     {
-        auto* lay = new QHBoxLayout(this);
-        lay->setContentsMargins(4, 2, 4, 2);
-        lay->setSpacing(8);
+        m_row = new QBoxLayout(QBoxLayout::LeftToRight, this);
+        m_row->setContentsMargins(4, 2, 4, 2);
+        m_row->setSpacing(8);
+
+        auto* person = new QHBoxLayout();
+        m_row->addLayout(person, 1);
+        m_volume = new QBoxLayout(QBoxLayout::LeftToRight);
+        m_volume->setSpacing(8);
+        m_row->addLayout(m_volume);
 
         m_nameButton = new AACKeyButton(QString(), m_aac, this);
-        lay->addWidget(m_nameButton, 1);
+        person->addWidget(m_nameButton, 1);
         connect(m_nameButton, &AACKeyButton::keyActivated, this, [this]() {
             if (m_user.isSelf)
                 say(m_nameButton->accessibleName());
@@ -42,7 +49,7 @@ public:
         m_micLabel = new QLabel(this);
         m_micLabel->setPixmap(QPixmap(":/icons/mic.png").scaled(24, 24));
         m_micLabel->setVisible(false);
-        lay->addWidget(m_micLabel);
+        person->addWidget(m_micLabel);
 
         // Nobody hears their own voice, so there is no volume for it
         if (!m_user.isSelf) {
@@ -96,6 +103,26 @@ public:
 signals:
     void chosen(int userId, const QString& username);
 
+protected:
+    // On a narrow display, or with big words, the volume goes below the name
+    bool event(QEvent* event) override
+    {
+        const bool handled = QWidget::event(event);
+        if (event->type() == QEvent::Resize || event->type() == QEvent::LayoutRequest) {
+            int volume = 0;
+            for (AACKeyButton* button : controls())
+                if (button != m_nameButton)
+                    volume += qMax(button->minimumWidth(), button->sizeHint().width()) + m_volume->spacing();
+            const int room = contentsRect().width() - 8;
+            const auto direction = [room](int needed) {
+                return needed > room ? QBoxLayout::TopToBottom : QBoxLayout::LeftToRight;
+            };
+            m_row->setDirection(direction(m_nameButton->sizeHint().width() + 32 + volume));
+            m_volume->setDirection(direction(volume - m_volume->spacing()));
+        }
+        return handled;
+    }
+
 private:
     static constexpr int VolumeStep = 10;
 
@@ -103,7 +130,7 @@ private:
     {
         auto* button = new AACKeyButton(text, m_aac, this);
         button->setMinimumWidth(width);
-        layout()->addWidget(button);
+        m_volume->addWidget(button);
         connect(button, &AACKeyButton::keyActivated, this, [pressed]() { pressed(); });
         return button;
     }
@@ -146,6 +173,8 @@ private:
     bool m_speaking = false;
     AACAccessibilityManager* m_aac = nullptr;
     BackendAdapter* m_backend = nullptr;
+    QBoxLayout* m_row = nullptr;
+    QBoxLayout* m_volume = nullptr;
     QLabel* m_micLabel = nullptr;
     AACKeyButton* m_nameButton = nullptr;
     AACKeyButton* m_quieterBtn = nullptr;

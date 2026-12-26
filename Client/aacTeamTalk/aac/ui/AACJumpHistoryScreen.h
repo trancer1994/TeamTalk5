@@ -14,4 +14,5 @@ public:
 
 signals:
     void requestJumpToIndex(int index);
+    void requestClearHistory();
 };

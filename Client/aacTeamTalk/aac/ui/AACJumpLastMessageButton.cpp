@@ -1,10 +1,10 @@
 #include "AACJumpLastMessageButton.h"
 
-AACJumpLastMessageButton::AACJumpLastMessageButton(QWidget* parent)
-    : AACKeyButton(parent)
+AACJumpLastMessageButton::AACJumpLastMessageButton(AACAccessibilityManager* aac, QWidget* parent)
+    : AACKeyButton(QString(), aac, parent)
 {
-    setText(tr("Jump to last AAC message"));
-    setAccessibleName(tr("Jump to last AAC message"));
+    setText(tr("Play last AAC message"));
+    setAccessibleName(tr("Play last AAC message"));
 
     connect(this, &AACKeyButton::keyActivated, this, [this]() {
         emit jumpToLastAACMessage();

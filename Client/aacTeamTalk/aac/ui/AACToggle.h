@@ -33,6 +33,11 @@ public:
     void setSpeechDescription(const QString& desc);
     QString speechDescription() const { return m_speechDescription; }
 
+    // For what can refuse, or change by itself, such as the microphone. Choosing it only asks,
+    // with changeRequested. It turns on or off when setChecked says that it has really happened,
+    // and whoever does that also says it and plays its sound.
+    void setAsksFirst(bool asks) { m_asksFirst = asks; }
+
     void setHelpText(const QString& help);
     QString helpText() const { return m_helpText; }
 
@@ -40,6 +45,7 @@ signals:
     void toggled(bool on);
     void activated(bool on);
     void dialogRequested(bool target);
+    void changeRequested(bool target);
 
 protected:
     void onActivated() override; // AACKeyButton activation path
@@ -58,6 +64,7 @@ private:
     AACAccessibilityManager* m_mgr = nullptr;
 
     bool m_checked = false;
+    bool m_asksFirst = false;
     DangerLevel m_danger = DangerLevel::Normal;
     AACRoleHelper::AACRole m_role = AACRoleHelper::AACRole::SettingsToggle;
 

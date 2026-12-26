@@ -14,6 +14,8 @@ public:
                                   QWidget* parent = nullptr);
 
 signals:
+    // Whether there was sound to play
+    void replayed(bool started);
     void requestReplayEvents(const QVector<AACConversationRecorder::Event>& events);
 
 private:

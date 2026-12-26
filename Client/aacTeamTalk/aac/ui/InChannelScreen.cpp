@@ -1,5 +1,6 @@
 #include "InChannelScreen.h"
 
+#include <QAccessible>
 #include <QHBoxLayout>
 #include <QVBoxLayout>
 #include <QDateTime>
@@ -7,10 +8,13 @@
 
 #include <algorithm>
 
+#include "AACElementRegistry.h"
 #include "AACFocusManager.h"
 #include "AACEarconRouter.h"
 #include "AACMessageHistoryViewer.h"
 #include "AACMessageLog.h"
+#include "AACPagedArea.h"
+#include "AACToggle.h"
 #include "UserListWidget.h"
 
 // ------------------------------------------------------------
@@ -25,9 +29,10 @@ InChannelScreen::InChannelScreen(AACAccessibilityManager* aac,
 {
     setScreenTitle("Channel");
 
-    m_rootLayout = new QVBoxLayout(this);
-    m_rootLayout->setContentsMargins(8, 8, 8, 8);
-    m_rootLayout->setSpacing(12);
+    auto* outer = new QVBoxLayout(this);
+    outer->setContentsMargins(0, 0, 0, 0);
+    m_area = new AACPagedArea(m_aac, this);
+    m_rootLayout = m_area->column();
 
     m_channelLabel   = new QLabel(tr("Channel"), this);
 m_channelLabel->setFocusPolicy(Qt::NoFocus);
@@ -106,8 +111,9 @@ m_historyViewer = new AACMessageHistoryViewer(m_aac->history(), m_historyContain
 m_historyViewer->setAccessibleName(tr("Conversation history viewer"));
 histLay->addWidget(m_historyViewer);
 
-// Add to root layout
-m_rootLayout->addWidget(m_historyContainer);
+// Above everything else while it is open
+outer->addWidget(m_historyContainer);
+outer->addWidget(m_area, 1);
 
 m_messageLog = new AACMessageLog(m_aac, this);
 m_messageLog->setObjectName("messageLog");
@@ -145,37 +151,40 @@ sendToLayout->addWidget(m_closeSendToPanelButton);
 
 connect(m_closeSendToPanelButton, &AACKeyButton::keyActivated,
         this, [this](const QString&) { closeSendToPanel(); });
-    QHBoxLayout* controls = new QHBoxLayout();
     m_leaveButton = new AACKeyButton(tr("Leave"), m_aac, this);
 m_leaveButton->setAccessibleName(tr("Leave channel"));
 m_leaveButton->setFocusPolicy(Qt::NoFocus);
 m_leaveButton->setDeepWell(true);
-    controls->addWidget(m_leaveButton);
     connect(m_leaveButton, &AACKeyButton::keyActivated,
             this, [this](const QString&) { onLeaveClicked(); });
 
     // The same as F8, for people who don't use a keyboard
-    m_talkButton = new AACKeyButton(tr("Start talking"), m_aac, this);
-    m_talkButton->setObjectName("talkButton");
-    controls->addWidget(m_talkButton);
-    connect(m_talkButton, &AACKeyButton::keyActivated,
+    const auto makeSwitch = [this](const QString& name) {
+        auto* made = new AACToggle(m_aac, this);
+        made->setText(name);
+        made->setAsksFirst(true);
+        AACElementMetadata md;
+        md.label = name;
+        m_aac->registry()->setMetadata(made, md);
+        return made;
+    };
+    m_microphone = makeSwitch(tr("Microphone"));
+    m_microphone->setObjectName("microphoneSwitch");
+    connect(m_microphone, &AACToggle::changeRequested,
             this, [this]() { toggleTransmit(); });
 
     m_volDownButton   = new AACKeyButton(tr("Quieter"), m_aac, this);
     m_volDownButton->setAccessibleName(tr("Channel quieter"));
-    controls->addWidget(m_volDownButton);
     connect(m_volDownButton, &AACKeyButton::keyActivated,
             this, [this]() { changeListeningVolume(-5); });
 
     m_volUpButton     = new AACKeyButton(tr("Louder"), m_aac, this);
     m_volUpButton->setAccessibleName(tr("Channel louder"));
-    controls->addWidget(m_volUpButton);
     connect(m_volUpButton, &AACKeyButton::keyActivated,
             this, [this]() { changeListeningVolume(+5); });
 
     m_setNormalButton = new AACKeyButton(tr("Set as normal"), m_aac, this);
     m_setNormalButton->setAccessibleName(tr("Set channel volume as normal"));
-    controls->addWidget(m_setNormalButton);
     connect(m_setNormalButton, &AACKeyButton::keyActivated,
             this, [this]() {
                 // TeamTalk starts at this volume from now on
@@ -191,7 +200,6 @@ m_historyButton->setAccessibleName(tr("Open conversation history"));
 m_historyButton->setFocusPolicy(Qt::NoFocus);
 m_historyButton->setDeepWell(true);
 m_historyButton->setObjectName("historyButton");
-controls->addWidget(m_historyButton);
 
 connect(m_historyButton, &AACKeyButton::keyActivated,
         this, [this](const QString&) {
@@ -207,25 +215,33 @@ connect(m_historyButton, &AACKeyButton::keyActivated,
 
             m_historyViewer->jumpToLastEvent();
         });
-    controls->addStretch(1);
+
+    m_recording = makeSwitch(tr("Recording"));
+    m_recording->setObjectName("recordingSwitch");
+    connect(m_recording, &AACToggle::changeRequested,
+            this, &InChannelScreen::recordingToggled);
+
+    for (QLabel* label : {m_channelLabel, m_eventLabel, m_speakingLabel, m_presenceLabel,
+                          m_transmitModeLabel, m_transmitStatusLabel, m_newMessageIndicator})
+        label->setWordWrap(true);
 
     m_rootLayout->addWidget(m_channelLabel);
     m_rootLayout->addWidget(m_eventLabel);
     m_rootLayout->addWidget(m_speakingLabel);
     m_rootLayout->addWidget(m_presenceLabel);
     m_rootLayout->addWidget(m_userList);
-m_rootLayout->addSpacing(8);
     m_rootLayout->addWidget(m_transmitModeLabel);
 m_rootLayout->addWidget(m_transmitStatusLabel);
 m_rootLayout->addWidget(m_newMessageIndicator);
 m_rootLayout->addWidget(m_messageBoxButton);
     m_rootLayout->addWidget(m_sendToButton);
-m_rootLayout->addSpacing(4);
 m_rootLayout->addWidget(m_sendToPanel);
-m_rootLayout->addSpacing(8);
     m_rootLayout->addWidget(m_messageLog);
-    m_rootLayout->addLayout(controls);
-    m_rootLayout->addStretch(1);
+    m_area->fillWith(m_messageLog);
+    // In the order that AACFocus goes through them
+    m_area->addRow({m_microphone});
+    m_area->addRow({m_volDownButton, m_volUpButton, m_setNormalButton});
+    m_area->addRow({m_historyButton, m_recording, m_leaveButton});
 
     updateSendToButtonLabel();
     updatePresenceSummary();
@@ -370,9 +386,10 @@ QString InChannelScreen::contextualHelp() const
         "Press F6 to focus the message log. "
         "Press Shift+F6 to speak unread message count. "
         "Press F7 to toggle conversation history. "
+        "Turn Recording on to record the conversation. Turn it off to stop and save it. "
         "Press Shift+F10 to speak transmit status. "
         "Press Shift+F11 to speak the channel name. "
-        "Press F8, or choose Start talking, to turn your microphone on or off. "
+        "Press F8, or choose Microphone, to turn your microphone on or off. "
         "Press F9 to mute or unmute. "
         "Press F10 to silence speech. "
         "Press F11 to clear your message. "
@@ -387,9 +404,10 @@ QList<QWidget*> InChannelScreen::interactiveWidgets() const
     out << m_messageBoxButton;
     out << m_sendToButton;
     out << m_messageLog;
-    out << m_talkButton;
+    out << m_microphone;
     out << m_volDownButton << m_volUpButton << m_setNormalButton;
     out << m_historyButton;
+    out << m_recording;
     out << m_leaveButton;
     return out;
 }
@@ -437,9 +455,17 @@ void InChannelScreen::setTransmitStatus(bool enabled)
         return;
 
     m_transmitStatusLabel->setText(status);
-    m_talkButton->setText(enabled ? tr("Stop talking") : tr("Start talking"));
+    m_microphone->setChecked(enabled);
+    // On the switch, a screen reader says that it has changed
+    if (QAccessible::isActive() && m_aac->focusManager()->current() == m_microphone)
+        return;
     if (m_aac && m_aac->speechEngine() && !m_aac->modes().fatigueMode)
         m_aac->speechEngine()->speakNotification(status);
+}
+
+void InChannelScreen::setRecording(bool on)
+{
+    m_recording->setChecked(on);
 }
 
 void InChannelScreen::toggleTransmit()

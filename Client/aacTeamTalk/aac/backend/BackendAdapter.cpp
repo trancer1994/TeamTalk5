@@ -30,6 +30,11 @@ BackendAdapter::BackendAdapter(QObject* parent)
     connect(m_soundTimer, &QTimer::timeout,
             this, &BackendAdapter::openSoundDevices);
 
+    // TeamTalk takes a few seconds of a message at a time
+    m_speechTimer = new QTimer(this);
+    m_speechTimer->setInterval(50);
+    connect(m_speechTimer, &QTimer::timeout, this, &BackendAdapter::sendSpeech);
+
     // The first time as soon as the application is ready to hear the result
     QTimer::singleShot(0, this, &BackendAdapter::openSoundDevices);
 }
@@ -135,6 +140,7 @@ void BackendAdapter::connectionFailed(const QString& reason)
 void BackendAdapter::connectionEnded(const QString& reason)
 {
     m_connectionLost = true;
+    endChannelAudio(tr("Recording stopped, because the connection was lost."));
     forgetServer();
 
     if (m_aacFramework && m_aacFramework->earcons())
@@ -146,6 +152,9 @@ void BackendAdapter::connectionEnded(const QString& reason)
 
 void BackendAdapter::forgetServer()
 {
+    endChannelAudio(tr("Recording stopped, because you left the server."));
+    if (m_speaking)
+        endSpeech(false);
     TT_Disconnect(m_tt);
     m_loginCommand = 0;
     m_joinCommand = 0;
@@ -341,6 +350,9 @@ void BackendAdapter::onUserLeft(const User& user, int channelId)
     }
 
     upsertUser(user.nUserID, nameOf(user), 0);
+    endChannelAudio(tr("Recording stopped, because you left the channel."));
+    if (m_speaking)
+        endSpeech(false);
     m_joinedChannel = false;
     sendChannelUsers();
     updateSelfVoice();
@@ -391,6 +403,14 @@ void BackendAdapter::setTransmitMode(AACTransmitMode mode)
         setTransmitEnabled(false);
     }
 
+    // What the microphone does after a message is decided below
+    if (m_speaking) {
+        m_microphoneAfter = mode != AACTransmitMode::TapToToggle;
+        m_mode = mode;
+        setTransmitEnabled(m_microphoneAfter);
+        return;
+    }
+
     m_mode = mode;
 
     // Voice activation and the other modes switch the microphone in different ways
@@ -408,6 +428,8 @@ bool BackendAdapter::transmitEnabled() const
 {
     if (!m_tt)
         return false;
+    if (m_speaking)
+        return m_microphoneAfter;
 
     const UINT32 flag = m_mode == AACTransmitMode::VoiceActivation
         ? CLIENT_SNDINPUT_VOICEACTIVATED : CLIENT_TX_VOICE;
@@ -444,10 +466,13 @@ void BackendAdapter::setTransmitEnabled(bool enabled)
     if (transmitEnabled() == enabled)
         return;
 
-    const bool changed = m_mode == AACTransmitMode::VoiceActivation
-        ? TT_EnableVoiceActivation(m_tt, enabled)
-        : TT_EnableVoiceTransmission(m_tt, enabled);
-    if (!changed) {
+    // A message is being spoken in its place. It changes when that has finished.
+    if (m_speaking) {
+        m_microphoneAfter = enabled;
+        return;
+    }
+
+    if (!setMicrophone(enabled)) {
         log("Transmit could not be changed");
         emit transmitStateChanged(transmitEnabled());
         return;
@@ -458,6 +483,253 @@ void BackendAdapter::setTransmitEnabled(bool enabled)
     // TeamTalk does not say that nobody can hear you
     if (enabled && (m_microphoneFailed || !m_sound->microphoneOpen()))
         reportMicrophoneFailed();
+}
+
+bool BackendAdapter::setMicrophone(bool on)
+{
+    return m_mode == AACTransmitMode::VoiceActivation
+        ? TT_EnableVoiceActivation(m_tt, on)
+        : TT_EnableVoiceTransmission(m_tt, on);
+}
+
+//
+// ------------------------------------------------------------
+// Speaking a message into the channel
+// ------------------------------------------------------------
+//
+
+bool BackendAdapter::canSpeakIntoChannel(QString* why) const
+{
+    if (currentChannelId() <= 0) {
+        *why = tr("You are not in a channel.");
+        return false;
+    }
+    UserAccount account = {};
+    if (TT_GetMyUserAccount(m_tt, &account) && !(account.uUserRights & USERRIGHT_TRANSMIT_VOICE)) {
+        *why = tr("You are not allowed to talk on this server.");
+        return false;
+    }
+    return true;
+}
+
+bool BackendAdapter::speakIntoChannel(const QByteArray& pcm, int sampleRate, int channels, QString* why)
+{
+    if (!canSpeakIntoChannel(why))
+        return false;
+    if (pcm.isEmpty() || sampleRate <= 0 || channels <= 0) {
+        *why = tr("This voice cannot be heard in the channel.");
+        return false;
+    }
+    m_speech << Speech{pcm, sampleRate, channels};
+    if (m_speaking)
+        return true; // after the one before it
+
+    // TeamTalk sends a message as our voice, and can't send the microphone at the same time
+    m_microphoneAfter = transmitEnabled();
+    if (m_microphoneAfter)
+        setMicrophone(false);
+    m_speaking = true;
+    m_speechEnding = false;
+    m_speechSent = 0;
+    m_speechWaits = 0;
+    ++m_speechStream;
+    updateSelfVoice();
+    m_speechTimer->start();
+    sendSpeech();
+    return true;
+}
+
+void BackendAdapter::sendSpeech()
+{
+    if (!m_speaking)
+        return;
+
+    // Everything has been given to TeamTalk, which has not finished speaking it yet
+    if (m_speechEnding) {
+        // Normally it says when it has. This is in case it never does.
+        if (++m_speechWaits > 20 * 10)
+            endSpeech(true);
+        return;
+    }
+
+    while (!m_speech.isEmpty()) {
+        const Speech& speech = m_speech.first();
+        const qsizetype frame = speech.channels * qsizetype(sizeof(short));
+        const qsizetype most = speech.sampleRate / 10 * frame;
+        const qsizetype size = std::min(most, speech.pcm.size() - m_speechSent) / frame * frame;
+        if (size <= 0) {
+            m_speechSent = 0;
+            const Speech before = m_speech.takeFirst();
+            // Another kind of sound needs a stream of its own
+            if (!m_speech.isEmpty() && (m_speech.first().sampleRate != before.sampleRate
+                                        || m_speech.first().channels != before.channels))
+                ++m_speechStream;
+            continue;
+        }
+
+        AudioBlock block = {};
+        block.nStreamID = m_speechStream;
+        block.nSampleRate = speech.sampleRate;
+        block.nChannels = speech.channels;
+        block.lpRawAudio = const_cast<char*>(speech.pcm.constData() + m_speechSent);
+        block.nSamples = INT32(size / frame);
+        if (!TT_InsertAudioBlock(m_tt, &block)) {
+            // Full for now, unless it goes on for ten seconds
+            if (++m_speechWaits > 20 * 10)
+                endSpeech(false);
+            return;
+        }
+        m_speechWaits = 0;
+        m_speechSent += size;
+    }
+
+    TT_InsertAudioBlock(m_tt, nullptr);
+    m_speechEnding = true;
+    m_speechWaits = 0;
+}
+
+void BackendAdapter::endSpeech(bool heard)
+{
+    if (!m_speaking)
+        return;
+
+    // Something else to say arrived while the last of it was being spoken
+    if (heard && !m_speech.isEmpty()) {
+        m_speechEnding = false;
+        m_speechSent = 0;
+        m_speechWaits = 0;
+        ++m_speechStream;
+        return;
+    }
+
+    m_speechTimer->stop();
+    m_speech.clear();
+    if (!m_speechEnding)
+        TT_InsertAudioBlock(m_tt, nullptr);
+    m_speaking = false;
+    m_speechEnding = false;
+    if (!heard)
+        emit speechNotHeard();
+
+    if (m_microphoneAfter) {
+        // TeamTalk needs a moment before it takes the microphone again
+        auto* retry = new QTimer(this);
+        retry->setInterval(50);
+        connect(retry, &QTimer::timeout, this, [this, retry, tries = 0]() mutable {
+            // The person may have turned it off, or spoken again, in the meantime
+            const bool wanted = m_microphoneAfter && !m_speaking;
+            const bool on = wanted && setMicrophone(true);
+            if (wanted && !on && ++tries < 60)
+                return;
+            retry->deleteLater();
+            retry->stop();
+            if (wanted && !on) {
+                emit transmitStateChanged(false);
+                reportError(tr("The microphone could not be turned back on. Please turn it on again."));
+            }
+            updateSelfVoice();
+        });
+        retry->start();
+    }
+    updateSelfVoice();
+}
+
+//
+// ------------------------------------------------------------
+// The sound of the channel, for the conversation recorder
+// ------------------------------------------------------------
+//
+
+bool BackendAdapter::mayRecord(QString* why) const
+{
+    Channel channel = {};
+    if (currentChannelId() <= 0 || !TT_GetChannel(m_tt, currentChannelId(), &channel)) {
+        *why = tr("You are not in a channel, so there is nothing to record.");
+        return false;
+    }
+    // Some accounts may record anywhere
+    UserAccount account = {};
+    const bool anywhere = TT_GetMyUserAccount(m_tt, &account) && (account.uUserRights & USERRIGHT_RECORD_VOICE);
+    if ((channel.uChannelType & CHANNEL_NO_RECORDING) && !anywhere) {
+        *why = tr("This channel does not allow recording.");
+        return false;
+    }
+    return true;
+}
+
+bool BackendAdapter::startChannelAudio(QString* why)
+{
+    if (m_channelAudio)
+        return true;
+    if (!mayRecord(why))
+        return false;
+
+    // In stereo only if the channel is
+    Channel channel = {};
+    TT_GetChannel(m_tt, currentChannelId(), &channel);
+    m_audioFormat = {};
+    m_audioFormat.nAudioFmt = AFF_WAVE_FORMAT;
+    m_audioFormat.nSampleRate = 48000;
+    m_audioFormat.nChannels = channel.audiocodec.nCodec == OPUS_CODEC
+        && channel.audiocodec.opus.nChannels == 2 ? 2 : 1;
+    m_nextSample = 0;
+    if (!TT_EnableAudioBlockEventEx(m_tt, TT_MUXED_USERID, STREAMTYPE_VOICE | STREAMTYPE_MEDIAFILE_AUDIO,
+                                    &m_audioFormat, TRUE)) {
+        *why = tr("The channel could not be recorded.");
+        return false;
+    }
+    m_channelAudio = true;
+    m_audioChannel = currentChannelId();
+    return true;
+}
+
+void BackendAdapter::stopChannelAudio()
+{
+    if (!m_channelAudio)
+        return;
+    // The last of it is still waiting
+    receiveChannelAudio(TT_MUXED_USERID, STREAMTYPE_VOICE | STREAMTYPE_MEDIAFILE_AUDIO);
+    m_channelAudio = false;
+    TT_EnableAudioBlockEventEx(m_tt, TT_MUXED_USERID, STREAMTYPE_VOICE | STREAMTYPE_MEDIAFILE_AUDIO,
+                               &m_audioFormat, FALSE);
+}
+
+void BackendAdapter::endChannelAudio(const QString& reason)
+{
+    if (!m_channelAudio)
+        return;
+    stopChannelAudio();
+    emit channelAudioEnded(reason);
+}
+
+// Somebody can forbid recording while it is going on
+void BackendAdapter::checkChannelAudio()
+{
+    QString why;
+    if (m_channelAudio && !mayRecord(&why))
+        endChannelAudio(tr("Recording stopped. %1").arg(why));
+}
+
+void BackendAdapter::receiveChannelAudio(int source, StreamTypes types)
+{
+    while (AudioBlock* block = TT_AcquireUserAudioBlock(m_tt, types, source)) {
+        // PCM is 16-bit signed
+        const int frame = block->nChannels * int(sizeof(short));
+        QByteArray pcm(static_cast<const char*>(block->lpRawAudio), qsizetype(block->nSamples) * frame);
+        const quint32 first = block->uSampleIndex;
+        const quint32 after = first + quint32(block->nSamples);
+        const bool ours = block->nSampleRate == m_audioFormat.nSampleRate
+            && block->nChannels == m_audioFormat.nChannels;
+        TT_ReleaseUserAudioBlock(m_tt, block);
+        if (!m_channelAudio || !ours)
+            continue;
+        // If this computer was too busy to take some of it, a pause keeps the rest in its place
+        const qint64 missed = qint64(first) - m_nextSample;
+        if (missed > 0 && missed < 60LL * m_audioFormat.nSampleRate)
+            pcm.prepend(QByteArray(missed * frame, '\0'));
+        m_nextSample = after;
+        emit channelAudio(pcm);
+    }
 }
 
 //
@@ -813,18 +1085,20 @@ void BackendAdapter::processEvents()
             updateSelfVoice();
             break;
 
-        // Only sent for users given to TT_EnableAudioBlockEvent. Nobody is yet,
-        // because what the conversation recorder should record is not decided.
         case CLIENTEVENT_USER_AUDIOBLOCK:
-            while (AudioBlock* block = TT_AcquireUserAudioBlock(m_tt, STREAMTYPE_VOICE, msg.nSource)) {
-                // PCM is 16-bit signed
-                const QByteArray pcm(static_cast<const char*>(block->lpRawAudio),
-                                     block->nSamples * block->nChannels * qsizetype(sizeof(short)));
-                const int sampleRate = block->nSampleRate;
-                const int channels = block->nChannels;
-                TT_ReleaseUserAudioBlock(m_tt, block);
-                emit userAudioFrame(msg.nSource, pcm, sampleRate, channels);
-            }
+            receiveChannelAudio(msg.nSource, msg.nStreamType);
+            break;
+
+        case CLIENTEVENT_AUDIOINPUT:
+            // Nothing left and nothing sent is how TeamTalk says that it has finished
+            if (m_speechEnding && msg.audioinputprogress.nStreamID == m_speechStream
+                && msg.audioinputprogress.uQueueMSec == 0 && msg.audioinputprogress.uElapsedMSec == 0)
+                endSpeech(true);
+            break;
+
+        case CLIENTEVENT_CMD_CHANNEL_UPDATE:
+            if (msg.channel.nChannelID == currentChannelId())
+                checkChannelAudio();
             break;
 
         // --------------------------------------------------------
@@ -903,7 +1177,7 @@ void BackendAdapter::updateSelfVoice()
 {
     const UINT32 flags = TT_GetFlags(m_tt);
     const bool activated = (flags & CLIENT_SNDINPUT_VOICEACTIVATED) && (flags & CLIENT_SNDINPUT_VOICEACTIVE);
-    const bool talking = currentChannelId() > 0 && ((flags & CLIENT_TX_VOICE) || activated);
+    const bool talking = currentChannelId() > 0 && ((flags & CLIENT_TX_VOICE) || activated || m_speaking);
     if (talking == m_selfTalking)
         return;
 

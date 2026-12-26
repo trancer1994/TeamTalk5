@@ -18,6 +18,7 @@
 
 #include <memory>
 
+#include "AACSpeechSound.h"
 #include "storage/aacstorage.h"
 #include "core/AACProfile.h"
 #include "core/AACProfileConfigTable.h"
@@ -152,6 +153,7 @@ bool switchControlScanning = false;
     bool curatedStripDwell = false;
 bool autoReconnect = false;
 bool speakIncomingMessages = true;
+    bool speakIntoChannel  = false; // Speak is also heard by everybody in the channel
 bool helpMode = false;
 
     // Timing
@@ -487,6 +489,8 @@ void speakNotification(const QString& text, SpeechPriority p);
     // A message has been sent. Says the end of it, if speak as you type has not said it yet,
     // and then the notice, in one go so that neither cuts off the other.
     void echoOnSend(const QString& unsaid, const QString& notice);
+    // A message in the person's own voice, as sound for the channel. It plays nothing here.
+    void makeSoundOf(const QString& text, const AACSpeechSoundReady& ready);
 
 public slots:
     void applyConfig(const AACSpeechConfig& cfg);

@@ -1,4 +1,5 @@
 #include "AACExportOptionsScreen.h"
+#include "AACPagedArea.h"
 #include <QVBoxLayout>
 #include <QJsonArray>
 #include <QJsonObject>
@@ -13,7 +14,7 @@ AACConversationRecorder* recorder,
 {
     setScreenTitle(tr("Export Options"));
 
-    auto* root = new QVBoxLayout(this);
+    auto* root = AACPagedArea::fill(this, m_aac);
     root->setSpacing(12);
 
     const auto events = recorder->events();
@@ -23,9 +24,11 @@ AACConversationRecorder* recorder,
     //
     QString transcript;
     for (const auto& ev : events) {
+        if (ev.isPrivate) // a transcript may be given to other people
+            continue;
         transcript += QString("[%1] %2\n")
             .arg(ev.timestamp.toString("hh:mm:ss"))
-            .arg(ev.text.isEmpty() ? tr("(no text)") : ev.text);
+            .arg(AACConversationRecorder::describe(ev));
     }
 
     //
@@ -37,6 +40,8 @@ AACConversationRecorder* recorder,
         obj["timestamp"] = ev.timestamp.toString(Qt::ISODate);
         obj["type"] = int(ev.type);
         obj["text"] = ev.text;
+        obj["user"] = ev.userId;
+        obj["private"] = ev.isPrivate;
         arr.append(obj);
     }
     QByteArray json = QJsonDocument(arr).toJson();
@@ -44,7 +49,7 @@ AACConversationRecorder* recorder,
     //
     // Build summary text
     //
-    int total = events.size();
+    const int total = int(events.size());
     int aacSent = 0;
     int aacSpoken = 0;
     int audioToUser = 0;

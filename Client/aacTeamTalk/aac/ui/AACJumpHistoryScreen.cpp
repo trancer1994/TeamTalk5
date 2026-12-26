@@ -1,4 +1,5 @@
 #include "AACJumpHistoryScreen.h"
+#include "AACPagedArea.h"
 #include <QVBoxLayout>
 
 AACJumpHistoryScreen::AACJumpHistoryScreen(
@@ -10,7 +11,7 @@ AACJumpHistoryScreen::AACJumpHistoryScreen(
 {
     setScreenTitle(tr("Jump history"));
 
-    auto* root = new QVBoxLayout(this);
+    auto* root = AACPagedArea::fill(this, m_aac);
     root->setSpacing(8);
     root->setContentsMargins(12, 12, 12, 12);
 
@@ -22,8 +23,8 @@ AACJumpHistoryScreen::AACJumpHistoryScreen(
         auto* row = new AACKeyButton(QString(), m_aac, this);
         row->setText(tr("Jumped to %1 — %2")
                      .arg(ev.timestamp.toString("hh:mm:ss"))
-                     .arg(ev.text.isEmpty() ? tr("(no text)") : ev.text.left(40)));
-        row->setAccessibleName(tr("Jump history entry at %1").arg(ev.timestamp.toString("hh:mm:ss")));
+                     .arg(AACConversationRecorder::describe(ev)));
+        row->setAccessibleName(tr("%1, %2").arg(AACConversationRecorder::describe(ev), ev.timestamp.toString("hh:mm:ss")));
         connect(row, &AACKeyButton::keyActivated, this, [this, idx]() {
             emit requestJumpToIndex(idx);
         });
@@ -34,6 +35,7 @@ AACJumpHistoryScreen::AACJumpHistoryScreen(
     clearButton->setText(tr("Clear history"));
     clearButton->setAccessibleName(tr("Clear jump history"));
     connect(clearButton, &AACKeyButton::keyActivated, this, [this]() {
+        emit requestClearHistory();
         close();
     });
     root->addWidget(clearButton);

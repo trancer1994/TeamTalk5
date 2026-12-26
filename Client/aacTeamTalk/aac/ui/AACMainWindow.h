@@ -3,6 +3,10 @@
 #include <QMainWindow>
 #include <QStackedWidget>
 #include <QHash>
+#include <QPointer>
+#include <QSet>
+#include <functional>
+#include "backend/BackendAdapter.h"
 #include "core/AACSetupConfig.h"
 
 class QVBoxLayout;
@@ -13,7 +17,6 @@ class AACScreenBase;
 class AACScreenAdapter;
 class AACFramework;
 class AACAccessibilityManager;
-class BackendAdapter;
 class SipPuffManager;
 class AACServerDiscovery;
 class ServerService;
@@ -32,6 +35,7 @@ class AACMainScreen;
 class AACKeyboardScreen;
 class AACSymbolGridScreen;
 class AACSettingsScreen;
+class AACTextField;
 class AACSpeechSettingsScreen;
 class AppSettingsScreen;
 
@@ -66,8 +70,7 @@ Screen_AACServerDiscovery,
         Screen_AACSymbolGrid,
         Screen_Settings,
         Screen_SpeechSettings,
-        Screen_AppSettings,
-    Screen_AACConversationRecorder
+        Screen_AppSettings
     };
 
     void showScreen(ScreenId id);
@@ -87,6 +90,40 @@ void startWriting(int userId, const QString& username, AACInput input);
 void onMessageNotSent(const AACMessage& msg);
 void onSendToUser(const AACMessage& msg);
 void onSpeakMessage(const AACMessage& msg);
+void recordSpokenMessage(const AACMessage& msg, bool heardInChannel);
+
+    // The conversation recorder
+    void showConversationRecorder();
+    void startRecording();
+    void stopRecording();
+    void onRecordingEnded(const QString& reason);
+    // What it lists besides the messages
+    void onSelfVoiceEvent(const SelfVoiceEvent& ev);
+    void onOtherVoiceEvent(const OtherUserVoiceEvent& ev);
+    void onChannelEvent(const ChannelEvent& ev);
+    void onChannelForcedLeave(const QString& reason);
+    void onConnectionStateChanged(BackendAdapter::ConnectionState st);
+    void onTransmitStateChanged(bool enabled);
+    // People who are talking now, so that each time is listed once
+    QSet<QString> m_talking;
+
+    // Screens that are only made when they are needed, such as the save screen. Each one goes
+    // on top of the screen before it, and gives it back when it closes.
+    void openOnTop(AACScreenBase* screen);
+    void giveBack(AACScreenBase* screen);
+    void showNow(QWidget* screen);
+    struct OnTop {
+        AACScreenBase* screen;
+        QWidget* under;
+    };
+    QList<OnTop> m_onTop;
+
+    // The AAC keyboard and symbols write here instead of in the message, while this is set
+    void startTyping(AACTextField* field, const QString& title);
+    void finishTyping();
+    bool typeInField(const std::function<void(AACTextField*)>& change);
+    QPointer<AACTextField> m_typingIn;
+    QString m_typingTitle;
 
     // Core services
     AACFramework*            m_framework = nullptr;
@@ -121,7 +158,6 @@ ChannelPasswordScreen* m_channelPasswordScreen = nullptr;
     AACSettingsScreen*       m_settingsScreen = nullptr;
     AACSpeechSettingsScreen* m_speechSettingsScreen = nullptr;
     AppSettingsScreen*       m_appSettingsScreen = nullptr;
-AACConversationRecorderViewer* m_recorderScreen = nullptr;
 
     // Internal helpers
     void createScreens();

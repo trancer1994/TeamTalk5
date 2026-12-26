@@ -9,6 +9,7 @@ class AACEventSeekButton : public AACKeyButton
 public:
 AACEventSeekButton(const AACConversationRecorder::Event& ev,
                        int index,
+                       AACAccessibilityManager* aac,
                        QWidget* parent = nullptr);
 
 signals:

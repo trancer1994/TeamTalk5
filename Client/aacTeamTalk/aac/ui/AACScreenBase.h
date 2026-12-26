@@ -2,6 +2,7 @@
 #include <QWidget>
 #include <QList>
 #include <QPointer>
+#include <QCloseEvent>
 #include <QKeyEvent>
 #include <QString>
 
@@ -41,6 +42,8 @@ public:
 
 signals:
     void requestTitleChange(const QString& title);
+    // A screen that was opened on top of another has been closed
+    void closed();
 
 protected:
     // Adds a control to this screen. Primary ones stay in Ultra-Minimal Mode.
@@ -52,6 +55,7 @@ protected:
     // Tells the controller and the layout which screen is open
     void showEvent(QShowEvent* e) override;
     void hideEvent(QHideEvent* e) override;
+    void closeEvent(QCloseEvent* e) override;
 
     // Global key handling (F‑keys, Escape, scanning/dwell gating)
     void keyPressEvent(QKeyEvent* e) override;

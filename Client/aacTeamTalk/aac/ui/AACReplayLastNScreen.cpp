@@ -1,4 +1,5 @@
 #include "AACReplayLastNScreen.h"
+#include "AACPagedArea.h"
 #include <QVBoxLayout>
 
 AACReplayLastNScreen::AACReplayLastNScreen(
@@ -10,7 +11,7 @@ AACReplayLastNScreen::AACReplayLastNScreen(
 {
     setScreenTitle(tr("Replay Options"));
 
-    auto* root = new QVBoxLayout(this);
+    auto* root = AACPagedArea::fill(this, m_aac);
     root->setSpacing(12);
 
     const auto events = recorder->events();
@@ -18,9 +19,9 @@ AACReplayLastNScreen::AACReplayLastNScreen(
     //
     // Helper lambda to slice last N events
     //
-    auto sliceLast = [&](int n) {
+    auto sliceLast = [events](int n) {
         QVector<AACConversationRecorder::Event> out;
-        int start = qMax(0, events.size() - n);
+        const int start = qMax(0, int(events.size()) - n);
         for (int i = start; i < events.size(); ++i)
             out << events[i];
         return out;
@@ -62,7 +63,7 @@ AACReplayLastNScreen::AACReplayLastNScreen(
     m_buttonLastSpoken = new AACKeyButton(QString(), m_aac, this);
     m_buttonLastSpoken->setText(tr("Replay last spoken message"));
     connect(m_buttonLastSpoken, &AACKeyButton::keyActivated, this, [this]() {
-        m_recorder->playLastSpokenMessage();
+        emit replayed(m_recorder->playLastSpokenMessage());
     });
     root->addWidget(m_buttonLastSpoken);
 
@@ -72,17 +73,17 @@ AACReplayLastNScreen::AACReplayLastNScreen(
     m_buttonLastAAC = new AACKeyButton(QString(), m_aac, this);
     m_buttonLastAAC->setText(tr("Replay last AAC message"));
     connect(m_buttonLastAAC, &AACKeyButton::keyActivated, this, [this]() {
-        m_recorder->playLastAACMessage();
+        emit replayed(m_recorder->playLastAACMessage());
     });
     root->addWidget(m_buttonLastAAC);
 
     //
-    // Replay last audio frame
+    // Replay last voice
     //
     m_buttonLastAudioFrame = new AACKeyButton(QString(), m_aac, this);
-    m_buttonLastAudioFrame->setText(tr("Replay last audio frame"));
+    m_buttonLastAudioFrame->setText(tr("Replay last voice"));
     connect(m_buttonLastAudioFrame, &AACKeyButton::keyActivated, this, [this]() {
-        m_recorder->playLastAudioFrame();
+        emit replayed(m_recorder->playLastAudioFrame());
     });
     root->addWidget(m_buttonLastAudioFrame);
 

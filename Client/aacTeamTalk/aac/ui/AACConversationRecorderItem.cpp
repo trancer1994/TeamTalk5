@@ -1,35 +1,18 @@
 #include "AACConversationRecorderItem.h"
+#include "AACFramework.h"
+#include "AACSemanticLook.h"
 
 AACConversationRecorderItem::AACConversationRecorderItem(
         const AACConversationRecorder::Event& ev,
+        AACAccessibilityManager* aac,
         QWidget* parent)
-    : AACKeyButton(parent)
+    : AACKeyButton(QString(), aac, parent)
     , m_event(ev)
+    , m_timestamp(ev.timestamp.toString("hh:mm:ss"))
+    , m_bookmarked(ev.bookmarked)
 {
-// Timestamp (AAC‑friendly)
-m_timestamp = ev.timestamp.toString("hh:mm:ss");
-
-// Base label
-QString base = ev.text;
-if (base.isEmpty()) {
-    switch (ev.type) {
-    case AACConversationRecorder::EventType::AACMessageSent:     base = tr("AAC message sent"); break;
-    case AACConversationRecorder::EventType::AACMessageSpoken:   base = tr("AAC message spoken"); break;
-    case AACConversationRecorder::EventType::AudioFromUser:      base = tr("Audio from user"); break;
-    case AACConversationRecorder::EventType::AudioToUser:        base = tr("Audio to user"); break;
-    default: base = tr("Event");
-    }
-}
-
-// Final AAC‑idiomatic label with timestamp
-QString label = QString("%1  [%2]").arg(base, m_timestamp);
-setText(label);
-    setAccessibleName(tr("Conversation event"));
-QColor fg = semanticColorForTag(ev.semanticTag, ev.emergency);
-QColor bg = semanticBackgroundForTag(ev.semanticTag, ev.emergency);
-
-setStyleSheet(QString("color: %1; background-color: %2")
-              .arg(fg.name(), bg.name()));
+    showLabel();
+    setStyleSheet(semanticStyle(ev.semanticTag, ev.emergency, aac->highContrastEnabled()));
 
     //
     // AACKeyButton activation semantics:
@@ -49,4 +32,26 @@ setStyleSheet(QString("color: %1; background-color: %2")
     connect(this, &AACKeyButton::doubleActivated, this, [this]() {
         emit requestExport();
     });
+}
+
+void AACConversationRecorderItem::setBookmarked(bool on)
+{
+    if (on == m_bookmarked)
+        return;
+    m_bookmarked = on;
+    showLabel();
+}
+
+// What happened comes first. The icons are only for the eyes.
+void AACConversationRecorderItem::showLabel()
+{
+    const QString what = AACConversationRecorder::describe(m_event);
+    setText(QStringLiteral("%1 %2%3  [%4]").arg(semanticIconForTag(m_event.semanticTag, m_event.emergency),
+        m_bookmarked ? QStringLiteral("⭐ ") : QString(), what, m_timestamp));
+    QString name = what + QStringLiteral(", ") + m_timestamp;
+    if (m_event.emergency)
+        name.prepend(tr("Emergency. "));
+    if (m_bookmarked)
+        name += tr(", bookmarked");
+    setAccessibleName(name);
 }

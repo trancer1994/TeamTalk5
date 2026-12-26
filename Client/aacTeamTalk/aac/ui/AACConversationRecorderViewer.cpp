@@ -1,18 +1,31 @@
 #include "AACConversationRecorderViewer.h"
-#include "AACEventSeekButton.h"
-#include "AACJumpLastAudioFrameButton.h"
-#include "AACJumpLastMessageButton.h"
+#include "AACAudioEngine.h"
 #include "AACBookmarkManagerScreen.h"
 #include "AACConversationSummaryScreen.h"
+#include "AACElementRegistry.h"
 #include "AACEventMetadataScreen.h"
+#include "AACEventSeekButton.h"
 #include "AACExportOptionsScreen.h"
+#include "AACFocusManager.h"
 #include "AACJumpHistoryScreen.h"
-#include "AACReplayLastNScreen.h"
-#include "AACSemanticTimelineScreen.h"
+#include "AACJumpLastAudioFrameButton.h"
+#include "AACJumpLastMessageButton.h"
 #include "AACKeyButton.h"
+#include "AACPagedArea.h"
+#include "AACReplayLastNScreen.h"
+#include "AACSaveScreen.h"
+#include "AACSemanticTimelineScreen.h"
 #include "AACTextField.h"
-#include <QFileDialog>
+#include "AACToggle.h"
+
+#include <QAccessible>
 #include <QFile>
+#include <QLabel>
+#include <QTimer>
+#include <QVBoxLayout>
+#include <algorithm>
+
+using EventType = AACConversationRecorder::EventType;
 
 AACConversationRecorderViewer::AACConversationRecorderViewer(
         AACConversationRecorder* recorder,
@@ -23,376 +36,507 @@ AACConversationRecorderViewer::AACConversationRecorderViewer(
 {
     setScreenTitle(tr("Conversation Recorder"));
 
-    m_scrollArea = new QScrollArea(this);
-    m_scrollArea->setWidgetResizable(true);
+    auto* outer = new QVBoxLayout(this);
+    outer->setContentsMargins(0, 0, 0, 0);
+    m_area = new AACPagedArea(m_aac, this);
+    outer->addWidget(m_area);
 
-    m_scrollWidget = new QWidget(this);
-    m_listLayout   = new QVBoxLayout(m_scrollWidget);
-    m_listLayout->setContentsMargins(0, 0, 0, 0);
-    m_listLayout->setSpacing(6);
+    m_status = new QLabel(this);
+    m_status->setWordWrap(true);
+    m_area->column()->addWidget(m_status);
 
-    m_scrollArea->setWidget(m_scrollWidget);
+    m_record = new AACToggle(m_aac, this);
+    m_record->setText(tr("Recording"));
+    m_record->setAsksFirst(true);
+    AACElementMetadata md;
+    md.label = m_record->text();
+    m_aac->registry()->setMetadata(m_record, md);
+    connect(m_record, &AACToggle::changeRequested, this, [this](bool on) {
+        if (on)
+            emit requestStartRecording();
+        else
+            emit requestStopRecording();
+    });
+    m_play = new AACKeyButton(QString(), m_aac, this);
+    connect(m_play, &AACKeyButton::keyActivated, this, [this]() {
+        if (m_aac->audioEngine()->isPlaying())
+            m_recorder->stopConversationAudio();
+        else
+            play(m_recorder->playConversationAudio());
+    });
+    m_pause = new AACKeyButton(QString(), m_aac, this);
+    connect(m_pause, &AACKeyButton::keyActivated, this, [this]() {
+        if (m_aac->audioEngine()->isPaused())
+            m_recorder->resumeConversationAudio();
+        else
+            m_recorder->pauseConversationAudio();
+    });
+    m_save = new AACKeyButton(tr("Save recording"), m_aac, this);
+    connect(m_save, &AACKeyButton::keyActivated, this, [this]() { saveRecording(); });
+    m_back = new AACKeyButton(tr("Back"), m_aac, this);
+    connect(m_back, &AACKeyButton::keyActivated, this, [this]() { close(); });
 
-    auto* root = new QVBoxLayout(this);
-auto* controls = new QVBoxLayout();
+    m_area->addRow({m_record, m_play});
+    m_area->addRow({m_pause, m_save});
+    m_area->column()->addWidget(m_back);
 
-// --- Search bar ---
-auto* searchField = new AACTextField(m_aac, this);
-searchField->setAccessibleName(tr("Search"));
-auto* searchButton = new AACKeyButton(QString(), m_aac, this);
-searchButton->setText(tr("Search"));
+    buildTools();
 
-auto search = [this, searchField]() {
-    QList<int> hits = m_recorder->searchText(searchField->text());
-    rebuildListFromIndices(hits);
-};
-connect(searchButton, &AACKeyButton::keyActivated, this, search);
-connect(searchField, &AACTextField::enterPressed, this, search);
+    m_earlier = new AACKeyButton(tr("Show earlier events"), m_aac, this);
+    connect(m_earlier, &AACKeyButton::keyActivated, this, &AACConversationRecorderViewer::showEarlier);
+    m_area->column()->addWidget(m_earlier);
 
-controls->addWidget(searchField);
-controls->addWidget(searchButton);
+    m_statusTimer = new QTimer(this);
+    m_statusTimer->setInterval(1000);
+    connect(m_statusTimer, &QTimer::timeout, this, &AACConversationRecorderViewer::showStatus);
 
-// --- Filter buttons ---
-auto* filterHelpButton = new AACKeyButton(QString(), m_aac, this);
-filterHelpButton->setText(tr("Filter: need_help"));
-connect(filterHelpButton, &AACKeyButton::keyActivated, this, [this]() {
-    rebuildListFromIndices(m_recorder->filterByTag("need_help"));
-});
-controls->addWidget(filterHelpButton);
+    // Several things can happen at once, such as when joining a channel
+    m_updateTimer = new QTimer(this);
+    m_updateTimer->setSingleShot(true);
+    m_updateTimer->setInterval(50);
+    connect(m_updateTimer, &QTimer::timeout, this, &AACConversationRecorderViewer::showNewEvents);
+    connect(m_recorder, &AACConversationRecorder::conversationUpdated,
+            m_updateTimer, qOverload<>(&QTimer::start));
+    connect(m_recorder, &AACConversationRecorder::recordingChanged,
+            this, &AACConversationRecorderViewer::onRecordingChanged);
+    connect(m_aac->audioEngine(), &AACAudioEngine::playingChanged,
+            this, &AACConversationRecorderViewer::onRecordingChanged);
 
-// --- Jump navigation ---
-auto* jumpSadButton = new AACKeyButton(QString(), m_aac, this);
-jumpSadButton->setText(tr("Jump to next sad event"));
-connect(jumpSadButton, &AACKeyButton::keyActivated, this, [this]() {
-    int idx = m_recorder->nextEventWithTag("emotion_sad", /*currentIndex*/ 0);
-    scrollToIndex(idx);
-});
-controls->addWidget(jumpSadButton);
-
-// --- Bookmarks ---
-auto* bookmarkViewButton = new AACKeyButton(QString(), m_aac, this);
-bookmarkViewButton->setText(tr("Show bookmarks"));
-connect(bookmarkViewButton, &AACKeyButton::keyActivated, this, [this]() {
-    rebuildListFromIndices(m_recorder->bookmarkedEvents());
-});
-controls->addWidget(bookmarkViewButton);
-
-// --- Jump toolbar ---
-
-auto* jumpFirstButton = new AACKeyButton(QString(), m_aac, this);
-jumpFirstButton->setText(tr("Jump to first event"));
-connect(jumpFirstButton, &AACKeyButton::keyActivated, this, [this]() {
-    scrollToIndex(0);
-});
-controls->addWidget(jumpFirstButton);
-
-auto* jumpLastButton = new AACKeyButton(QString(), m_aac, this);
-jumpLastButton->setText(tr("Jump to last event"));
-connect(jumpLastButton, &AACKeyButton::keyActivated, this, [this]() {
-    scrollToIndex(m_recorder->events().size() - 1);
-});
-controls->addWidget(jumpLastButton);
-
-auto* jumpFirstAACButton = new AACKeyButton(QString(), m_aac, this);
-jumpFirstAACButton->setText(tr("Jump to first AAC message"));
-connect(jumpFirstAACButton, &AACKeyButton::keyActivated, this, [this]() {
-    int idx = m_recorder->firstEventOfType(EventType::AACMessageSent);
-    if (idx < 0)
-        idx = m_recorder->firstEventOfType(EventType::AACMessageSpoken);
-    scrollToIndex(idx);
-});
-controls->addWidget(jumpFirstAACButton);
-
-auto* jumpLastAACButton = new AACKeyButton(QString(), m_aac, this);
-jumpLastAACButton->setText(tr("Jump to last AAC message"));
-connect(jumpLastAACButton, &AACKeyButton::keyActivated, this, [this]() {
-    int idx = m_recorder->lastEventOfType(EventType::AACMessageSent);
-    if (idx < 0)
-        idx = m_recorder->lastEventOfType(EventType::AACMessageSpoken);
-    scrollToIndex(idx);
-});
-controls->addWidget(jumpLastAACButton);
-
-auto* jumpFirstAudioButton = new AACKeyButton(QString(), m_aac, this);
-jumpFirstAudioButton->setText(tr("Jump to first audio event"));
-connect(jumpFirstAudioButton, &AACKeyButton::keyActivated, this, [this]() {
-    int idx = m_recorder->firstEventOfType(EventType::AudioFromUser);
-    if (idx < 0)
-        idx = m_recorder->firstEventOfType(EventType::AudioToUser);
-    scrollToIndex(idx);
-});
-controls->addWidget(jumpFirstAudioButton);
-
-auto* jumpLastAudioButton = new AACKeyButton(QString(), m_aac, this);
-jumpLastAudioButton->setText(tr("Jump to last audio event"));
-connect(jumpLastAudioButton, &AACKeyButton::keyActivated, this, [this]() {
-    int idx = m_recorder->lastEventOfType(EventType::AudioFromUser);
-    if (idx < 0)
-        idx = m_recorder->lastEventOfType(EventType::AudioToUser);
-    scrollToIndex(idx);
-});
-controls->addWidget(jumpLastAudioButton);
-
-auto* semanticNavButton = new AACKeyButton(QString(), m_aac, this);
-semanticNavButton->setText(tr("Semantic timeline"));
-connect(semanticNavButton, &AACKeyButton::keyActivated, this, [this]() {
-    auto* screen = new AACSemanticTimelineScreen(m_recorder, aacManager(), this);
-    connect(screen, &AACSemanticTimelineScreen::requestJumpToIndex,
-            this, &AACConversationRecorderViewer::scrollToIndex);
-    screen->show();
-});
-controls->addWidget(semanticNavButton);
-m_semanticNavButton = semanticNavButton;
-
-auto* bookmarkManagerButton = new AACKeyButton(QString(), m_aac, this);
-bookmarkManagerButton->setText(tr("Manage bookmarks"));
-connect(bookmarkManagerButton, &AACKeyButton::keyActivated, this, [this]() {
-    auto* screen = new AACBookmarkManagerScreen(m_recorder, aacManager(), this);
-    connect(screen, &AACBookmarkManagerScreen::requestJumpToIndex,
-            this, &AACConversationRecorderViewer::scrollToIndex);
-    screen->show();
-});
-controls->addWidget(bookmarkManagerButton);
-m_bookmarkManagerButton = bookmarkManagerButton;
-
-auto* jumpHistoryButton = new AACKeyButton(QString(), m_aac, this);
-jumpHistoryButton->setText(tr("Jump history"));
-connect(jumpHistoryButton, &AACKeyButton::keyActivated, this, [this]() {
-    auto* screen = new AACJumpHistoryScreen(
-        m_jumpHistory,
-        m_recorder->events(),
-        aacManager(),
-        this
-    );
-    connect(screen, &AACJumpHistoryScreen::requestJumpToIndex,
-            this, &AACConversationRecorderViewer::scrollToIndex);
-    screen->show();
-});
-controls->addWidget(jumpHistoryButton);
-m_jumpHistoryButton = jumpHistoryButton;
-
-// Add controls to root
-root->addLayout(controls);
-    root->addWidget(m_scrollArea);
-
-    if (m_recorder)
-        onConversationUpdated(m_recorder->events());
-
-    if (m_recorder)
-        connect(m_recorder, &AACConversationRecorder::conversationUpdated,
-                this, &AACConversationRecorderViewer::onConversationUpdated);
-
-connect(this, &AACConversationRecorderViewer::requestShowDetails,
-        this, [this](const AACConversationRecorder::Event& ev) {
-            auto* screen = new AACEventMetadataScreen(ev, aacManager(), this);
-
-            // ⭐ Connect bookmark jump
-            connect(screen, &AACEventMetadataScreen::requestJumpToEvent,
-                    this, &AACConversationRecorderViewer::scrollToEvent);
-
-connect(screen, &AACEventMetadataScreen::requestToggleBookmark,
-        this, [this](const AACConversationRecorder::Event& ev2) {
-            toggleBookmarkForEvent(ev2);
-        });
-            screen->show();
-        });
-connect(this, &AACConversationRecorderViewer::requestExportConversation,
-        this, [this]() {
-            auto* screen = new AACConversationSummaryScreen(
-                m_recorder->events(),
-                aacManager(),
-                this
-            );
-            screen->show();
-        });
+    showAllEvents();
+    onRecordingChanged();
 }
 
-void AACConversationRecorderViewer::onConversationUpdated(
-        const QVector<AACConversationRecorder::Event>& events)
+AACKeyButton* AACConversationRecorderViewer::tool(const QString& text, const std::function<void()>& press)
 {
-m_seekButtons.clear();
-    for (auto* item : m_items)
-        item->deleteLater();
-    m_items.clear();
-
-    //
-    // ⭐ 1. Add event rows (AACConversationRecorderItem)
-    //
-    for (int i = 0; i < events.size(); ++i) {
-        const auto& ev = events[i];
-
-        auto* item = new AACConversationRecorderItem(ev, this);
-        m_items << item;
-        m_listLayout->addWidget(item);
-
-        // Play entire conversation
-        connect(item, &AACConversationRecorderItem::requestPlay,
-                this, [this]() {
-                    if (m_recorder)
-                        m_recorder->playConversationAudio();
-                    emit requestPlayConversation();
-                });
-
-        // Show event metadata
-connect(item, &AACConversationRecorderItem::requestDetails,
-        this, [this](const AACConversationRecorder::Event& ev) {
-            auto* screen = new AACEventMetadataScreen(ev, aacManager(), this);
-
-            connect(screen, &AACEventMetadataScreen::requestJumpToEvent,
-                    this, &AACConversationRecorderViewer::scrollToEvent);
-
-            connect(screen, &AACEventMetadataScreen::requestToggleBookmark,
-                    this, [this](const AACConversationRecorder::Event& ev2) {
-                        toggleBookmarkForEvent(ev2);
-                    });
-            screen->show();
-        });
-
-        // Export entire conversation WAV
-        connect(item, &AACConversationRecorderItem::requestExport,
-                this, [this]() {
-                    if (!m_recorder)
-                        return;
-
-                    QByteArray wav = m_recorder->exportConversationAudioWav();
-                    if (wav.isEmpty())
-                        return;
-
-                    QString path = QFileDialog::getSaveFileName(
-                        this,
-                        tr("Export Conversation Audio"),
-                        "conversation.wav",
-                        tr("WAV files (*.wav)")
-                    );
-
-                    if (!path.isEmpty()) {
-                        QFile f(path);
-                        if (f.open(QIODevice::WriteOnly))
-                            f.write(wav);
-                    }
-
-                    emit requestExportConversation();
-                });
-
-        //
-        // ⭐ 2. Event‑based seeking button (AACEventSeekButton)
-        //
-        auto* seekButton = new AACEventSeekButton(ev, i, this);
-m_seekButtons << seekButton;
-
-        connect(seekButton, &AACEventSeekButton::seekToEvent,
-                m_recorder, &AACConversationRecorder::playEventAudio);
-
-        connect(seekButton, &AACEventSeekButton::showEventDetails,
-                this, &AACConversationRecorderViewer::requestShowDetails);
-
-        m_listLayout->addWidget(seekButton);
-    }
-
-    //
-    // ⭐ 3. Jump‑to‑last‑AAC‑message button
-    //
-m_jumpLastMessage = new AACJumpLastMessageButton(this);
-connect(m_jumpLastMessage, &AACJumpLastMessageButton::jumpToLastAACMessage,
-        m_recorder, &AACConversationRecorder::playLastAACMessage);
-m_listLayout->addWidget(m_jumpLastMessage);
-
-    //
-    // ⭐ 4. Jump‑to‑last‑audio‑frame button
-    //
-m_jumpLastAudioFrame = new AACJumpLastAudioFrameButton(this);
-connect(m_jumpLastAudioFrame, &AACJumpLastAudioFrameButton::jumpToLastAudioFrame,
-        m_recorder, &AACConversationRecorder::playLastAudioFrame);
-m_listLayout->addWidget(m_jumpLastAudioFrame);
-
-//
-// ⭐ 5. Conversation summary button
-//
-m_summaryButton = new AACKeyButton(QString(), m_aac, this);
-m_summaryButton->setText(tr("Show conversation summary"));
-
-connect(m_summaryButton, &AACKeyButton::keyActivated, this, [this]() {
-    auto* summary = new AACConversationSummaryScreen(
-        m_recorder->events(),
-        aacManager(),
-        this
-    );
-    summary->show();
-});
-
-m_listLayout->addWidget(m_summaryButton);
-
-m_replayOptionsButton = new AACKeyButton(QString(), m_aac, this);
-m_replayOptionsButton->setText(tr("Replay options"));
-
-connect(m_replayOptionsButton, &AACKeyButton::keyActivated, this, [this]() {
-    auto* screen = new AACReplayLastNScreen(
-        m_recorder,
-        aacManager(),
-        this
-    );
-    screen->show();
-});
-
-m_listLayout->addWidget(m_replayOptionsButton);
-
-m_exportOptionsButton = new AACKeyButton(QString(), m_aac, this);
-m_exportOptionsButton->setText(tr("Export options"));
-
-connect(m_exportOptionsButton, &AACKeyButton::keyActivated, this, [this]() {
-    auto* screen = new AACExportOptionsScreen(
-        m_recorder,
-        aacManager(),
-        this
-    );
-    screen->show();
-});
-
-m_listLayout->addWidget(m_exportOptionsButton);
-
-    //
-    // ⭐ Keep your stretch
-    //
-    m_listLayout->addStretch(1);
+    auto* key = new AACKeyButton(text, m_aac, this);
+    connect(key, &AACKeyButton::keyActivated, this, press);
+    return key;
 }
+
+void AACConversationRecorderViewer::buildTools()
+{
+    // --- Search and filters ---
+    m_search = new AACTextField(m_aac, this);
+    m_search->setAccessibleName(tr("Search"));
+    m_search->setHint(tr("Search"));
+    const auto search = [this]() {
+        const QList<int> found = m_recorder->searchText(m_search->text());
+        showEvents(found);
+        tell(tr("%n event(s) found", nullptr, int(found.size())));
+    };
+    connect(m_search, &AACTextField::enterPressed, this, search);
+    m_area->column()->addWidget(m_search);
+    m_area->addRow({tool(tr("Write what to search for"), [this]() { emit requestTyping(m_search, tr("Search")); }),
+                    tool(tr("Search"), search)});
+
+    const auto show = [this](const QList<int>& found) {
+        showEvents(found);
+        tell(tr("%n event(s) found", nullptr, int(found.size())));
+    };
+    m_showAll = tool(tr("Show all events"), [this]() {
+        showAllEvents();
+        tell(tr("Showing all events"));
+    });
+    m_area->addRow({tool(tr("Show asking for help"), [this, show]() { show(m_recorder->filterByTag("need_help")); }),
+                    tool(tr("Show bookmarks"), [this, show]() { show(m_recorder->bookmarkedEvents()); })});
+    m_area->column()->addWidget(m_showAll);
+
+    // --- Jumps ---
+    const auto firstOf = [this](EventType a, EventType b) {
+        const int one = m_recorder->firstEventOfType(a);
+        const int two = m_recorder->firstEventOfType(b);
+        return one < 0 ? two : two < 0 ? one : qMin(one, two);
+    };
+    const auto lastOf = [this](EventType a, EventType b) {
+        return qMax(m_recorder->lastEventOfType(a), m_recorder->lastEventOfType(b));
+    };
+    m_area->addRow({tool(tr("Jump to first event"), [this]() { scrollToIndex(0); }),
+                    tool(tr("Jump to last event"), [this]() { scrollToIndex(int(m_recorder->events().size()) - 1); })});
+    m_area->addRow({tool(tr("Jump to first AAC message"), [this, firstOf]() {
+                        scrollToIndex(firstOf(EventType::AACMessageSent, EventType::AACMessageSpoken)); }),
+                    tool(tr("Jump to last AAC message"), [this, lastOf]() {
+                        scrollToIndex(lastOf(EventType::AACMessageSent, EventType::AACMessageSpoken)); })});
+    m_area->addRow({tool(tr("Jump to first audio event"), [this, firstOf]() {
+                        scrollToIndex(firstOf(EventType::AudioFromUser, EventType::AudioToUser)); }),
+                    tool(tr("Jump to last audio event"), [this, lastOf]() {
+                        scrollToIndex(lastOf(EventType::AudioFromUser, EventType::AudioToUser)); })});
+    m_area->addRow({tool(tr("Jump to next sad event"), [this]() {
+                        // After the last one, it starts again at the first
+                        int next = m_recorder->nextEventWithTag("emotion_sad", m_lastJump + 1);
+                        if (next < 0)
+                            next = m_recorder->nextEventWithTag("emotion_sad", 0);
+                        scrollToIndex(next); }),
+                    tool(tr("Jump history"), [this]() {
+                        auto* screen = new AACJumpHistoryScreen(m_jumpHistory, m_recorder->events(), m_aac);
+                        connect(screen, &AACJumpHistoryScreen::requestJumpToIndex,
+                                this, [this, screen](int index) { jumpFrom(screen, index); });
+                        connect(screen, &AACJumpHistoryScreen::requestClearHistory,
+                                this, [this]() { m_jumpHistory.clear(); });
+                        emit requestOpen(screen); })});
+
+    // --- Sound of the last ones ---
+    m_jumpLastMessage = new AACJumpLastMessageButton(m_aac, this);
+    connect(m_jumpLastMessage, &AACJumpLastMessageButton::jumpToLastAACMessage,
+            this, [this]() { play(m_recorder->playLastAACMessage()); });
+    m_jumpLastAudioFrame = new AACJumpLastAudioFrameButton(m_aac, this);
+    connect(m_jumpLastAudioFrame, &AACJumpLastAudioFrameButton::jumpToLastAudioFrame,
+            this, [this]() { play(m_recorder->playLastAudioFrame()); });
+    m_area->addRow({m_jumpLastMessage, m_jumpLastAudioFrame});
+
+    // --- More screens ---
+    m_area->addRow({tool(tr("Replay options"), [this]() {
+                        auto* screen = new AACReplayLastNScreen(m_recorder, m_aac);
+                        connect(screen, &AACReplayLastNScreen::replayed, this, &AACConversationRecorderViewer::play);
+                        connect(screen, &AACReplayLastNScreen::requestReplayEvents,
+                                this, [this](const QVector<AACConversationRecorder::Event>& events) {
+                            // From the first of them that has sound
+                            for (const auto& ev : events)
+                                if (m_recorder->playFrom(ev.id))
+                                    return;
+                            play(false);
+                        });
+                        emit requestOpen(screen); }),
+                    tool(tr("Export options"), [this]() {
+                        auto* screen = new AACExportOptionsScreen(m_recorder, m_aac);
+                        connect(screen, &AACExportOptionsScreen::requestExportTranscript, this, [this](const QString& text) {
+                            saveText(tr("Save transcript"), tr("Transcript"), "txt", text.toUtf8()); });
+                        connect(screen, &AACExportOptionsScreen::requestExportEventList, this, [this](const QByteArray& json) {
+                            saveText(tr("Save event list"), tr("Event list"), "json", json); });
+                        connect(screen, &AACExportOptionsScreen::requestExportSummary, this, [this](const QString& text) {
+                            saveText(tr("Save summary"), tr("Summary"), "txt", text.toUtf8()); });
+                        emit requestOpen(screen); })});
+    m_area->addRow({tool(tr("Show conversation summary"), [this]() {
+                        auto* screen = new AACConversationSummaryScreen(m_recorder->events(), m_aac);
+                        connect(screen, &AACConversationSummaryScreen::requestReplayConversation,
+                                this, [this]() { play(m_recorder->playConversationAudio()); });
+                        connect(screen, &AACConversationSummaryScreen::requestExportConversation,
+                                this, [this]() { saveRecording(); });
+                        emit requestOpen(screen); }),
+                    tool(tr("Semantic timeline"), [this]() {
+                        auto* screen = new AACSemanticTimelineScreen(m_recorder, m_aac);
+                        connect(screen, &AACSemanticTimelineScreen::requestJumpToIndex,
+                                this, [this, screen](int index) { jumpFrom(screen, index); });
+                        emit requestOpen(screen); })});
+    m_area->column()->addWidget(tool(tr("Manage bookmarks"), [this]() {
+        auto* screen = new AACBookmarkManagerScreen(m_recorder, m_aac);
+        connect(screen, &AACBookmarkManagerScreen::requestJumpToIndex,
+                this, [this, screen](int index) { jumpFrom(screen, index); });
+        emit requestOpen(screen);
+    }));
+}
+
+// --- Recording, playing and saving ---
+
+static QString inWords(qint64 seconds)
+{
+    const qint64 minutes = seconds / 60;
+    const QString rest = AACConversationRecorderViewer::tr("%n second(s)", nullptr, int(seconds % 60));
+    return minutes == 0 ? rest
+        : AACConversationRecorderViewer::tr("%n minute(s)", nullptr, int(minutes)) + QLatin1Char(' ') + rest;
+}
+
+void AACConversationRecorderViewer::showStatus()
+{
+    const QString length = inWords(m_recorder->recordedSeconds());
+    m_status->setText(m_recorder->isRecording() ? tr("Recording, %1").arg(length)
+        : !m_recorder->hasRecording() ? tr("Nothing is being recorded.")
+        : m_recorder->isSaved() ? tr("Recording of %1, saved").arg(length)
+                                : tr("Recording of %1, not saved yet").arg(length));
+}
+
+void AACConversationRecorderViewer::onRecordingChanged()
+{
+    const bool recording = m_recorder->isRecording();
+    const bool playing = m_aac->audioEngine()->isPlaying();
+    const bool ready = m_recorder->hasRecording() && !recording;
+    m_record->setChecked(recording);
+    m_play->setText(playing ? tr("Stop playing") : tr("Play recording"));
+    m_pause->setText(m_aac->audioEngine()->isPaused() ? tr("Go on playing") : tr("Pause"));
+
+    // Keys stay in their places, so that people can learn where they are
+    m_play->setEnabled(ready);
+    m_save->setEnabled(ready);
+    m_pause->setEnabled(playing);
+    if (recording)
+        m_statusTimer->start();
+    else
+        m_statusTimer->stop();
+    showStatus();
+    refreshRows();
+    m_aac->focusManager()->controlsChanged();
+}
+
+void AACConversationRecorderViewer::play(bool started)
+{
+    if (started)
+        return;
+    tell(m_recorder->isRecording() ? tr("Turn Recording off first, and then you can play it.")
+         : m_recorder->hasRecording() ? tr("That was not recorded, so there is no sound for it.")
+                                      : tr("There is no recording to play."), true);
+}
+
+void AACConversationRecorderViewer::saveRecording(int event)
+{
+    if (m_recorder->isRecording() || !m_recorder->hasRecording()
+        || (event >= 0 && !m_recorder->hasAudio(event))) {
+        play(false);
+        return;
+    }
+    auto* screen = saveScreen(m_recorder, m_aac, event);
+    connect(screen, &AACSaveScreen::requestTyping, this, &AACConversationRecorderViewer::requestTyping);
+    emit requestOpen(screen);
+}
+
+AACSaveScreen* AACConversationRecorderViewer::saveScreen(AACConversationRecorder* from,
+                                                         AACAccessibilityManager* aac, int event)
+{
+    QPointer<AACConversationRecorder> recorder(from);
+    AACSaveJob job;
+    job.title = event < 0 ? tr("Save recording") : tr("Save this part of the recording");
+    job.name = recorder->suggestedName();
+    const QString ending = AACSmallCopy::suffix();
+    if (!ending.isEmpty())
+        job.kinds << AACSaveJob::Kind{tr("Smaller file (%1)").arg(ending.toUpper()), ending};
+    job.kinds << AACSaveJob::Kind{tr("Best quality (WAV)"), QStringLiteral("wav")};
+    const QVector<AACSaveJob::Kind> kinds = job.kinds;
+    job.write = [recorder, kinds, event](const QString& path, int kind, auto progress, auto finished) {
+        if (recorder)
+            recorder->saveAudio(path, kinds.at(kind).ending != QLatin1String("wav"), event, progress, finished);
+        else
+            finished(false);
+    };
+    if (event < 0) {
+        job.transcript = recorder->transcript();
+        job.saved = [recorder]() {
+            if (recorder)
+                recorder->markSaved();
+        };
+        job.remove = [recorder]() {
+            if (recorder)
+                recorder->deleteRecording();
+        };
+    }
+    return new AACSaveScreen(job, aac);
+}
+
+void AACConversationRecorderViewer::saveText(const QString& title, const QString& name,
+                                             const QString& ending, const QByteArray& text)
+{
+    AACSaveJob job;
+    job.title = title;
+    job.name = name + QLatin1Char(' ') + QLocale().toString(QDateTime::currentDateTime(),
+                                                            QStringLiteral("d MMMM yyyy, HH.mm"));
+    job.kinds << AACSaveJob::Kind{ending.toUpper(), ending};
+    job.write = [text](const QString& path, int, auto, auto finished) {
+        QFile file(path);
+        finished(file.open(QIODevice::WriteOnly) && file.write(text) == text.size() && file.flush());
+    };
+    auto* screen = new AACSaveScreen(job, m_aac);
+    connect(screen, &AACSaveScreen::requestTyping, this, &AACConversationRecorderViewer::requestTyping);
+    emit requestOpen(screen);
+}
+
+void AACConversationRecorderViewer::tell(const QString& text, bool problem)
+{
+    m_aac->focusManager()->announce(text);
+    if (!QAccessible::isActive() && m_aac->speechEngine() && (problem || !m_aac->modes().fatigueMode))
+        m_aac->speechEngine()->speakNotification(text);
+}
+
+// --- What happened ---
+
+void AACConversationRecorderViewer::clearRows()
+{
+    for (QWidget* row : std::as_const(m_rowWidgets)) {
+        row->hide();
+        row->deleteLater();
+    }
+    m_rowWidgets.clear();
+    m_items.clear();
+    m_seekButtons.clear();
+}
+
+void AACConversationRecorderViewer::showEvents(const QList<int>& indices)
+{
+    clearRows();
+    m_filtered = true;
+    m_indices = indices;
+    m_firstRow = qMax(0, int(m_indices.size()) - RowsAtATime);
+    for (int i = m_firstRow; i < m_indices.size(); ++i)
+        addRowFor(m_indices.at(i));
+    m_earlier->setVisible(m_firstRow > 0);
+    m_showAll->setEnabled(true);
+    m_aac->focusManager()->controlsChanged();
+}
+
+void AACConversationRecorderViewer::showAllEvents()
+{
+    QList<int> all;
+    for (int i = 0; i < m_recorder->events().size(); ++i)
+        all << i;
+    showEvents(all);
+    m_filtered = false;
+    m_showAll->setEnabled(false);
+}
+
+void AACConversationRecorderViewer::showEarlier()
+{
+    const int from = qMax(0, m_firstRow - RowsAtATime);
+    for (int i = m_firstRow - 1; i >= from; --i)
+        addRowFor(m_indices.at(i), 0);
+    m_firstRow = from;
+    m_earlier->setVisible(m_firstRow > 0);
+    m_aac->focusManager()->controlsChanged();
+}
+
+void AACConversationRecorderViewer::addRowFor(int index, int at)
+{
+    const auto ev = m_recorder->events().at(index);
+    auto* row = new QWidget(this);
+    auto* layout = new QHBoxLayout(row);
+    layout->setContentsMargins(0, 0, 0, 0);
+
+    auto* item = new AACConversationRecorderItem(ev, m_aac, row);
+    connect(item, &AACConversationRecorderItem::requestPlay,
+            this, [this]() { play(m_recorder->playConversationAudio()); });
+    connect(item, &AACConversationRecorderItem::requestDetails,
+            this, &AACConversationRecorderViewer::showDetails);
+    connect(item, &AACConversationRecorderItem::requestExport, this, [this]() { saveRecording(); });
+
+    auto* seek = new AACEventSeekButton(ev, index, m_aac, row);
+    connect(seek, &AACEventSeekButton::seekToEvent,
+            this, [this](int event) { play(m_recorder->playFrom(event)); });
+    connect(seek, &AACEventSeekButton::showEventDetails,
+            this, &AACConversationRecorderViewer::showDetails);
+    seek->setVisible(m_recorder->hasAudio(index));
+
+    layout->addWidget(item, 3);
+    layout->addWidget(seek, 1);
+
+    // The rows are the last thing on the page
+    QVBoxLayout* column = m_area->column();
+    const int first = column->indexOf(m_earlier) + 1;
+    if (at < 0)
+        at = int(m_rowWidgets.size());
+    column->insertWidget(first > 0 ? first + at : -1, row);
+    m_rowWidgets.insert(at, row);
+    m_items.insert(at, item);
+    m_seekButtons.insert(at, seek);
+}
+
+void AACConversationRecorderViewer::refreshRows()
+{
+    for (int i = 0; i < m_items.size(); ++i) {
+        const int index = m_items.at(i)->event().id;
+        m_items.at(i)->setBookmarked(m_recorder->isBookmarked(index));
+        m_seekButtons.at(i)->setVisible(m_recorder->hasAudio(index));
+    }
+}
+
+// New events go at the end, so nothing moves away from the person. A search stays as it is.
+void AACConversationRecorderViewer::showNewEvents()
+{
+    if (!m_filtered && m_recorder->events().size() - m_indices.size() > RowsAtATime) {
+        showAllEvents();
+    } else if (!m_filtered) {
+        for (int i = int(m_indices.size()); i < m_recorder->events().size(); ++i) {
+            m_indices << i;
+            addRowFor(i);
+        }
+        // With nobody going through them, the oldest rows make room
+        while (m_items.size() > 2 * RowsAtATime
+               && !m_rowWidgets.first()->isAncestorOf(m_aac->focusManager()->current())) {
+            m_rowWidgets.first()->hide();
+            m_rowWidgets.takeFirst()->deleteLater();
+            m_items.removeFirst();
+            m_seekButtons.removeFirst();
+            ++m_firstRow;
+        }
+        m_earlier->setVisible(m_firstRow > 0);
+    }
+    refreshRows();
+    m_aac->focusManager()->controlsChanged();
+}
+
+void AACConversationRecorderViewer::scrollToIndex(int index)
+{
+    if (index < 0 || index >= m_recorder->events().size()) {
+        tell(tr("There is none."));
+        return;
+    }
+    if (!m_indices.contains(index))
+        showAllEvents();
+    const int place = int(m_indices.indexOf(index));
+    while (place < m_firstRow)
+        showEarlier();
+
+    m_jumpHistory << index; // track jumps
+    m_lastJump = index;
+    m_aac->focusManager()->controlsChanged();
+    // Once the new rows are on the screen
+    QTimer::singleShot(0, this, [this, index]() {
+        for (auto* item : std::as_const(m_items))
+            if (item->event().id == index)
+                m_aac->focusManager()->focusOn(item);
+    });
+}
+
+void AACConversationRecorderViewer::scrollToEvent(const AACConversationRecorder::Event& ev)
+{
+    scrollToIndex(ev.id);
+}
+
+// This screen has to be back first
+void AACConversationRecorderViewer::jumpFrom(AACScreenBase* screen, int index)
+{
+    screen->close();
+    QTimer::singleShot(0, this, [this, index]() { scrollToIndex(index); });
+}
+
+void AACConversationRecorderViewer::showDetails(const AACConversationRecorder::Event& ev)
+{
+    auto* screen = new AACEventMetadataScreen(ev, m_aac);
+    connect(screen, &AACEventMetadataScreen::requestJumpToEvent,
+            this, [this, screen](const AACConversationRecorder::Event& event) { jumpFrom(screen, event.id); });
+    connect(screen, &AACEventMetadataScreen::requestToggleBookmark,
+            this, &AACConversationRecorderViewer::toggleBookmarkForEvent);
+    connect(screen, &AACEventMetadataScreen::requestReplayEvent,
+            this, [this](const AACConversationRecorder::Event& event) { play(m_recorder->playEventAudio(event.id)); });
+    connect(screen, &AACEventMetadataScreen::requestExportEvent,
+            this, [this](const AACConversationRecorder::Event& event) { saveRecording(event.id); });
+    emit requestOpen(screen);
+}
+
+void AACConversationRecorderViewer::toggleBookmarkForEvent(const AACConversationRecorder::Event& ev)
+{
+    if (m_recorder->isBookmarked(ev.id))
+        m_recorder->removeBookmark(ev.id);
+    else
+        m_recorder->addBookmark(ev.id);
+}
+
+// --- For AACFocus, scanning and dwell ---
+
 QList<QWidget*> AACConversationRecorderViewer::interactiveWidgets() const
 {
-    QList<QWidget*> out;
-
-    // Event rows
-    for (auto* item : m_items)
-        out << item;
-
-    // Event seek buttons
-    for (auto* btn : m_seekButtons)
-        out << btn;
-
-    // Jump buttons
-    if (m_jumpLastMessage)
-        out << m_jumpLastMessage;
-
-    if (m_jumpLastAudioFrame)
-        out << m_jumpLastAudioFrame;
-
-if (m_summaryButton)
-    out << m_summaryButton;
-
-if (m_replayOptionsButton)
-    out << m_replayOptionsButton;
-
-if (m_exportOptionsButton)
-    out << m_exportOptionsButton;
-
-if (m_semanticNavButton)
-    out << m_semanticNavButton;
-
-if (m_bookmarkManagerButton)
-    out << m_bookmarkManagerButton;
-
-if (m_jumpHistoryButton)
-    out << m_jumpHistoryButton;
-
-    return out;
+    // In the order they are on the page, without what is hidden just now
+    QList<QWidget*> there;
+    for (QWidget* control : AACFocusManager::controlsIn(m_area->column()->parentWidget()))
+        if (!control->isHidden() && !m_rowWidgets.contains(control->parentWidget()))
+            there << control;
+    for (int i = 0; i < m_items.size(); ++i) {
+        there << m_items.at(i);
+        if (!m_seekButtons.at(i)->isHidden())
+            there << m_seekButtons.at(i);
+    }
+    // Back and the first keys were made before the tools, but controlsIn goes by when each was added
+    std::stable_sort(there.begin(), there.end(), [this](QWidget* a, QWidget* b) {
+        const QWidget* page = m_area->column()->parentWidget();
+        const QPoint one = a->mapTo(page, QPoint());
+        const QPoint two = b->mapTo(page, QPoint());
+        return one.y() != two.y() ? one.y() < two.y() : one.x() < two.x();
+    });
+    return there;
 }
 
 QList<QWidget*> AACConversationRecorderViewer::primaryWidgets() const
@@ -403,137 +547,10 @@ QList<QWidget*> AACConversationRecorderViewer::primaryWidgets() const
 QString AACConversationRecorderViewer::contextualHelp() const
 {
     return tr(
-        "Recorder:\n"
-        "Use scanning or arrow keys to navigate events.\n"
-        "Press Enter to play the conversation or view details.\n"
-        "Press Escape to return to the main screen."
+        "Recorder. "
+        "Turn Recording on to record everybody in the channel, and turn it off to stop and save it. "
+        "Below are ways to search and jump, and then everything that happened. "
+        "Press an event for its details. "
+        "Press Escape to go back. Recording goes on until you stop it."
     );
-}
-
-void AACConversationRecorderViewer::rebuildListFromIndices(const QList<int>& indices)
-{
-    m_seekButtons.clear();
-
-    for (auto* item : m_items)
-        item->deleteLater();
-    m_items.clear();
-
-    for (int idx : indices) {
-        const auto& ev = m_recorder->events()[idx];
-
-        auto* item = new AACConversationRecorderItem(ev, this);
-        m_items << item;
-        m_listLayout->addWidget(item);
-
-        connect(item, &AACConversationRecorderItem::requestPlay,
-                this, [this]() {
-                    if (m_recorder)
-                        m_recorder->playConversationAudio();
-                    emit requestPlayConversation();
-                });
-
-        connect(item, &AACConversationRecorderItem::requestDetails,
-                this, &AACConversationRecorderViewer::requestShowDetails);
-
-        connect(item, &AACConversationRecorderItem::requestExport,
-                this, [this]() {
-                    QByteArray wav = m_recorder->exportConversationAudioWav();
-                    if (wav.isEmpty())
-                        return;
-
-                    QString path = QFileDialog::getSaveFileName(
-                        this,
-                        tr("Export Conversation Audio"),
-                        "conversation.wav",
-                        tr("WAV files (*.wav)")
-                    );
-
-                    if (!path.isEmpty()) {
-                        QFile f(path);
-                        if (f.open(QIODevice::WriteOnly))
-                            f.write(wav);
-                    }
-
-                    emit requestExportConversation();
-                });
-
-        auto* seekButton = new AACEventSeekButton(ev, idx, this);
-        m_seekButtons << seekButton;
-
-        connect(seekButton, &AACEventSeekButton::seekToEvent,
-                m_recorder, &AACConversationRecorder::playEventAudio);
-
-        connect(seekButton, &AACEventSeekButton::showEventDetails,
-                this, &AACConversationRecorderViewer::requestShowDetails);
-
-        m_listLayout->addWidget(seekButton);
-    }
-
-    m_listLayout->addStretch(1);
-}
-void AACConversationRecorderViewer::refreshScanning()
-{
-    rebuildInteractiveGroup(interactiveWidgets());
-    rebuildPrimaryGroup(primaryWidgets());
-}
-void AACConversationRecorderViewer::scrollToIndex(int index)
-{
-    if (index < 0 || index >= m_items.size())
-        return;
-
-    m_jumpHistory << index; // track jumps
-
-    QWidget* target = m_items[index];
-    if (!target)
-        return;
-
-    // Ensure layout is updated before computing geometry
-    m_scrollWidget->updateGeometry();
-    m_scrollArea->updateGeometry();
-    m_scrollArea->viewport()->updateGeometry();
-
-    // Scroll so the target widget is visible
-    m_scrollArea->ensureWidgetVisible(target, 20, 20);
-}
-void AACConversationRecorderViewer::scrollToEvent(const AACConversationRecorder::Event& ev)
-{
-    // Find the event index
-    const auto& events = m_recorder->events();
-    for (int i = 0; i < events.size(); ++i) {
-        if (&events[i] == &ev) {
-            scrollToIndex(i);
-            return;
-        }
-    }
-}
-void AACConversationRecorderViewer::toggleBookmarkForEvent(
-        const AACConversationRecorder::Event& ev)
-{
-    const auto& events = m_recorder->events();
-    for (int i = 0; i < events.size(); ++i) {
-        if (&events[i] == &ev) {
-            if (m_recorder->isBookmarked(i))
-                m_recorder->removeBookmark(i);
-            else
-                m_recorder->addBookmark(i);
-            refreshScanning();
-            return;
-        }
-    }
-}
-void AACConversationRecorderViewer::toggleBookmarkForEvent(
-        const AACConversationRecorder::Event& ev)
-{
-    const auto& events = m_recorder->events();
-    for (int i = 0; i < events.size(); ++i) {
-        if (&events[i] == &ev) {
-            if (m_recorder->isBookmarked(i))
-                m_recorder->removeBookmark(i);
-            else
-                m_recorder->addBookmark(i);
-
-            refreshScanning();
-            return;
-        }
-    }
 }

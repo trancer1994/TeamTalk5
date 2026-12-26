@@ -10,6 +10,9 @@
 #include "ChannelListScreen.h"
 #include "AACSipPuffConfigScreen.h"
 #include "AACConversationRecorderViewer.h"
+#include "AACSaveScreen.h"
+#include "AACSpeechSound.h"
+#include "AACTextField.h"
 #include "StateMachine.h"
 #include "SipPuffManager.h"
 #include "AACInputController.h"
@@ -39,6 +42,7 @@
 #include <QApplication>
 #include <QCloseEvent>
 #include <QFile>
+#include <QTimer>
 
 AACMainWindow::AACMainWindow(AACFramework* framework,
                        BackendAdapter* backend,
@@ -98,6 +102,13 @@ AACMainWindow::AACMainWindow(AACFramework* framework,
     } else {
         showScreen(Screen_ConnectionHub);
     }
+
+    // After a crash, for example
+    if (const int kept = m_aac->recorder()->keepForgottenRecordings())
+        QTimer::singleShot(3000, this, [this, kept]() {
+            m_aacMainScreen->tell(tr("%n recording(s) you had not saved are now in your Recordings folder.",
+                                     nullptr, kept), true);
+        });
 }
 
 AACMainWindow::~AACMainWindow() = default;
@@ -181,35 +192,25 @@ connect(m_backend, &BackendAdapter::channelEvent,
 connect(m_backend, &BackendAdapter::channelForcedLeave,
         this, &AACMainWindow::onChannelForcedLeave);
 
+connect(m_backend, &BackendAdapter::connectionStateChanged,
+        this, &AACMainWindow::onConnectionStateChanged);
+
 connect(m_backend, &BackendAdapter::aacMessageReceived,
         this, &AACMainWindow::onAACMessageReceived);
 
 connect(m_backend, &BackendAdapter::messageNotSent,
         this, &AACMainWindow::onMessageNotSent);
 
-// --- PCM audio → conversation recorder ---
-connect(m_backend, &BackendAdapter::userAudioFrame,
-        this, [this](int userId,
-                     const QByteArray& pcm,
-                     int sampleRate,
-                     int channels)
-{
-    if (!m_aac->recorder())
-        return;
-
-    // Resolve username for event markers
-    QString username = m_backend->usernameForId(userId);
-
-    // Resolve channel ID (TeamTalk API)
-    int chId = TT_GetMyChannelID(m_backend->ttInstance());
-    QString channelId = QString::number(chId);
-
-    // Append PCM to continuous stream + add event marker
-    m_aac->recorder()->recordAudioFrame(username,
-                                 channelId,
-                                 pcm,
-                                 sampleRate,
-                                 channels);
+// --- The sound of the channel → conversation recorder ---
+connect(m_backend, &BackendAdapter::channelAudio,
+        m_aac->recorder(), &AACConversationRecorder::recordAudio);
+connect(m_backend, &BackendAdapter::channelAudioEnded,
+        this, &AACMainWindow::onRecordingEnded);
+connect(m_aac->recorder(), &AACConversationRecorder::recordingStopped,
+        this, &AACMainWindow::onRecordingEnded);
+connect(m_backend, &BackendAdapter::speechNotHeard, this, [this]() {
+    if (m_earcons) m_earcons->error();
+    m_aacMainScreen->tell(tr("Not everybody heard all of your spoken message."), true);
 });
 
     // The same keyboard screen that AACFramework connects to prediction
@@ -241,55 +242,161 @@ connect(m_aac->predictionEngine(),
     m_stack->addWidget(m_appSettingsScreen);
 }
 
+//
+// THE CONVERSATION RECORDER
+//
+
 void AACMainWindow::showConversationRecorder()
 {
     auto* viewer = new AACConversationRecorderViewer(m_aac->recorder(), m_aac, this);
-
-    // Play entire conversation
-    connect(viewer, &AACConversationRecorderViewer::requestPlayConversation,
-            this, [this]() {
-                m_aac->recorder()->playConversationAudio();
-            });
-
-    // Export entire conversation
-    connect(viewer, &AACConversationRecorderViewer::requestExportConversation,
-            this, [this]() {
-                QByteArray wav = m_aac->recorder()->exportConversationAudioWav();
-                if (wav.isEmpty())
-                    return;
-
-                QString path = QFileDialog::getSaveFileName(
-                    this,
-                    tr("Export Conversation Audio"),
-                    "conversation.wav",
-                    tr("WAV files (*.wav)")
-                );
-
-                if (!path.isEmpty()) {
-                    QFile f(path);
-                    if (f.open(QIODevice::WriteOnly))
-                        f.write(wav);
-                }
-            });
-
-    // Show event metadata
-    connect(viewer, &AACConversationRecorderViewer::requestShowDetails,
-            this, &AACMainWindow::showRecorderEventDetails);
-
-    m_stack->addWidget(viewer);
-    m_stack->setCurrentWidget(viewer);
-    giveControlsToFocus(viewer);
+    connect(viewer, &AACConversationRecorderViewer::requestStartRecording,
+            this, &AACMainWindow::startRecording);
+    connect(viewer, &AACConversationRecorderViewer::requestStopRecording,
+            this, &AACMainWindow::stopRecording);
+    connect(viewer, &AACConversationRecorderViewer::requestOpen,
+            this, &AACMainWindow::openOnTop);
+    connect(viewer, &AACConversationRecorderViewer::requestTyping,
+            this, &AACMainWindow::startTyping);
+    openOnTop(viewer);
 }
-void AACMainWindow::showRecorderEventDetails(const AACConversationRecorder::Event& ev)
+
+void AACMainWindow::startRecording()
 {
-    // You can show this inline in a side panel, or in your AACScreenBase footer.
-    // Example:
-    m_statusBar->showMessage(
-        tr("Event at %1 — %2")
-        .arg(ev.timestamp.toString("yyyy-MM-dd hh:mm:ss"))
-        .arg(ev.text)
-    );
+    AACConversationRecorder* recorder = m_aac->recorder();
+    QString why;
+    bool started = m_backend->startChannelAudio(&why);
+    if (started) {
+        started = recorder->startRecording(m_backend->channelName(m_backend->currentChannelId()),
+                                           m_backend->channelAudioRate(), m_backend->channelAudioChannels());
+        if (!started) {
+            m_backend->stopChannelAudio();
+            why = tr("There may not be enough room on this device.");
+        }
+    }
+    if (m_earcons)
+        started ? m_earcons->confirm() : m_earcons->error();
+    m_aacMainScreen->tell(started ? tr("Recording started. Everybody in this channel is recorded, including you.")
+                                  : tr("Not recording. %1").arg(why), true);
 }
+
+void AACMainWindow::stopRecording()
+{
+    m_backend->stopChannelAudio(); // gives the recorder the last of it
+    m_aac->recorder()->stopRecording();
+    if (m_earcons) m_earcons->confirm();
+    if (!m_aac->recorder()->hasRecording()) {
+        m_aacMainScreen->tell(tr("Recording stopped. There was no sound to save."), true);
+        return;
+    }
+    m_aacMainScreen->tell(tr("Recording stopped"), true);
+    // The name and place are filled in there, so it is one more press
+    AACSaveScreen* screen = AACConversationRecorderViewer::saveScreen(m_aac->recorder(), m_aac);
+    connect(screen, &AACSaveScreen::requestTyping, this, &AACMainWindow::startTyping);
+    openOnTop(screen);
+}
+
+// It ended by itself. What was recorded is safe, and is in the recorder to play or save.
+void AACMainWindow::onRecordingEnded(const QString& reason)
+{
+    m_backend->stopChannelAudio();
+    m_aac->recorder()->stopRecording();
+    if (m_earcons) m_earcons->error();
+    m_aacMainScreen->tell(reason, true);
+}
+
+//
+// SCREENS ON TOP OF OTHERS
+//
+
+void AACMainWindow::openOnTop(AACScreenBase* screen)
+{
+    m_onTop << OnTop{screen, m_stack->currentWidget()};
+    connect(screen, &AACScreenBase::closed, this, [this, screen]() { giveBack(screen); });
+    m_stack->addWidget(screen);
+    if (m_earcons) m_earcons->navForward();
+    showNow(screen);
+}
+
+void AACMainWindow::giveBack(AACScreenBase* screen)
+{
+    for (int i = 0; i < m_onTop.size(); ++i) {
+        if (m_onTop.at(i).screen != screen)
+            continue;
+        QWidget* under = m_onTop.takeAt(i).under;
+        const bool front = i == m_onTop.size();
+        if (!front) // the one above it goes back to the one below
+            m_onTop[i].under = under;
+        m_stack->removeWidget(screen);
+        screen->hide();
+        screen->deleteLater();
+        if (front)
+            showNow(under);
+        return;
+    }
+}
+
+void AACMainWindow::showNow(QWidget* screen)
+{
+    m_stack->setCurrentWidget(screen);
+    screen->show(); // a screen that was closed stays hidden otherwise
+    giveControlsToFocus(screen);
+    if (auto* base = qobject_cast<AACScreenBase*>(screen)) {
+        connect(base, &AACScreenBase::requestTitleChange,
+                m_titleBar, &AACTitleBar::setTitle,
+                Qt::UniqueConnection);
+        base->emitInitialTitle();
+    }
+}
+
+//
+// WRITING SOMETHING OTHER THAN A MESSAGE
+//
+
+void AACMainWindow::startTyping(AACTextField* field, const QString& title)
+{
+    if (!field || m_onTop.isEmpty())
+        return;
+    m_typingIn = field;
+    m_typingTitle = title;
+    connect(field, &AACTextField::typed, m_aac->speechEngine(), &AACSpeechEngine::speakLetter,
+            Qt::UniqueConnection);
+    connect(field, &AACTextField::textChanged, m_titleBar, [this, field]() {
+        if (m_typingIn == field)
+            m_titleBar->setTitle(tr("%1: %2").arg(m_typingTitle, field->text()));
+    });
+    field->setCursorPosition(int(field->text().size()));
+
+    const bool symbols = m_aac->setup().typingMethod == TypingMethod::SymbolGrid;
+    QWidget* screen = m_stack->widget(symbols ? Screen_AACSymbolGrid : Screen_AACKeyboard);
+    m_aac->focusManager()->forgetScreen(screen);
+    if (m_earcons) m_earcons->navForward();
+    showNow(screen);
+    m_titleBar->setTitle(tr("%1: %2").arg(title, field->text()));
+    m_aacMainScreen->tell(tr("%1, %2. Press Done when you have finished.").arg(title, field->text()));
+}
+
+void AACMainWindow::finishTyping()
+{
+    AACTextField* field = m_typingIn;
+    m_typingIn = nullptr;
+    if (field)
+        disconnect(field, nullptr, m_titleBar, nullptr);
+    if (m_earcons) m_earcons->navBack();
+    if (!m_onTop.isEmpty())
+        showNow(m_onTop.last().screen);
+    if (field)
+        m_aacMainScreen->tell(tr("%1, %2").arg(m_typingTitle, field->text()));
+}
+
+// True if it was for that field, and not for the message
+bool AACMainWindow::typeInField(const std::function<void(AACTextField*)>& change)
+{
+    if (!m_typingIn)
+        return false;
+    change(m_typingIn);
+    return true;
+}
+
 void AACMainWindow::initHelpRegistry()
 {
     // AAC Communication Method
@@ -338,10 +445,13 @@ m_helpRegistry[Screen_InChannel].elementHelp["messageLog"] =
 m_helpRegistry[Screen_InChannel].elementHelp["historyButton"] =
     tr("Open the conversation history screen.");
 
+m_helpRegistry[Screen_InChannel].elementHelp["recordingSwitch"] =
+    tr("Records everybody in the channel, including you. When you turn it off, you can save the recording.");
+
 m_helpRegistry[Screen_InChannel].elementHelp["sendToButton"] =
     tr("Choose whether to send your message to the channel or a specific user.");
 
-m_helpRegistry[Screen_InChannel].elementHelp["talkButton"] =
+m_helpRegistry[Screen_InChannel].elementHelp["microphoneSwitch"] =
     tr("Turns your microphone on or off, the same as F8.");
 
 m_helpRegistry[Screen_InChannel].elementHelp["transmitModeLabel"] =
@@ -900,6 +1010,11 @@ connect(m_backend, &BackendAdapter::connectionStateChanged,
 connect(m_backend, &BackendAdapter::channelUsersChanged,
         m_inChannelScreen, &InChannelScreen::setUsers);
 
+    connect(m_inChannelScreen, &InChannelScreen::recordingToggled,
+            this, [this](bool on) { on ? startRecording() : stopRecording(); });
+    connect(m_aac->recorder(), &AACConversationRecorder::recordingChanged,
+            this, [this]() { m_inChannelScreen->setRecording(m_aac->recorder()->isRecording()); });
+
     connect(m_inChannelScreen, &InChannelScreen::leaveChannelRequested,
             this, [this] {
         m_backend->leaveChannel(); // its earcon plays once we have left
@@ -974,6 +1089,10 @@ connect(m_aacSymbolGridScreen, &AACSymbolGridScreen::keyboardRequested,
 
 connect(m_aacKeyboardScreen, &AACKeyboardScreen::doneRequested,
         this, [this]() {
+    if (m_typingIn) {
+        finishTyping();
+        return;
+    }
     showScreen(Screen_AACMain);
 });
 
@@ -981,6 +1100,8 @@ connect(m_aacKeyboardScreen, &AACKeyboardScreen::doneRequested,
 connect(m_aacKeyboardScreen, &AACKeyboardScreen::characterTyped,
         this, [this](const QString& text) {
     if (m_earcons) m_earcons->activate();
+    if (typeInField([&text](AACTextField* field) { field->insertText(text); }))
+        return;
     m_aacMainScreen->onCharacterTyped(text);
 });
 
@@ -990,74 +1111,112 @@ connect(m_aacMainScreen, &AACMainScreen::cursorContextChanged,
 connect(m_aacKeyboardScreen, &AACKeyboardScreen::backspacePressed,
         this, [this]() {
     if (m_earcons) m_earcons->activate();
+    if (typeInField([](AACTextField* field) { field->deleteLeft(); }))
+        return;
     m_aacMainScreen->onBackspace();
 });
 
 connect(m_aacKeyboardScreen, &AACKeyboardScreen::spacePressed,
         this, [this]() {
     if (m_earcons) m_earcons->activate();
+    if (typeInField([](AACTextField* field) { field->insertText(QStringLiteral(" ")); }))
+        return;
     m_aacMainScreen->onSpace();
 });
 
 connect(m_aacKeyboardScreen, &AACKeyboardScreen::doubleSpacePressed,
         this, [this]() {
     if (m_earcons) m_earcons->activate();
+    if (m_typingIn) // two spaces only make a full stop in a message
+        return;
     m_aacMainScreen->onDoubleSpace();
 });
 
 connect(m_aacKeyboardScreen, &AACKeyboardScreen::enterPressed,
         this, [this]() {
     if (m_earcons) m_earcons->activate();
+    if (m_typingIn) {
+        finishTyping();
+        return;
+    }
     m_aacMainScreen->onEnterPressed();
 });
 
 connect(m_aacKeyboardScreen, &AACKeyboardScreen::clearRequested,
         this, [this]() {
     if (m_earcons) m_earcons->activate();
+    if (typeInField([](AACTextField* field) { field->selectAll(); field->deleteLeft(); }))
+        return;
     m_aacMainScreen->onClear();
 });
 
 connect(m_aacKeyboardScreen, &AACKeyboardScreen::deleteWordRequested,
         this, [this]() {
     if (m_earcons) m_earcons->activate();
+    if (typeInField([](AACTextField* field) { field->deleteWordLeft(); }))
+        return;
     m_aacMainScreen->onDeleteWord();
 });
 
 connect(m_aacKeyboardScreen, &AACKeyboardScreen::clearSentenceRequested,
         this, [this]() {
     if (m_earcons) m_earcons->activate();
+    if (typeInField([](AACTextField* field) { field->selectAll(); field->deleteLeft(); }))
+        return;
     m_aacMainScreen->onClearSentence();
 });
 
 connect(m_aacKeyboardScreen, &AACKeyboardScreen::moveCursorLeft,
         this, [this]() {
     if (m_earcons) m_earcons->activate();
+    if (typeInField([](AACTextField* field) { field->moveCursorLeft(); }))
+        return;
     m_aacMainScreen->onMoveCursorLeft();
 });
 
 connect(m_aacKeyboardScreen, &AACKeyboardScreen::moveCursorRight,
         this, [this]() {
     if (m_earcons) m_earcons->activate();
+    if (typeInField([](AACTextField* field) { field->moveCursorRight(); }))
+        return;
     m_aacMainScreen->onMoveCursorRight();
 });
 
 connect(m_aacKeyboardScreen, &AACKeyboardScreen::moveCursorWordLeftRequested,
-        m_aacMainScreen, &AACMainScreen::onMoveCursorWordLeft);
+        this, [this]() {
+    if (!typeInField([](AACTextField* field) { field->moveCursorWordLeft(); }))
+        m_aacMainScreen->onMoveCursorWordLeft();
+});
 
 connect(m_aacKeyboardScreen, &AACKeyboardScreen::moveCursorWordRightRequested,
-        m_aacMainScreen, &AACMainScreen::onMoveCursorWordRight);
+        this, [this]() {
+    if (!typeInField([](AACTextField* field) { field->moveCursorWordRight(); }))
+        m_aacMainScreen->onMoveCursorWordRight();
+});
 
 connect(m_aacKeyboardScreen, &AACKeyboardScreen::selectLeftRequested,
-        m_aacMainScreen, &AACMainScreen::onSelectLeft);
+        this, [this]() {
+    if (!typeInField([](AACTextField* field) { field->extendSelectionLeft(); }))
+        m_aacMainScreen->onSelectLeft();
+});
 
 connect(m_aacKeyboardScreen, &AACKeyboardScreen::selectRightRequested,
-        m_aacMainScreen, &AACMainScreen::onSelectRight);
+        this, [this]() {
+    if (!typeInField([](AACTextField* field) { field->extendSelectionRight(); }))
+        m_aacMainScreen->onSelectRight();
+});
 
 connect(m_aacKeyboardScreen, &AACKeyboardScreen::selectWordLeftRequested,
-        m_aacMainScreen, &AACMainScreen::onSelectWordLeft);
+        this, [this]() {
+    if (!typeInField([](AACTextField* field) { field->extendSelectionWordLeft(); }))
+        m_aacMainScreen->onSelectWordLeft();
+});
 
 connect(m_aacKeyboardScreen, &AACKeyboardScreen::selectWordRightRequested,
-        m_aacMainScreen, &AACMainScreen::onSelectWordRight);
+        this, [this]() {
+    if (!typeInField([](AACTextField* field) { field->extendSelectionWordRight(); }))
+        m_aacMainScreen->onSelectWordRight();
+});
 
     //
     // SYMBOL GRID → AAC MAIN
@@ -1065,6 +1224,12 @@ connect(m_aacKeyboardScreen, &AACKeyboardScreen::selectWordRightRequested,
 connect(m_aacSymbolGridScreen, &AACSymbolGridScreen::symbolActivated,
         this, [this](const QString& word) {
     if (m_earcons) m_earcons->activate();
+    if (typeInField([&word](AACTextField* field) {
+            const QString text = field->text();
+            const bool space = !text.isEmpty() && !text.back().isSpace();
+            field->replaceText(int(text.size()), int(text.size()), space ? QLatin1Char(' ') + word : word);
+        }))
+        return;
     m_aacMainScreen->appendWord(word);
 });
 
@@ -1113,7 +1278,7 @@ connect(m_appSettingsScreen, &AppSettingsScreen::backRequested,
 });
 connect(m_aacMainScreen, &AACMainScreen::recorderRequested,
         this, [this]() {
-            showScreen(Screen_AACConversationRecorder);
+            showConversationRecorder();
         });
 }
 void AACMainWindow::showSetupSummary()
@@ -1125,6 +1290,13 @@ void AACMainWindow::showSetupSummary()
 void AACMainWindow::showScreen(ScreenId id)
 {
     QWidget* screen = m_stack->widget(static_cast<int>(id));
+
+    // Somebody who is saving a recording is not taken away from it, such as when they are
+    // moved out of the channel. They get this screen when they go back.
+    if (!m_onTop.isEmpty() && !(m_typingIn && (id == Screen_AACKeyboard || id == Screen_AACSymbolGrid))) {
+        m_onTop.first().under = screen;
+        return;
+    }
 
     int oldIndex = m_stack->currentIndex();
     int newIndex = static_cast<int>(id);
@@ -1203,6 +1375,9 @@ bool AACMainWindow::isCommunicationContext() const {
 }
 void AACMainWindow::closeEvent(QCloseEvent* event)
 {
+    // A recording that was not saved is kept
+    m_backend->stopChannelAudio();
+    m_aac->recorder()->finish();
     m_backend->shutdown();
     QMainWindow::closeEvent(event);
 }
@@ -1285,6 +1460,17 @@ if (auto* scr = qobject_cast<InChannelScreen*>(m_stack->currentWidget())) {
         // Writing goes back to the channel, and keeps the message.
         // From the symbols, the next screen has the buttons to send it.
         QWidget* now = m_stack->currentWidget();
+        if (m_typingIn) {
+            finishTyping();
+            hapticNav();
+            return;
+        }
+        if (!m_onTop.isEmpty()) {
+            if (m_earcons) m_earcons->navBack();
+            hapticNav();
+            m_onTop.last().screen->close();
+            return;
+        }
         if (now == m_aacSymbolGridScreen)
             showScreen(Screen_AACMain);
         else if (m_backend->currentChannelId() > 0
@@ -1380,6 +1566,17 @@ if (auto* scr = qobject_cast<InChannelScreen*>(m_stack->currentWidget())) {
             // Announce current AAC input mode
             speakNav(tr("Symbol grid"));
         }
+        return;
+    }
+
+    // F6 and F7 are for the message, and not for a name being written
+    if (m_typingIn && e->key() == Qt::Key_F6) {
+        m_aac->speechEngine()->speak(m_typingIn->text());
+        return;
+    }
+    if (m_typingIn && e->key() == Qt::Key_F7) {
+        m_typingIn->selectAll();
+        m_typingIn->deleteLeft();
         return;
     }
 
@@ -1537,16 +1734,7 @@ void AACMainWindow::onSendToChannel(const AACMessage& msg)
 if (m_inChannelScreen && m_inChannelScreen->isSendToPanelOpen())
     m_inChannelScreen->closeSendToPanel();
 
-    // The log and history get it when the server sends it back to everybody in the channel
-
-    // --- Recorder wiring ---
-    if (m_aac && m_aac->recorder()) {
-        m_aac->recorder()->recordAACMessageSent(
-            enriched,
-            QString::number(m_backend->currentChannelId()),
-            m_backend->currentUsername()
-        );
-    }
+    // The log, history and recorder get it when the server sends it back to everybody in the channel
 }
 void AACMainWindow::onSendToUser(const AACMessage& msg)
 {
@@ -1576,13 +1764,20 @@ if (m_inChannelScreen && m_inChannelScreen->isSendToPanelOpen())
         );
     }
 }
+// Always on the person's own device. Into the channel too, if they have chosen that.
 void AACMainWindow::onSpeakMessage(const AACMessage& msg)
 {
     if (!m_aac || !m_aac->speechEngine())
         return;
 
+    // A private message must not be heard by everybody
+    QString why;
+    const bool wanted = m_aac->modes().speakIntoChannel && !msg.isPrivate && m_backend->currentChannelId() > 0;
+    const bool intoChannel = wanted && m_backend->canSpeakIntoChannel(&why);
+
+    // Said together, because another message would cut this one off
     m_aac->speechEngine()->speakNotification(
-        msg.text,
+        wanted && !intoChannel ? tr("%1. Nobody else heard this. %2").arg(msg.text, why) : msg.text,
         SpeechPriority::User
     );
 
@@ -1596,15 +1791,31 @@ void AACMainWindow::onSpeakMessage(const AACMessage& msg)
         m_aac->history()->addMessage(ev);
     }
 
-    // --- Recorder wiring ---
-    if (m_aac && m_aac->recorder()) {
-        m_aac->recorder()->recordAACMessageSpoken(
-            msg,
-            QString::number(m_backend->currentChannelId()),
-            m_backend->currentUsername()
-        );
+    if (!intoChannel) {
+        recordSpokenMessage(msg, false);
+        return;
     }
+    const int channel = m_backend->currentChannelId();
+    m_aac->speechEngine()->makeSoundOf(msg.text, [this, msg, channel](const QByteArray& pcm, int rate, int channels) {
+        // Not if the person has gone to another channel in the meantime
+        QString problem = tr("You are not in that channel any more.");
+        const bool heard = m_backend->currentChannelId() == channel
+            && m_backend->speakIntoChannel(pcm, rate, channels, &problem);
+        recordSpokenMessage(msg, heard);
+        if (!heard) {
+            if (m_earcons) m_earcons->error();
+            m_aacMainScreen->tell(tr("Nobody else heard your message. %1").arg(problem), true);
+        }
+    });
 }
+
+void AACMainWindow::recordSpokenMessage(const AACMessage& msg, bool heardInChannel)
+{
+    if (m_aac->recorder())
+        m_aac->recorder()->recordAACMessageSpoken(msg, QString::number(m_backend->currentChannelId()),
+                                                  m_backend->selfNickname(), QString(), false, heardInChannel);
+}
+
 void AACMainWindow::onAACMessageReceived(const AACMessage& aac)
 {
     m_inChannelScreen->onAACMessageReceived(aac);
@@ -1623,7 +1834,11 @@ void AACMainWindow::onSelfVoiceEvent(const SelfVoiceEvent& ev)
     if (!m_aac || !m_aac->recorder())
         return;
 
-    if (ev.state == SelfVoiceState::Transmitting) {
+    const QString me; // nobody else has an empty name
+    if (ev.state != SelfVoiceState::Transmitting) {
+        m_talking.remove(me);
+    } else if (!m_talking.contains(me) && !m_backend->isSpeakingIntoChannel()) { // that is listed as a message
+        m_talking.insert(me);
         m_aac->recorder()->recordAudioToUser(
             m_backend->currentUsername(),
             QString::number(m_backend->currentChannelId())
@@ -1635,7 +1850,10 @@ void AACMainWindow::onOtherVoiceEvent(const OtherUserVoiceEvent& ev)
     if (!m_aac || !m_aac->recorder())
         return;
 
-    if (ev.state == OtherUserVoiceState::Speaking) {
+    if (ev.state != OtherUserVoiceState::Speaking) {
+        m_talking.remove(ev.username);
+    } else if (!m_talking.contains(ev.username)) {
+        m_talking.insert(ev.username);
         m_aac->recorder()->recordAudioFromUser(
             ev.username,
             QString::number(m_backend->currentChannelId())
@@ -1650,9 +1868,9 @@ void AACMainWindow::onChannelEvent(const ChannelEvent& ev)
     QString ch = QString::number(ev.channelId);
 
     if (ev.type == ChannelEventType::Joined)
-        m_aac->recorder()->recordChannelJoin(ch);
+        m_aac->recorder()->recordChannelJoin(ch, m_backend->channelName(ev.channelId));
     else if (ev.type == ChannelEventType::Left)
-        m_aac->recorder()->recordChannelLeave(ch);
+        m_aac->recorder()->recordChannelLeave(ch, m_backend->channelName(ev.channelId));
 }
 void AACMainWindow::onChannelForcedLeave(const QString& reason)
 {
@@ -1671,19 +1889,19 @@ void AACMainWindow::onConnectionStateChanged(BackendAdapter::ConnectionState st)
 
     switch (st) {
     case BackendAdapter::ConnectionState::Connecting:
-        m_aac->recorder()->recordSystemNotification("Connecting...");
+        m_aac->recorder()->recordSystemNotification(tr("Connecting..."));
         break;
 
     case BackendAdapter::ConnectionState::Connected:
-        m_aac->recorder()->recordSystemNotification("Connection restored");
+        m_aac->recorder()->recordSystemNotification(tr("Connection restored"));
         break;
 
     case BackendAdapter::ConnectionState::Disconnected:
-        m_aac->recorder()->recordSystemNotification("Connection lost");
+        m_aac->recorder()->recordSystemNotification(tr("Connection lost"));
         break;
 
     case BackendAdapter::ConnectionState::Error:
-        m_aac->recorder()->recordSystemNotification("Connection failed");
+        m_aac->recorder()->recordSystemNotification(tr("Connection failed"));
         break;
 
     default:

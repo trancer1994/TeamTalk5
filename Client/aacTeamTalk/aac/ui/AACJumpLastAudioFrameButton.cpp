@@ -1,10 +1,10 @@
 #include "AACJumpLastAudioFrameButton.h"
 
-AACJumpLastAudioFrameButton::AACJumpLastAudioFrameButton(QWidget* parent)
-    : AACKeyButton(parent)
+AACJumpLastAudioFrameButton::AACJumpLastAudioFrameButton(AACAccessibilityManager* aac, QWidget* parent)
+    : AACKeyButton(QString(), aac, parent)
 {
-    setText(tr("Jump to last audio frame"));
-    setAccessibleName(tr("Jump to last audio frame"));
+    setText(tr("Play last voice"));
+    setAccessibleName(tr("Play last voice"));
 
     connect(this, &AACKeyButton::keyActivated, this, [this]() {
         emit jumpToLastAudioFrame();

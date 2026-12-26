@@ -1,0 +1,249 @@
+#include "AACPagedArea.h"
+#include "AACFocusManager.h"
+#include "AACFramework.h"
+#include "AACKeyButton.h"
+#include "AACScreenBase.h"
+#include "AACTextField.h"
+
+#include <QEvent>
+#include <QScopedValueRollback>
+#include <QStyle>
+#include <QVBoxLayout>
+#include <QWheelEvent>
+
+AACPagedArea::AACPagedArea(AACAccessibilityManager* aac, QWidget* parent)
+    : QWidget(parent)
+    , m_aac(aac)
+{
+    setFocusPolicy(Qt::NoFocus);
+    m_view = new QWidget(this);
+    m_page = new QWidget(m_view);
+    m_column = new QVBoxLayout(m_page);
+    m_column->setContentsMargins(8, 8, 8, 8);
+    m_column->setSpacing(8);
+    m_page->installEventFilter(this);
+
+    m_up = new AACKeyButton(tr("Up"), m_aac, this);
+    m_down = new AACKeyButton(tr("Down"), m_aac, this);
+    m_up->setAccessibleDescription(tr("Shows what is above."));
+    m_down->setAccessibleDescription(tr("Shows what is below."));
+    m_up->hide();
+    m_down->hide();
+    connect(m_up, &AACKeyButton::keyActivated, this, [this]() { step(-1); });
+    connect(m_down, &AACKeyButton::keyActivated, this, [this]() { step(1); });
+
+    if (m_aac && m_aac->focusManager())
+        connect(m_aac->focusManager(), &AACFocusManager::focusChanged,
+                this, &AACPagedArea::showControl);
+}
+
+QVBoxLayout* AACPagedArea::fill(AACScreenBase* screen, AACAccessibilityManager* aac)
+{
+    auto* outer = new QVBoxLayout(screen);
+    outer->setContentsMargins(0, 0, 0, 0);
+    auto* area = new AACPagedArea(aac, screen);
+    outer->addWidget(area);
+    return area->column();
+}
+
+QBoxLayout* AACPagedArea::addRow(const QList<QWidget*>& controls, int at)
+{
+    auto* row = new QBoxLayout(QBoxLayout::LeftToRight);
+    row->setContentsMargins(0, 0, 0, 0);
+    row->setSpacing(m_column->spacing());
+    for (QWidget* control : controls)
+        row->addWidget(control, 1);
+    m_column->insertLayout(at, row);
+    m_rows << row;
+    return row;
+}
+
+void AACPagedArea::fillWith(QWidget* control)
+{
+    m_filler = control;
+    m_column->setStretchFactor(control, 1);
+}
+
+QSize AACPagedArea::sizeHint() const
+{
+    return QSize(480, 360);
+}
+
+// Any size will do. What does not fit goes on the next screenful.
+QSize AACPagedArea::minimumSizeHint() const
+{
+    return QSize(0, 0);
+}
+
+void AACPagedArea::resizeEvent(QResizeEvent* event)
+{
+    QWidget::resizeEvent(event);
+    arrange();
+}
+
+void AACPagedArea::showEvent(QShowEvent* event)
+{
+    QWidget::showEvent(event);
+    arrange();
+}
+
+bool AACPagedArea::eventFilter(QObject* watched, QEvent* event)
+{
+    if (watched == m_page && event->type() == QEvent::LayoutRequest)
+        arrange();
+    return QWidget::eventFilter(watched, event);
+}
+
+void AACPagedArea::wheelEvent(QWheelEvent* event)
+{
+    m_wheel += event->angleDelta().y();
+    if (qAbs(m_wheel) >= 120) {
+        const int part = m_part + (m_wheel > 0 ? -1 : 1);
+        m_wheel = 0;
+        if (part >= 0 && part < parts()) {
+            m_followFocus = false;
+            showPart(part);
+        }
+    }
+    event->accept();
+}
+
+// Where each thing in a column is, also in the columns inside it, such as a list of people.
+// A screenful can end between any of them.
+static void findPlaces(QLayoutItem* item, const QWidget* page, QVector<QRect>& places)
+{
+    if (item->isEmpty() || item->spacerItem())
+        return;
+    QWidget* widget = item->widget();
+    QLayout* inside = widget ? widget->layout() : item->layout();
+    auto* column = qobject_cast<QBoxLayout*>(inside);
+    if (column && column->direction() == QBoxLayout::TopToBottom && !column->isEmpty()) {
+        for (int i = 0; i < column->count(); ++i)
+            findPlaces(column->itemAt(i), page, places);
+        return;
+    }
+    if (widget)
+        places << QRect(widget->mapTo(page, QPoint()), widget->size());
+    else if (const QWidget* owner = item->layout()->parentWidget())
+        places << item->geometry().translated(owner->mapTo(page, QPoint()));
+}
+
+void AACPagedArea::arrange()
+{
+    if (m_arranging || width() <= 0 || height() <= 0)
+        return;
+    QScopedValueRollback<bool> arranging(m_arranging, true);
+
+    // Long words go onto more lines, never off the side of the display
+    const QMargins margins = m_column->contentsMargins();
+    const int room = width() - margins.left() - margins.right();
+    for (AACKeyButton* key : m_page->findChildren<AACKeyButton*>()) {
+        key->setWordWrap(true);
+        key->setMinimumHeight(qMax(key->minimumHeight(), KeyHeight));
+    }
+    for (AACTextField* field : m_page->findChildren<AACTextField*>())
+        field->setMinimumHeight(qMax(field->minimumHeight(), KeyHeight));
+    for (const auto& row : std::as_const(m_rows)) {
+        if (!row)
+            continue;
+        int widest = 0;
+        int shown = 0;
+        for (int i = 0; i < row->count(); ++i) {
+            QWidget* control = row->itemAt(i)->widget();
+            if (!control || control->isHidden())
+                continue;
+            widest = qMax(widest, control->sizeHint().width());
+            ++shown;
+        }
+        const bool narrow = widest * shown + row->spacing() * (shown - 1) > room;
+        row->setDirection(narrow ? QBoxLayout::TopToBottom : QBoxLayout::LeftToRight);
+    }
+
+    const int pageHeight = m_column->hasHeightForWidth()
+        ? m_column->totalHeightForWidth(width()) : m_column->totalSizeHint().height();
+    const bool fits = pageHeight <= height();
+    m_page->resize(width(), fits && m_filler ? height() : pageHeight);
+    m_column->invalidate();
+    m_column->activate();
+
+    // Up and Down have words as big as the other keys
+    if (const auto* key = m_page->findChild<AACKeyButton*>()) {
+        const QVariant large = key->property("aacLargeTarget"); // for aac-highcontrast.qss
+        for (AACKeyButton* mover : {m_up, m_down}) {
+            if (mover->property("aacLargeTarget") != large) {
+                mover->setProperty("aacLargeTarget", large);
+                mover->style()->unpolish(mover);
+                mover->style()->polish(mover);
+            }
+            if (!m_aac->highContrastEnabled() && mover->font() != key->font())
+                mover->setFont(key->font());
+        }
+    }
+
+    // Up and Down take room too, so they are only there when something does not fit
+    const int keys = fits ? 0 : qMax(KeyHeight, qMax(m_up->sizeHint().height(), m_down->sizeHint().height()));
+    const int space = qMax(1, height() - keys);
+    m_up->setVisible(!fits);
+    m_down->setVisible(!fits);
+    m_up->setGeometry(0, height() - keys, width() / 2, keys);
+    m_down->setGeometry(width() / 2, height() - keys, width() - width() / 2, keys);
+
+    m_tops = {0};
+    if (!fits) {
+        QVector<QRect> places;
+        for (int i = 0; i < m_column->count(); ++i)
+            findPlaces(m_column->itemAt(i), m_page, places);
+        for (const QRect& place : std::as_const(places)) {
+            if (place.bottom() >= m_tops.last() + space && place.top() > m_tops.last())
+                m_tops << place.top();
+            while (place.bottom() >= m_tops.last() + space) // taller than the display
+                m_tops << m_tops.last() + space;
+        }
+    }
+    m_view->setProperty("space", space);
+    showPart(m_part);
+
+    QWidget* current = m_aac && m_aac->focusManager() ? m_aac->focusManager()->current() : nullptr;
+    if (current && m_followFocus)
+        showControl(current);
+}
+
+// Nothing slides. The next part starts where this one ends.
+void AACPagedArea::showPart(int part)
+{
+    m_part = qBound(0, part, parts() - 1);
+    const int top = m_tops.at(m_part);
+    const int bottom = m_part + 1 < parts() ? m_tops.at(m_part + 1) : m_page->height();
+    m_view->setGeometry(0, 0, width(), qMin(bottom - top, m_view->property("space").toInt()));
+    m_page->move(0, -top);
+}
+
+void AACPagedArea::showControl(QWidget* control)
+{
+    if (!control || !m_page->isAncestorOf(control))
+        return;
+    m_followFocus = true;
+    const int top = control->mapTo(m_page, QPoint()).y();
+    int part = 0;
+    while (part + 1 < parts() && m_tops.at(part + 1) <= top)
+        ++part;
+    if (part != m_part)
+        showPart(part);
+}
+
+// AACFocus stays on Up or Down, so it can be pressed again
+void AACPagedArea::step(int by)
+{
+    QString message;
+    if (m_part + by < 0) {
+        message = tr("Top");
+    } else if (m_part + by >= parts()) {
+        message = tr("Bottom");
+    } else {
+        m_followFocus = false;
+        showPart(m_part + by);
+        message = tr("Screen %1 of %2").arg(m_part + 1).arg(parts());
+    }
+    if (m_aac && m_aac->focusManager())
+        m_aac->focusManager()->announce(message);
+}

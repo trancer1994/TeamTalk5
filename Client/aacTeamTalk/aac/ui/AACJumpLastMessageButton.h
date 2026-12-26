@@ -6,7 +6,7 @@ class AACJumpLastMessageButton : public AACKeyButton
     Q_OBJECT
 
 public:
-    AACJumpLastMessageButton(QWidget* parent = nullptr);
+    explicit AACJumpLastMessageButton(AACAccessibilityManager* aac, QWidget* parent = nullptr);
 
 signals:
     void jumpToLastAACMessage();

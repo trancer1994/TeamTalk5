@@ -49,8 +49,8 @@ void AACFocusManager::windowOpened(QWidget* window)
     for (const OpenWindow& open : m_windows)
         if (open.window == window)
             return;
-    // Windows' own dialogs, such as "save file", and lists without controls look after themselves.
-    if (window->inherits("QFileDialog") || controlsIn(window).isEmpty())
+    // Lists without controls look after themselves
+    if (controlsIn(window).isEmpty())
         return;
     QWidget* behind = m_screen;
     setControls(window, [window] { return rowsFor(controlsIn(window)); });

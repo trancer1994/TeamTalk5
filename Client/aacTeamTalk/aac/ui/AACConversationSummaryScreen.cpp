@@ -1,4 +1,6 @@
 #include "AACConversationSummaryScreen.h"
+#include "AACPagedArea.h"
+#include "AACSemanticLook.h"
 #include <QVBoxLayout>
 
 AACConversationSummaryScreen::AACConversationSummaryScreen(
@@ -10,16 +12,16 @@ AACConversationSummaryScreen::AACConversationSummaryScreen(
 {
     setScreenTitle(tr("Conversation Summary"));
 
-    auto* root = new QVBoxLayout(this);
+    auto* root = AACPagedArea::fill(this, m_aac);
     root->setSpacing(12);
 
-    int total = events.size();
+    const int total = int(events.size());
     int aacSent = 0;
     int aacSpoken = 0;
     int audioToUser = 0;
     int audioFromUser = 0;
 
-    QTime firstTime, lastTime;
+    QDateTime firstTime, lastTime;
     bool haveTime = false;
 
     for (const auto& ev : events) {
@@ -41,7 +43,7 @@ AACConversationSummaryScreen::AACConversationSummaryScreen(
         }
     }
 
-    int durationSec = haveTime ? firstTime.secsTo(lastTime) : 0;
+    const qint64 durationSec = haveTime ? firstTime.secsTo(lastTime) : 0;
     QString durationText = haveTime
         ? tr("%1 seconds").arg(durationSec)
         : tr("Unknown");
@@ -73,23 +75,7 @@ AACConversationSummaryScreen::AACConversationSummaryScreen(
     m_labelDuration->setText(tr("Total duration: %1").arg(durationText));
     root->addWidget(m_labelDuration);
 
-QColor fg = semanticColorForTag("", false);          // neutral foreground
-QColor bg = semanticBackgroundForTag("", false);     // neutral background
-QColor bd = semanticBorderForTag("", false);         // neutral border
-
-auto style = QString(
-    "color: %1; "
-    "background-color: %2; "
-    "border: 2px solid %3; "
-    "border-radius: 6px; "
-    "padding: 6px; "
-    "margin: 2px; "
-    "transition: background-color 150ms ease-in-out; "
-    "AACKeyButton:hover { "
-        "background-color: %4; "
-    "}")
-    .arg(fg.name(), bg.name(), bd.name(), bg.lighter(110).name());
-
+const QString style = semanticStyle(QString(), false, m_aac->highContrastEnabled());
 m_labelTotal->setStyleSheet(style);
 m_labelAACSent->setStyleSheet(style);
 m_labelAACSpoken->setStyleSheet(style);
@@ -120,19 +106,6 @@ m_labelDuration->setStyleSheet(style);
         close();
     });
     root->addWidget(m_buttonClose);
-
-QString actionStyle = QString(
-    "border: 2px solid #CCCCCC; "
-    "border-radius: 6px; "
-    "padding: 6px; "
-    "margin: 2px; "
-    "transition: background-color 150ms ease-in-out; "
-    "AACKeyButton:hover { "
-        "background-color: #EEEEEE; "
-    "}");
-m_buttonReplay->setStyleSheet(actionStyle);
-m_buttonExport->setStyleSheet(actionStyle);
-m_buttonClose->setStyleSheet(actionStyle);
 
     root->addStretch(1);
 }

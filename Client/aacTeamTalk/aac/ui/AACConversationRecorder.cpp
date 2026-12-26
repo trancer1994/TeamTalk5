@@ -1,6 +1,11 @@
 #include "AACConversationRecorder.h"
 #include "AACAudioEngine.h"
 #include "AACFramework.h"
+#include <QDir>
+#include <QFileInfo>
+#include <QLocale>
+#include <QRegularExpression>
+#include <QStandardPaths>
 #include <QTextStream>
 
 AACConversationRecorder::AACConversationRecorder(AACAccessibilityManager* aac, QObject* parent)
@@ -27,6 +32,18 @@ AACConversationRecorder::Event AACConversationRecorder::makeEvent(
 void AACConversationRecorder::appendEvent(const Event& ev)
 {
     m_events << ev;
+    Event& added = m_events.last();
+    added.id = int(m_events.size()) - 1;
+    if (isRecording()) {
+        added.recording = m_recording.number;
+        added.audioAt = m_file.bytes();
+        // Straight to the disk, like the sound
+        const QString line = transcriptLine(added, &m_lastSpeaker);
+        if (!line.isEmpty()) {
+            m_transcript.write(line.toUtf8());
+            m_transcript.flush();
+        }
+    }
     emit conversationUpdated(m_events);
 }
 
@@ -43,6 +60,7 @@ void AACConversationRecorder::recordAACMessageSent(
     ev.semanticTag = msg.semanticTag;
     ev.role        = role;
     ev.emergency   = emergency;
+    ev.isPrivate   = msg.isPrivate;
     appendEvent(ev);
 }
 
@@ -51,12 +69,15 @@ void AACConversationRecorder::recordAACMessageSpoken(
         const QString& channelId,
         const QString& userId,
         const QString& role,
-        bool emergency)
+        bool emergency,
+        bool heardInChannel)
 {
     Event ev = makeEvent(EventType::AACMessageSpoken, channelId, userId, msg.text);
+    ev.heardInChannel = heardInChannel;
     ev.semanticTag = msg.semanticTag;
     ev.role        = role;
     ev.emergency   = emergency;
+    ev.isPrivate   = msg.isPrivate;
     appendEvent(ev);
 }
 
@@ -70,28 +91,14 @@ void AACConversationRecorder::recordAudioToUser(const QString& userId, const QSt
     appendEvent(makeEvent(EventType::AudioToUser, channelId, userId));
 }
 
-void AACConversationRecorder::recordAudioFrame(
-        const QString& userId,
-        const QString& channelId,
-        const QByteArray& pcm,
-        int sampleRate,
-        int channels)
+void AACConversationRecorder::recordChannelJoin(const QString& channelId, const QString& name)
 {
-    Event ev = makeEvent(EventType::AudioFromUser, channelId, userId);
-    ev.audioPcm        = pcm;
-    ev.audioSampleRate = sampleRate;
-    ev.audioChannels   = channels;
-    appendEvent(ev);
+    appendEvent(makeEvent(EventType::ChannelJoin, channelId, QString(), name));
 }
 
-void AACConversationRecorder::recordChannelJoin(const QString& channelId)
+void AACConversationRecorder::recordChannelLeave(const QString& channelId, const QString& name)
 {
-    appendEvent(makeEvent(EventType::ChannelJoin, channelId));
-}
-
-void AACConversationRecorder::recordChannelLeave(const QString& channelId)
-{
-    appendEvent(makeEvent(EventType::ChannelLeave, channelId));
+    appendEvent(makeEvent(EventType::ChannelLeave, channelId, QString(), name));
 }
 
 void AACConversationRecorder::recordTransmitOn(const QString& channelId)
@@ -252,121 +259,332 @@ QList<int> AACConversationRecorder::bookmarkedEvents() const
     return out;
 }
 
-// --- Audio ---
+// --- The sound of the conversation ---
 
-QByteArray AACConversationRecorder::wholeAudio(int& sampleRate, int& channels) const
+QString AACConversationRecorder::recordingsFolder()
 {
-    QByteArray pcm;
-    for (const auto& ev : m_events) {
-        if (!ev.audioPcm.isEmpty()) {
-            pcm.append(ev.audioPcm);
-            sampleRate = ev.audioSampleRate;
-            channels   = ev.audioChannels;
-        }
-    }
-    return pcm;
+    return QStandardPaths::writableLocation(QStandardPaths::DocumentsLocation)
+        + QStringLiteral("/TeamTalk Recordings");
 }
 
-// --- WAV export ---
-
-QByteArray AACConversationRecorder::exportConversationAudioWav() const
+// Where a recording is until it has been saved
+QString AACConversationRecorder::workFolder()
 {
-    int sampleRate = 0;
-    int channels   = 0;
-    const QByteArray pcm = wholeAudio(sampleRate, channels);
-    if (pcm.isEmpty() || sampleRate <= 0 || channels <= 0)
-        return QByteArray();
+    return QStandardPaths::writableLocation(QStandardPaths::AppDataLocation)
+        + QStringLiteral("/unsaved recordings");
+}
 
-    QByteArray out;
-    out.reserve(pcm.size() + 44);
+QString AACConversationRecorder::usableName(const QString& name)
+{
+    // What Windows, Android, Linux or a USB stick does not allow in a file name
+    static const QRegularExpression notAllowed(QStringLiteral("[<>:\"/\\\\|?*\\x00-\\x1f]"));
+    static const QRegularExpression reserved(QStringLiteral("^(con|prn|aux|nul|com\\d|lpt\\d)(\\.|$)"),
+                                             QRegularExpression::CaseInsensitiveOption);
+    QString usable = name;
+    usable.replace(notAllowed, QStringLiteral(" "));
+    usable = usable.simplified().left(100);
+    while (usable.endsWith(QLatin1Char('.')) || usable.endsWith(QLatin1Char(' ')))
+        usable.chop(1);
+    while (usable.startsWith(QLatin1Char('.')))
+        usable.remove(0, 1);
+    if (reserved.match(usable).hasMatch())
+        usable.prepend(QLatin1Char('_'));
+    return usable;
+}
 
-    auto writeLE32 = [&](quint32 v) {
-        out.append(char(v & 0xFF));
-        out.append(char((v >> 8) & 0xFF));
-        out.append(char((v >> 16) & 0xFF));
-        out.append(char((v >> 24) & 0xFF));
-    };
+QString AACConversationRecorder::freePath(const QString& folder, const QString& name, const QString& ending)
+{
+    const QString start = folder + QLatin1Char('/') + name;
+    QString path = start + QLatin1Char('.') + ending;
+    for (int i = 2; QFileInfo::exists(path); ++i)
+        path = QStringLiteral("%1 (%2).%3").arg(start).arg(i).arg(ending);
+    return path;
+}
 
-    auto writeLE16 = [&](quint16 v) {
-        out.append(char(v & 0xFF));
-        out.append(char((v >> 8) & 0xFF));
-    };
+QString AACConversationRecorder::nameFor(const QString& channel, const QDateTime& start)
+{
+    // The day in words, because a screen reader reads a row of numbers badly
+    const QString when = QLocale().toString(start, QStringLiteral("d MMMM yyyy, HH.mm"));
+    return usableName(channel.isEmpty() ? when : channel + QLatin1Char(' ') + when);
+}
 
-    // RIFF header
-    out.append("RIFF", 4);
-    writeLE32(36 + pcm.size()); // file size - 8
-    out.append("WAVE", 4);
+QString AACConversationRecorder::suggestedName() const
+{
+    return nameFor(m_recording.channel, m_recording.start);
+}
 
-    // fmt chunk
-    out.append("fmt ", 4);
-    writeLE32(16);                      // PCM
-    writeLE16(1);                       // format tag = PCM
-    writeLE16(quint16(channels));
-    writeLE32(quint32(sampleRate));
-    quint16 bitsPerSample = 16;
-    quint32 byteRate      = sampleRate * channels * bitsPerSample / 8;
-    quint16 blockAlign    = channels * bitsPerSample / 8;
-    writeLE32(byteRate);
-    writeLE16(blockAlign);
-    writeLE16(bitsPerSample);
+bool AACConversationRecorder::startRecording(const QString& channelName, int sampleRate, int channels)
+{
+    if (isRecording())
+        return true;
+    if (m_aac && m_aac->audioEngine())
+        m_aac->audioEngine()->stop();
+    letGoOfRecording();
 
-    // data chunk
-    out.append("data", 4);
-    writeLE32(pcm.size());
-    out.append(pcm);
+    const QDateTime now = QDateTime::currentDateTime();
+    const QString name = nameFor(channelName, now);
+    if (!QDir().mkpath(workFolder()))
+        return false;
+    const QString path = freePath(workFolder(), name, QStringLiteral("wav"));
+    if (!m_file.open(path, sampleRate, channels)) {
+        m_file.close();
+        QFile::remove(path);
+        return false;
+    }
+    m_recording = Recording();
+    m_recording.number = ++m_recordings;
+    m_recording.path = path;
+    m_recording.transcriptPath = path.chopped(3) + QStringLiteral("txt");
+    m_recording.channel = channelName;
+    m_recording.start = now;
+    m_recording.sampleRate = sampleRate;
+    m_recording.channels = channels;
 
-    return out;
+    m_lastSpeaker.clear();
+    m_transcript.setFileName(m_recording.transcriptPath);
+    if (m_transcript.open(QIODevice::WriteOnly | QIODevice::Truncate)) {
+        m_transcript.write((name + QStringLiteral("\n\n")).toUtf8());
+        m_transcript.flush();
+    }
+    emit recordingChanged();
+    return true;
+}
+
+void AACConversationRecorder::stopRecording()
+{
+    if (!isRecording())
+        return;
+    m_recording.bytes = m_file.bytes();
+    m_file.close();
+    m_transcript.close();
+    // Nothing was heard, so there is nothing to keep
+    if (m_recording.bytes == 0) {
+        deleteRecording();
+        return;
+    }
+    emit recordingChanged();
+}
+
+void AACConversationRecorder::recordAudio(const QByteArray& pcm)
+{
+    if (!isRecording() || pcm.isEmpty())
+        return;
+    if (m_file.write(pcm))
+        return;
+    const bool full = m_file.isFull();
+    stopRecording();
+    emit recordingStopped(full
+        ? tr("The recording is as long as it can be, so it has stopped. Start another to go on.")
+        : tr("The recording has stopped, because there is no room left on this device."));
+}
+
+qint64 AACConversationRecorder::recordedSeconds() const
+{
+    if (!hasRecording() || m_recording.sampleRate <= 0)
+        return 0;
+    const qint64 bytes = isRecording() ? m_file.bytes() : m_recording.bytes;
+    return bytes / (qint64(m_recording.sampleRate) * m_recording.channels * 2);
+}
+
+bool AACConversationRecorder::keep(const QString& wav, const QString& transcript, const QString& name)
+{
+    if (!QDir().mkpath(recordingsFolder()))
+        return false;
+    // The transcript keeps the same name as its sound
+    const QString to = freePath(recordingsFolder(), name, QStringLiteral("wav"));
+    if (!QFile::rename(wav, to))
+        return false;
+    if (QFileInfo::exists(transcript))
+        QFile::rename(transcript, freePath(recordingsFolder(), QFileInfo(to).completeBaseName(),
+                                           QStringLiteral("txt")));
+    return true;
+}
+
+// Before another recording, or when the app closes
+void AACConversationRecorder::letGoOfRecording()
+{
+    stopRecording();
+    if (!hasRecording())
+        return;
+    if (m_recording.saved) {
+        deleteRecording();
+        return;
+    }
+    // If it can't be moved, it stays where it is and is tried again next time
+    keep(m_recording.path, m_recording.transcriptPath, suggestedName());
+    m_recording = Recording();
+    emit recordingChanged();
+}
+
+void AACConversationRecorder::finish()
+{
+    if (m_aac && m_aac->audioEngine())
+        m_aac->audioEngine()->stop();
+    letGoOfRecording();
+}
+
+int AACConversationRecorder::keepForgottenRecordings()
+{
+    int kept = 0;
+    const QFileInfoList left = QDir(workFolder()).entryInfoList({QStringLiteral("*.wav")}, QDir::Files);
+    for (const QFileInfo& file : left) {
+        if (file.absoluteFilePath() == QFileInfo(m_recording.path).absoluteFilePath())
+            continue;
+        const QString transcript = file.absoluteFilePath().chopped(3) + QStringLiteral("txt");
+        if (file.size() <= AACRecordingFile::HeaderSize) {
+            QFile::remove(file.absoluteFilePath());
+            QFile::remove(transcript);
+            continue;
+        }
+        AACRecordingFile::repair(file.absoluteFilePath());
+        if (keep(file.absoluteFilePath(), transcript, file.completeBaseName()))
+            ++kept;
+    }
+    return kept;
+}
+
+void AACConversationRecorder::markSaved()
+{
+    if (!hasRecording() || m_recording.saved)
+        return;
+    m_recording.saved = true;
+    emit recordingChanged();
+}
+
+void AACConversationRecorder::deleteRecording()
+{
+    if (!hasRecording())
+        return;
+    if (m_aac && m_aac->audioEngine())
+        m_aac->audioEngine()->stop();
+    m_file.close();
+    m_transcript.close();
+    QFile::remove(m_recording.path);
+    QFile::remove(m_recording.transcriptPath);
+    m_recording = Recording();
+    emit recordingChanged();
+}
+
+void AACConversationRecorder::saveAudio(const QString& path, bool smaller, int event,
+                                        Progress progress, Finished finished)
+{
+    qint64 start = 0;
+    qint64 end = -1;
+    if (event >= 0 && hasAudio(event)) {
+        start = m_events[event].audioAt;
+        end = audioEnd(event);
+    }
+    if (isRecording() || !hasRecording() || (event >= 0 && !hasAudio(event))) {
+        finished(false);
+        return;
+    }
+    if (!smaller) {
+        finished(AACRecordingFile::copyPart(m_recording.path, path, start, end));
+        return;
+    }
+
+    // One event is cut out first, and then made small
+    QString from = m_recording.path;
+    const bool part = event >= 0;
+    if (part) {
+        from = path + QStringLiteral(".cut");
+        if (!AACRecordingFile::copyPart(m_recording.path, from, start, end)) {
+            QFile::remove(from);
+            finished(false);
+            return;
+        }
+    }
+    auto* copy = new AACSmallCopy(this);
+    if (progress)
+        connect(copy, &AACSmallCopy::progress, copy, progress);
+    connect(copy, &AACSmallCopy::finished, this, [copy, part, from, finished](bool good) {
+        copy->deleteLater();
+        if (part)
+            QFile::remove(from);
+        finished(good);
+    });
+    copy->start(from, path);
 }
 
 // --- Playback, through the app's one audio engine ---
 
-void AACConversationRecorder::play(const QByteArray& pcm, int sampleRate, int channels)
+bool AACConversationRecorder::hasAudio(int index) const
 {
-    if (pcm.isEmpty() || sampleRate <= 0 || channels <= 0 || !m_aac || !m_aac->audioEngine())
-        return;
-    m_aac->audioEngine()->playPcm(pcm, sampleRate, channels, m_aac->modes().fatigueMode);
+    return index >= 0 && index < m_events.size() && hasRecording() && !isRecording()
+        && m_events[index].recording == m_recording.number && m_events[index].audioAt < m_recording.bytes;
 }
 
-void AACConversationRecorder::playConversationAudio()
+qint64 AACConversationRecorder::audioEnd(int index) const
 {
-    int sampleRate = 0;
-    int channels   = 0;
-    const QByteArray pcm = wholeAudio(sampleRate, channels);
-    play(pcm, sampleRate, channels);
+    const qint64 second = qint64(m_recording.sampleRate) * m_recording.channels * 2;
+    const Event& ev = m_events[index];
+    for (int i = index + 1; i < m_events.size(); ++i)
+        if (m_events[i].recording == ev.recording && m_events[i].audioAt >= ev.audioAt + second)
+            return qMin(m_events[i].audioAt, m_recording.bytes);
+    return m_recording.bytes;
 }
 
-void AACConversationRecorder::playEventAudio(int index)
+QVector<float> AACConversationRecorder::loudness(int index, int points) const
 {
-    if (index < 0 || index >= m_events.size())
-        return;
-
-    const auto& ev = m_events[index];
-    play(ev.audioPcm, ev.audioSampleRate, ev.audioChannels);
+    QVector<float> out;
+    QFile file(m_recording.path);
+    if (!hasAudio(index) || points <= 0 || !file.open(QIODevice::ReadOnly))
+        return out;
+    const qint64 frame = m_recording.channels * 2;
+    const qint64 start = m_events[index].audioAt;
+    const qint64 frames = (audioEnd(index) - start) / frame;
+    points = int(qMin<qint64>(points, frames));
+    for (int i = 0; i < points; ++i) {
+        // A short piece at each point is enough, also for a very long recording
+        file.seek(AACRecordingFile::HeaderSize + start + frames * i / points * frame);
+        const QByteArray piece = file.read(qMin<qint64>(2048, qMax<qint64>(1, frames / points)) * frame);
+        const auto* pcm = reinterpret_cast<const qint16*>(piece.constData());
+        float loudest = 0;
+        for (qsizetype k = 0; k < piece.size() / 2; ++k)
+            if (qAbs(pcm[k] / 32768.0f) > qAbs(loudest))
+                loudest = pcm[k] / 32768.0f;
+        out << loudest;
+    }
+    return out;
 }
 
-void AACConversationRecorder::playLastAACMessage()
+bool AACConversationRecorder::play(qint64 start, qint64 length)
 {
-    int idx = lastEventOfType(EventType::AACMessageSent);
-    if (idx < 0)
-        idx = lastEventOfType(EventType::AACMessageSpoken);
-    if (idx >= 0)
-        playEventAudio(idx);
+    if (!hasRecording() || isRecording() || !m_aac || !m_aac->audioEngine())
+        return false;
+    return m_aac->audioEngine()->playFile(m_recording.path, start, length, m_aac->modes().fatigueMode);
 }
 
-void AACConversationRecorder::playLastSpokenMessage()
+bool AACConversationRecorder::playConversationAudio()
 {
-    int idx = lastEventOfType(EventType::AACMessageSpoken);
-    if (idx >= 0)
-        playEventAudio(idx);
+    return play(0, -1);
 }
 
-void AACConversationRecorder::playLastAudioFrame()
+bool AACConversationRecorder::playFrom(int index)
 {
-    int idx = lastEventOfType(EventType::AudioFromUser);
-    if (idx < 0)
-        idx = lastEventOfType(EventType::AudioToUser);
-    if (idx >= 0)
-        playEventAudio(idx);
+    return hasAudio(index) && play(m_events[index].audioAt, -1);
+}
+
+bool AACConversationRecorder::playEventAudio(int index)
+{
+    return hasAudio(index) && play(m_events[index].audioAt, audioEnd(index) - m_events[index].audioAt);
+}
+
+bool AACConversationRecorder::playLastAACMessage()
+{
+    return playEventAudio(qMax(lastEventOfType(EventType::AACMessageSent),
+                               lastEventOfType(EventType::AACMessageSpoken)));
+}
+
+bool AACConversationRecorder::playLastSpokenMessage()
+{
+    return playEventAudio(lastEventOfType(EventType::AACMessageSpoken));
+}
+
+bool AACConversationRecorder::playLastAudioFrame()
+{
+    return playEventAudio(qMax(lastEventOfType(EventType::AudioFromUser),
+                               lastEventOfType(EventType::AudioToUser)));
 }
 
 void AACConversationRecorder::stopConversationAudio()
@@ -385,6 +603,64 @@ void AACConversationRecorder::resumeConversationAudio()
 {
     if (m_aac && m_aac->audioEngine())
         m_aac->audioEngine()->resume();
+}
+
+// --- In words ---
+
+QString AACConversationRecorder::describe(const Event& ev)
+{
+    const QString who = ev.userId.isEmpty() ? tr("Somebody") : ev.userId;
+    switch (ev.type) {
+    case EventType::AACMessageSent:
+        return ev.isPrivate ? tr("%1, private: %2").arg(who, ev.text) : tr("%1: %2").arg(who, ev.text);
+    case EventType::AACMessageSpoken:
+        return ev.heardInChannel ? tr("%1, spoken: %2").arg(who, ev.text)
+                                 : tr("%1, spoken on their own device: %2").arg(who, ev.text);
+    case EventType::AudioFromUser:
+    case EventType::AudioToUser:
+        return tr("%1 talked").arg(who);
+    case EventType::ChannelJoin:
+        return ev.text.isEmpty() ? tr("Joined the channel") : tr("Joined %1").arg(ev.text);
+    case EventType::ChannelLeave:
+        return ev.text.isEmpty() ? tr("Left the channel") : tr("Left %1").arg(ev.text);
+    case EventType::TransmitOn:
+        return tr("Microphone on");
+    case EventType::TransmitOff:
+        return tr("Microphone off");
+    case EventType::SystemNotification:
+        break;
+    }
+    return ev.text.isEmpty() ? tr("Event") : ev.text;
+}
+
+// Nothing for private messages, for the microphone, or for somebody who is still talking
+QString AACConversationRecorder::transcriptLine(const Event& ev, QString* lastSpeaker) const
+{
+    if (ev.isPrivate || ev.type == EventType::TransmitOn || ev.type == EventType::TransmitOff)
+        return QString();
+    const bool voice = ev.type == EventType::AudioFromUser || ev.type == EventType::AudioToUser;
+    if (voice && ev.userId == *lastSpeaker)
+        return QString();
+    *lastSpeaker = voice ? ev.userId : QString();
+
+    const qint64 second = qint64(m_recording.sampleRate) * m_recording.channels * 2;
+    const qint64 at = second > 0 ? ev.audioAt / second : 0;
+    // Where it is in the recording, so that it can be found there
+    return QStringLiteral("%1:%2:%3  %4\n")
+        .arg(at / 3600).arg(at / 60 % 60, 2, 10, QLatin1Char('0')).arg(at % 60, 2, 10, QLatin1Char('0'))
+        .arg(describe(ev));
+}
+
+QString AACConversationRecorder::transcript() const
+{
+    if (!hasRecording())
+        return QString();
+    QString out = suggestedName() + QStringLiteral("\n\n");
+    QString lastSpeaker;
+    for (const Event& ev : m_events)
+        if (ev.recording == m_recording.number)
+            out += transcriptLine(ev, &lastSpeaker);
+    return out;
 }
 
 // --- Text export ---

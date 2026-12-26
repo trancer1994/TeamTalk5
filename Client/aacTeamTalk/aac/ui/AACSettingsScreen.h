@@ -129,6 +129,7 @@ private:
 
 AACToggle* m_autoReconnect = nullptr;
 AACToggle* m_speakIncoming = nullptr;
+AACToggle* m_speakIntoChannel = nullptr;
 AACComboBox* m_transmitMode = nullptr;
     //
 AACComboBox* m_sipPuffTransport = nullptr;

@@ -11,8 +11,10 @@
 #include "AACKeyButton.h"
 #include "backend/BackendAdapter.h"
 
+class AACToggle;
 class UserListWidget;
 class AACMessageLog;
+class AACPagedArea;
 class AACMessageHistoryViewer;
 
 struct OtherUserVoiceEvent;
@@ -52,6 +54,7 @@ signals:
     // Without a name, to the channel
     void writeRequested(int userId, const QString& username);
     void transmitToggled(bool enabled);
+    void recordingToggled(bool on);
 
 protected:
     void keyPressEvent(QKeyEvent* e) override;
@@ -64,7 +67,8 @@ public slots:
     void onUserJoined(const QString& username);
     void onUserLeft(const QString& username);
     void setTransmitStatus(bool enabled);
-    void toggleTransmit(); // F8 and the talk button
+    void toggleTransmit(); // F8 and the microphone switch
+    void setRecording(bool on);
     // Also for our own messages. The server sends those to the channel back to us.
     void onAACMessageReceived(const AACMessage& msg);
     void setTransmitModeLabel(BackendAdapter::AACTransmitMode mode);
@@ -86,7 +90,8 @@ private:
     AACAccessibilityManager* m_aac = nullptr;
     BackendAdapter* m_backend = nullptr;
 
-    QVBoxLayout* m_rootLayout = nullptr;
+    AACPagedArea* m_area = nullptr;
+    QVBoxLayout* m_rootLayout = nullptr; // the column in it
 
     QLabel* m_channelLabel = nullptr;
     QLabel* m_eventLabel = nullptr;
@@ -109,7 +114,7 @@ QWidget* m_sendToPanel = nullptr;
     QList<SendToUser> m_sendToUsers;
     AACKeyButton* m_closeSendToPanelButton = nullptr;
     AACKeyButton* m_leaveButton = nullptr;
-    AACKeyButton* m_talkButton = nullptr;
+    AACToggle* m_microphone = nullptr;
     AACKeyButton* m_volDownButton = nullptr;
     AACKeyButton* m_volUpButton = nullptr;
     AACKeyButton* m_setNormalButton = nullptr;
@@ -124,4 +129,5 @@ int m_newMessageCount = 0;
 AACKeyButton* m_closeHistoryButton = nullptr;
 QWidget* m_historyContainer = nullptr;
 AACKeyButton* m_historyButton = nullptr;
+    AACToggle* m_recording = nullptr;
 };

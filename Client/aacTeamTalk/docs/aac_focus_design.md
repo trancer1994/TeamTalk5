@@ -135,6 +135,8 @@ On a button with no long press action, a long hold does the normal action, so pe
 
 ### Switches that turn on and off
 
+A switch keeps the same name whether it is on or off, such as "Microphone" (project owner, 26 December 2026). AACFocus says the name and then "on" or "off". A switch that can be refused, or that can change by itself, only asks (`setAsksFirst`). It turns on once that has really happened.
+
 `AACToggle` must give screen readers its own on or off state. If a setting needs confirming first, it must not be announced as on until the person has confirmed.
 
 How a setting is confirmed, from the project conversation (5 July 2026):
@@ -170,6 +172,7 @@ Built and tested separately, but not yet run in the app or with NVDA. Every `QLi
 - `NicknameScreen`: nickname
 - `AppSettingsScreen`: nickname
 - `AACConversationRecorderViewer`: search
+- `AACSaveScreen`: the name of the recording
 - `AACSpeechSettingsScreen`: notes, with several lines
 
 How it works:
@@ -220,8 +223,10 @@ This is the first screen to plan in full. The order is:
 2. **Message box.** Says who the message is for. Choosing it opens the AAC keyboard.
 3. **"Send to" button.** Another way to pick the channel or a person.
 4. **Message log.**
-5. **Talk button.** "Start talking" or "Stop talking". It turns the microphone on or off in every transmit mode, the same as F8, for people who don't use a keyboard (project owner, 25 December 2026).
-6. **Volume, history and leave buttons.**
+5. **Microphone switch.** Turns the microphone on or off in every transmit mode, the same as F8, for people who don't use a keyboard (project owner, 25 and 26 December 2026).
+6. **Volume and history buttons, Recording switch, leave button.** Turning Recording on records everybody in the channel. Turning it off stops and opens the save screen, and closing that comes back to the channel. If a recording ends by itself, no screen opens, and it waits in the recorder. The Recorder button, which opens the recorder, is on the screen where messages are written (project owner, 26 December 2026).
+
+The channel screen fits every display by moving a screenful at a time, like the settings and recorder screens. Up and Down keys appear only when something does not fit, and AAC focus brings its own control into view. Every key is at least 60 pixels high, and none is made smaller to fit. In a narrow row, keys go below each other. When everything fits, the message log gets the spare room (project owner, 26 December 2026).
 
 - People using switches, dwell or eye gaze go through the people list with next, choose and cancel, so nobody needs arrow keys.
 - Volume buttons always say whose volume they change.
@@ -345,6 +350,9 @@ Recommended: let them work, and have any key press pause the scan or dwell timer
 
 ## 15. Decided
 
+- `AACConversationRecorder` replaces TeamTalk's own recording. Nothing is recorded until Start. Everyone is mixed together, media files are included, and channels that forbid recording are respected. Each recording is saved as MP3 or WAV with a transcript, which leaves out private messages (project owner, 26 December 2026).
+- `AACSaveScreen` replaces the standard save dialog. It uses AAC focus, big keys and the one shared AAC keyboard, and it never replaces a file that is already there (project owner, 26 December 2026).
+- "Speak" always plays on the person's own device. It also goes into the channel if they turn on "Speak into the channel too". Private messages never do (project owner, 26 December 2026).
 - The type for a control's words is `AACElementMetadata`, not `AACMetadata`, and it includes `label` and `speechText` (project owner, 26 December 2026).
 - The server password is saved after a successful login, with the rest of the server details (project owner, 25 December 2026).
 - Enter on the AAC keyboard sends the message once and clears the box. A separate "New line" key adds a line break (project owner, 25 December 2026).

@@ -1,83 +1,9 @@
 #include "AACEventMetadataScreen.h"
 #include "AACFramework.h"
+#include "AACPagedArea.h"
+#include "AACSemanticLook.h"
 #include <QVBoxLayout>
 
-static QColor semanticColorForTag(const QString& tag, bool emergency)
-{
-    if (emergency)
-        return QColor("#FF3333"); // bright emergency red
-
-    if (tag == "need_help")
-        return QColor("#FF6666"); // soft red
-
-    if (tag == "emotion_happy")
-        return QColor("#66CC66"); // green
-
-    if (tag == "emotion_sad")
-        return QColor("#6699FF"); // blue
-
-    if (tag == "system")
-        return QColor("#AAAAAA"); // grey
-
-    return QColor("#CCCCCC"); // default neutral
-}
-static QColor semanticBackgroundForTag(const QString& tag, bool emergency)
-{
-    if (emergency)
-        return QColor("#FFCCCC"); // pale emergency red
-
-    if (tag == "need_help")
-        return QColor("#FFE5E5"); // pale soft red
-
-    if (tag == "emotion_happy")
-        return QColor("#E6FFE6"); // pale green
-
-    if (tag == "emotion_sad")
-        return QColor("#E6EEFF"); // pale blue
-
-    if (tag == "system")
-        return QColor("#F2F2F2"); // pale grey
-
-    return QColor("#F7F7F7");     // neutral
-}
-static QString semanticIconForTag(const QString& tag, bool emergency)
-{
-    if (emergency)
-        return "🚨";   // emergency
-
-    if (tag == "need_help")
-        return "🆘";   // help
-
-    if (tag == "emotion_happy")
-        return "😊";   // happy
-
-    if (tag == "emotion_sad")
-        return "😢";   // sad
-
-    if (tag == "system")
-        return "⚙️";   // system
-
-    return "🔹";       // neutral/default
-}
-static QColor semanticBorderForTag(const QString& tag, bool emergency)
-{
-    if (emergency)
-        return QColor("#CC0000"); // strong emergency red
-
-    if (tag == "need_help")
-        return QColor("#CC4444"); // strong soft red
-
-    if (tag == "emotion_happy")
-        return QColor("#33AA33"); // strong green
-
-    if (tag == "emotion_sad")
-        return QColor("#3366CC"); // strong blue
-
-    if (tag == "system")
-        return QColor("#888888"); // strong grey
-
-    return QColor("#999999");     // neutral
-}
 AACEventMetadataScreen::AACEventMetadataScreen(
         const AACConversationRecorder::Event& ev,
         AACAccessibilityManager* aac,
@@ -85,17 +11,10 @@ AACEventMetadataScreen::AACEventMetadataScreen(
     : AACScreenBase(aac, parent)
     , m_event(ev)
 {
-// Determine initial bookmark state
-const auto& events = aac->recorder()->events();
-for (int i = 0; i < events.size(); ++i) {
-    if (&events[i] == &ev) {
-        m_isBookmarked = aac->recorder()->isBookmarked(i);
-        break;
-    }
-}
+    m_isBookmarked = aac->recorder()->isBookmarked(ev.id);
     setScreenTitle(tr("Event Details"));
 
-    auto* root = new QVBoxLayout(this);
+    auto* root = AACPagedArea::fill(this, m_aac);
     root->setSpacing(12);
 root->setContentsMargins(12, 12, 12, 12);
 
@@ -105,7 +24,6 @@ root->setContentsMargins(12, 12, 12, 12);
     m_labelTimestamp = new AACKeyButton(QString(), m_aac, this);
     m_labelTimestamp->setText(tr("Timestamp: %1")
                               .arg(ev.timestamp.toString("hh:mm:ss")));
-    m_labelTimestamp->setAccessibleName(tr("Event timestamp"));
     root->addWidget(m_labelTimestamp);
 
     //
@@ -132,7 +50,6 @@ root->setContentsMargins(12, 12, 12, 12);
 
     m_labelType = new AACKeyButton(QString(), m_aac, this);
     m_labelType->setText(tr("Type: %1").arg(typeText));
-    m_labelType->setAccessibleName(tr("Event type"));
     root->addWidget(m_labelType);
 
     //
@@ -142,7 +59,6 @@ root->setContentsMargins(12, 12, 12, 12);
     m_labelText->setText(tr("Content: %1").arg(ev.text.isEmpty()
                                                ? tr("(none)")
                                                : ev.text));
-    m_labelText->setAccessibleName(tr("Event content"));
     root->addWidget(m_labelText);
 
     //
@@ -158,7 +74,6 @@ root->setContentsMargins(12, 12, 12, 12);
 
     m_labelDirection = new AACKeyButton(QString(), m_aac, this);
     m_labelDirection->setText(tr("Direction: %1").arg(directionText));
-    m_labelDirection->setAccessibleName(tr("Audio direction"));
     root->addWidget(m_labelDirection);
 
 QString icon = semanticIconForTag(ev.semanticTag, ev.emergency);
@@ -176,18 +91,12 @@ m_labelDirection->setText(icon + " " +
     tr("Direction: %1").arg(directionText));
 
 QColor fg = semanticColorForTag(ev.semanticTag, ev.emergency);
-QColor bg = semanticBackgroundForTag(ev.semanticTag, ev.emergency);
 QColor bd = semanticBorderForTag(ev.semanticTag, ev.emergency);
-auto labelStyle = QString(
-    "color: %1; "
-    "background-color: %2; "
-    "border: 2px solid %3; "
-    "border-radius: 6px; "
-    "padding: 6px; "
-    "margin: 2px; "
-    "transition: background-color 150ms ease-in-out; "
-    "AACKeyButton:hover { background-color: %4; }")
-    .arg(fg.name(), bg.name(), bd.name(), bg.lighter(110).name());
+const bool highContrast = m_aac->highContrastEnabled();
+const QString labelStyle = semanticStyle(ev.semanticTag, ev.emergency, highContrast);
+// The icon is only for the eyes
+for (AACKeyButton* label : {m_labelTimestamp, m_labelType, m_labelText, m_labelDirection})
+    label->setAccessibleName(label->text().mid(icon.size() + 1));
 
 m_labelTimestamp->setStyleSheet(labelStyle);
 m_labelType->setStyleSheet(labelStyle);
@@ -204,21 +113,9 @@ m_waveform->setBackgroundColor(Qt::black);
 m_waveform->setStyleSheet(QString("border: 2px solid %1; border-radius: 6px")
                           .arg(bd.name()));
 
-// Example: use event audio samples if available
-if (!ev.audioSamples.isEmpty())
-    m_waveform->setSamples(ev.audioSamples);
-else if (!ev.audioPcm.isEmpty() && ev.audioSampleRate > 0) {
-    QVector<float> samples;
-    const qint16* pcm = reinterpret_cast<const qint16*>(ev.audioPcm.constData());
-    int count = ev.audioPcm.size() / sizeof(qint16);
-    samples.reserve(count);
-    for (int i = 0; i < count; ++i)
-        samples << pcm[i] / 32768.0f;
-    m_waveform->setSamples(samples);
-}
-connect(m_waveform, &AACKeyButton::keyActivated, this, [this]() {
-    emit requestReplayEvent(m_event);
-});
+const QVector<float> samples = m_aac->recorder()->loudness(ev.id, 400);
+m_waveform->setSamples(samples);
+m_waveform->setVisible(!samples.isEmpty());
 
 root->addWidget(m_waveform);
 
@@ -255,20 +152,9 @@ root->addWidget(m_waveform);
     });
     root->addWidget(m_buttonClose);
 
-QString actionStyle = QString(
-    "border: 2px solid #CCCCCC; "
-    "border-radius: 6px; "
-    "padding: 6px; "
-    "margin: 2px; "
-    "transition: background-color 150ms ease-in-out; "
-    "AACKeyButton:hover { "
-        "background-color: #EEEEEE; "
-    "}");
-
 auto* jumpToBookmarkButton = new AACKeyButton(QString(), m_aac, this);
 jumpToBookmarkButton->setText(tr("Jump to this bookmark"));
 jumpToBookmarkButton->setAccessibleName(tr("Jump to this bookmark"));
-jumpToBookmarkButton->setStyleSheet(actionStyle);
 connect(jumpToBookmarkButton, &AACKeyButton::keyActivated, this, [this]() {
     emit requestJumpToEvent(m_event);
 });
@@ -282,13 +168,11 @@ m_bookmarkToggleButton = new AACKeyButton(QString(), m_aac, this);
 
 auto updateBookmarkToggleUI = [this]() {
     if (m_isBookmarked) {
-        m_bookmarkToggleButton->setText("❌ Remove bookmark");
-        m_bookmarkToggleButton->setAccessibleName("Remove bookmark from this event");
-        m_bookmarkToggleButton->setStyleSheet("border: 2px solid #CC4444; border-radius: 6px; padding: 6px;");
+        m_bookmarkToggleButton->setText(QStringLiteral("❌ ") + tr("Remove bookmark"));
+        m_bookmarkToggleButton->setAccessibleName(tr("Remove bookmark from this event"));
     } else {
-        m_bookmarkToggleButton->setText("⭐ Add bookmark");
-        m_bookmarkToggleButton->setAccessibleName("Add bookmark to this event");
-        m_bookmarkToggleButton->setStyleSheet("border: 2px solid #33AA33; border-radius: 6px; padding: 6px;");
+        m_bookmarkToggleButton->setText(QStringLiteral("⭐ ") + tr("Add bookmark"));
+        m_bookmarkToggleButton->setAccessibleName(tr("Add bookmark to this event"));
     }
 };
 
@@ -302,9 +186,6 @@ connect(m_bookmarkToggleButton, &AACKeyButton::keyActivated, this, [this, update
 
 root->addWidget(m_bookmarkToggleButton);
 
-m_buttonReplay->setStyleSheet(actionStyle);
-m_buttonExport->setStyleSheet(actionStyle);
-m_buttonClose->setStyleSheet(actionStyle);
 
     root->addStretch(1);
 }
@@ -316,8 +197,7 @@ QList<QWidget*> AACEventMetadataScreen::interactiveWidgets() const
         m_labelType,
         m_labelText,
         m_labelDirection,
-m_waveform,
-        m_buttonReplay,
+m_buttonReplay,
         m_buttonExport,
         m_buttonClose,
         m_jumpToBookmarkButton,

@@ -64,6 +64,8 @@ set (AAC_SOURCES
   aac/AACFramework.h
   aac/AACInputController.cpp
   aac/AACInputController.h
+  aac/AACSpeechSound.cpp
+  aac/AACSpeechSound.h
   aac/channelinfo.h
   aac/events.h
   aac/backend/AACSoundDevices.cpp
@@ -151,14 +153,21 @@ set (AAC_SOURCES
   aac/ui/AACMessageHistoryItem.h
   aac/ui/AACMessageHistoryViewer.cpp
   aac/ui/AACMessageHistoryViewer.h
+  aac/ui/AACPagedArea.cpp
+  aac/ui/AACPagedArea.h
   aac/ui/AACPredictionEngine.cpp
   aac/ui/AACPredictionEngine.h
   aac/ui/AACPredictiveStrip.cpp
   aac/ui/AACPredictiveStrip.h
+  aac/ui/AACRecordingFile.cpp
+  aac/ui/AACRecordingFile.h
   aac/ui/AACReplayLastNScreen.cpp
   aac/ui/AACReplayLastNScreen.h
+  aac/ui/AACSaveScreen.cpp
+  aac/ui/AACSaveScreen.h
   aac/ui/AACScreenBase.cpp
   aac/ui/AACScreenBase.h
+  aac/ui/AACSemanticLook.h
   aac/ui/AACSemanticTimelineScreen.cpp
   aac/ui/AACSemanticTimelineScreen.h
   aac/ui/AACSettingsScreen.cpp
