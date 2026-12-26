@@ -7,7 +7,10 @@
 #include <QPointer>
 #include <QMetaMethod>
 #include <QApplication>
+#include <QAccessible>
 #include <QPainter>
+#include <QStyle>
+#include <QStyleOptionButton>
 #include <QElapsedTimer>
 #include <QMouseEvent>
 #include <QEnterEvent>
@@ -15,16 +18,19 @@
 AACKeyButton::AACKeyButton(const QString& text,
                            AACAccessibilityManager* aac,
                            QWidget* parent)
-    : QPushButton(text, parent)
+    : QWidget(parent)
     , m_aac(aac)
+    , m_text(text)
 {
     setFocusPolicy(Qt::NoFocus);
+    setAttribute(Qt::WA_Hover); // for ":hover" in stylesheets
+    setSizePolicy(QSizePolicy(QSizePolicy::Minimum, QSizePolicy::Fixed, QSizePolicy::PushButton));
 
     // --- Long‑press timer ---
     m_longPressTimer = new QTimer(this);
     m_longPressTimer->setSingleShot(true);
     connect(m_longPressTimer, &QTimer::timeout, this, [this]() {
-        if (!m_held || !isDown())
+        if (!m_held || !m_down)
             return;
         QPointer<AACKeyButton> self(this);
         m_isLongPressActive = true;
@@ -41,9 +47,6 @@ AACKeyButton::AACKeyButton(const QString& text,
     m_doubleTimer->setSingleShot(true);
     connect(m_doubleTimer, &QTimer::timeout, this, [this]() { activate(); });
 
-    // Every kind of press ends here, once
-    connect(this, &QPushButton::clicked, this, [this]() { handleChosen(); });
-
     // --- Dwell progress subscription ---
     if (m_aac) {
         connect(m_aac->inputController(),
@@ -56,9 +59,109 @@ AACKeyButton::AACKeyButton(const QString& text,
     }
 }
 
+void AACKeyButton::setText(const QString& text)
+{
+    if (m_text == text)
+        return;
+    m_text = text;
+    updateGeometry();
+    update();
+
+    QAccessibleEvent event(this, QAccessible::NameChanged);
+    QAccessible::updateAccessibility(&event);
+}
+
+// What the style and aac-highcontrast.qss need to know to draw this
+void AACKeyButton::fillLook(QStyleOptionButton* look) const
+{
+    look->initFrom(this);
+    look->state |= m_down ? QStyle::State_Sunken : QStyle::State_Raised;
+    if (property("aacOn").toBool())
+        look->state |= QStyle::State_On;
+    look->text = shownWords();
+    look->text.replace('&', "&&"); // Qt would hide a single one, and a key can be "&"
+}
+
+QSize AACKeyButton::sizeFor(const QString& text) const
+{
+    ensurePolished();
+    QStyleOptionButton look;
+    fillLook(&look);
+    look.text = text;
+    look.text.replace('&', "&&");
+    const QSize words = fontMetrics().size(Qt::TextShowMnemonic, text.isEmpty() ? QString("XXXX") : look.text);
+    return style()->sizeFromContents(QStyle::CT_PushButton, &look, words, this);
+}
+
+QSize AACKeyButton::sizeHint() const
+{
+    return sizeFor(longestWords());
+}
+
+QSize AACKeyButton::minimumSizeHint() const
+{
+    // With no room at all, every word gets a line of its own
+    return m_wordWrap ? QSize(sizeFor(wrapWords(longestWords(), fontMetrics(), 0)).width(), sizeHint().height()) : sizeHint();
+}
+
+void AACKeyButton::setWordWrap(bool on)
+{
+    m_wordWrap = on;
+    QSizePolicy policy = sizePolicy();
+    policy.setHorizontalPolicy(on ? QSizePolicy::Preferred : QSizePolicy::Minimum);
+    policy.setVerticalPolicy(on ? QSizePolicy::Minimum : QSizePolicy::Fixed);
+    policy.setHeightForWidth(on);
+    setSizePolicy(policy);
+    updateGeometry();
+}
+
+int AACKeyButton::roomForWords(int width) const
+{
+    // What the borders and padding take up, measured on something wide
+    const QString wide(40, 'M');
+    return width - (sizeFor(wide).width() - fontMetrics().horizontalAdvance(wide));
+}
+
+int AACKeyButton::heightForWidth(int width) const
+{
+    return m_wordWrap ? sizeFor(wrapWords(longestWords(), fontMetrics(), roomForWords(width))).height() : -1;
+}
+
+QString AACKeyButton::wrapWords(const QString& text, const QFontMetrics& font, int width)
+{
+    QString out, line;
+    const QStringList words = text.split(' ');
+    for (const QString& word : words) {
+        const QString longer = line.isEmpty() ? word : line + ' ' + word;
+        if (line.isEmpty() || font.horizontalAdvance(longer) <= width) {
+            line = longer;
+        } else {
+            out += line + '\n';
+            line = word;
+        }
+    }
+    return out + line;
+}
+
+void AACKeyButton::setDown(bool down)
+{
+    if (m_down == down)
+        return;
+    m_down = down;
+    update();
+    if (!down)
+        emit released();
+}
+
 void AACKeyButton::setHighlighted(bool on)
 {
     m_highlighted = on;
+    update();
+}
+
+void AACKeyButton::setHighContrast(bool on)
+{
+    setProperty("aacHighContrast", on); // the prediction strip sets this too
     update();
 }
 
@@ -74,7 +177,7 @@ void AACKeyButton::setDwellProgress(float p)
 }
 void AACKeyButton::enterEvent(QEnterEvent* event)
 {
-    QPushButton::enterEvent(event);
+    QWidget::enterEvent(event);
 
     emit hovered(this);
 
@@ -131,6 +234,7 @@ bool AACKeyButton::finishPress()
     m_longPressTimer->stop();
     m_isLongPressActive = false;
     m_held = false;
+    m_byPointer = false;
     return wasLong;
 }
 
@@ -138,9 +242,10 @@ void AACKeyButton::choose()
 {
     if (!isEnabled() || tooSoon())
         return;
+    cancelHold();
     beginPress();
     finishPress();
-    click();
+    handleChosen();
 }
 
 void AACKeyButton::startHold()
@@ -155,12 +260,12 @@ void AACKeyButton::endHold()
 {
     if (!m_held)
         return;
+    // The long press has done its job, so letting go is not a press as well
     const bool wasLong = finishPress();
+    QPointer<AACKeyButton> self(this);
     setDown(false);
-    if (wasLong)
-        emit released();
-    else
-        click();
+    if (self && !wasLong && isEnabled())
+        handleChosen();
 }
 
 void AACKeyButton::cancelHold()
@@ -169,15 +274,41 @@ void AACKeyButton::cancelHold()
         return;
     finishPress();
     setDown(false);
-    emit released();
 }
 
 void AACKeyButton::hideEvent(QHideEvent* e)
 {
     cancelHold();
-    QPushButton::hideEvent(e);
+    QWidget::hideEvent(e);
 }
 
+void AACKeyButton::changeEvent(QEvent* e)
+{
+    if (e->type() == QEvent::EnabledChange && !isEnabled())
+        cancelHold();
+    else if (e->type() == QEvent::FontChange || e->type() == QEvent::StyleChange)
+        updateGeometry();
+    QWidget::changeEvent(e);
+}
+
+bool AACKeyButton::event(QEvent* e)
+{
+    // A button that is turned off keeps its presses, so nothing behind it gets them
+    if (!isEnabled()) {
+        switch (e->type()) {
+        case QEvent::MouseButtonPress:
+        case QEvent::MouseButtonRelease:
+        case QEvent::MouseButtonDblClick:
+        case QEvent::MouseMove:
+            return true;
+        default:
+            break;
+        }
+    }
+    return QWidget::event(e);
+}
+
+// Every kind of press ends here, once
 void AACKeyButton::handleChosen()
 {
     s_lastPress.start();
@@ -206,39 +337,72 @@ void AACKeyButton::activate()
 
 void AACKeyButton::mousePressEvent(QMouseEvent* e)
 {
-    if (e->button() == Qt::LeftButton && tooSoon()) {
-        e->accept();
+    if (e->button() != Qt::LeftButton) {
+        e->ignore();
         return;
     }
-    QPushButton::mousePressEvent(e);
-    if (e->button() == Qt::LeftButton && isDown())
-        beginPress();
+    e->accept();
+    if (m_held || tooSoon())
+        return;
+    setDown(true);
+    beginPress();
+    m_byPointer = true;
+}
+
+// Sliding off lets go, and sliding back on carries on
+void AACKeyButton::mouseMoveEvent(QMouseEvent* e)
+{
+    if (!m_byPointer) {
+        e->ignore();
+        return;
+    }
+    setDown(rect().contains(e->position().toPoint()));
 }
 
 void AACKeyButton::mouseReleaseEvent(QMouseEvent* e)
 {
-    if (e->button() == Qt::LeftButton && finishPress()) {
-        // The long press has done its job, so letting go is not a press as well
-        setDown(false);
-        emit released();
+    if (e->button() != Qt::LeftButton) {
+        e->ignore();
+        return;
     }
-    QPushButton::mouseReleaseEvent(e);
+    e->accept();
+    if (!m_byPointer)
+        return;
+    if (rect().contains(e->position().toPoint()))
+        endHold();
+    else
+        cancelHold();
 }
 
-void AACKeyButton::paintEvent(QPaintEvent* event)
+void AACKeyButton::paintWords(QPainter& p, const QStyleOptionButton& look)
 {
-    QPushButton::paintEvent(event);
+    QStyleOptionButton words = look;
+    words.rect = style()->subElementRect(QStyle::SE_PushButtonContents, &look, this);
+    style()->drawControl(QStyle::CE_PushButtonLabel, &words, &p, this);
+}
 
+void AACKeyButton::paintEvent(QPaintEvent*)
+{
     QPainter p(this);
+    QStyleOptionButton look;
+    fillLook(&look);
+    if (m_wordWrap)
+        look.text = wrapWords(shownWords(), fontMetrics(), roomForWords(width())).replace('&', "&&");
+    style()->drawControl(QStyle::CE_PushButtonBevel, &look, &p, this);
+    paintWords(p, look);
+
     p.setRenderHint(QPainter::Antialiasing, true);
 
-    QRect r = rect().adjusted(2, 2, -2, -2);
+    // aac-highcontrast.qss leaves 4 pixels above and below a key, then draws its border.
+    // The rings follow that border.
+    const bool highContrast = m_aac && m_aac->highContrastEnabled();
+    const QRect r = highContrast ? rect().adjusted(2, 6, -2, -6) : rect().adjusted(2, 2, -2, -2);
 
     // --- 1. Scanning highlight (amber) ---
     if (m_highlighted) {
         p.save();
         QPen pen(QColor(255, 193, 7)); // amber
-        pen.setWidth(3);
+        pen.setWidth(highContrast ? 5 : 3);
         p.setPen(pen);
         p.setBrush(Qt::NoBrush);
         p.drawRoundedRect(r, 6, 6);
@@ -300,7 +464,8 @@ if (m_semanticPulse) {
         pen.setWidth(4);
         p.setPen(pen);
         p.setBrush(Qt::NoBrush);
-        p.drawRoundedRect(r.adjusted(1, 1, -1, -1), 6, 6);
+        const int inset = highContrast ? 5 : 1; // inside the border, so AACFocus still shows
+        p.drawRoundedRect(r.adjusted(inset, inset, -inset, -inset), 6, 6);
         p.restore();
     }
 }

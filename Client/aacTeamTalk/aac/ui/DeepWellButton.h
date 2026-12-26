@@ -1,13 +1,13 @@
 #pragma once
 
-#include <QPushButton>
+#include "AACKeyButton.h"
 #include <QElapsedTimer>
 #include <QTimer>
 
-class DeepWellButton : public QPushButton {
+class DeepWellButton : public AACKeyButton {
     Q_OBJECT
 public:
-    explicit DeepWellButton(const QString& text, QWidget* parent = nullptr);
+    explicit DeepWellButton(const QString& text, AACAccessibilityManager* aac, QWidget* parent = nullptr);
 
     void setHoldDurationMs(int ms);
 

@@ -182,7 +182,7 @@ AACSpeechVoiceBlock::AACSpeechVoiceBlock(AACAccessibilityManager *aac, QWidget *
 
     connect(m_voiceCombo, SIGNAL(currentIndexChanged(int)),
             this, SLOT(onVoiceComboChanged(int)));
-    connect(m_recheckButton, &AACKeyButton::clicked,
+    connect(m_recheckButton, &AACKeyButton::keyActivated,
             this, &AACSpeechVoiceBlock::onRecheckClicked);
 }
 
@@ -292,10 +292,10 @@ AACSpeechShapingBlock::AACSpeechShapingBlock(AACAccessibilityManager *aac, QWidg
     connect(m_pitchSlider, SIGNAL(valueChanged(int)), this, SLOT(onSliderChanged()));
     connect(m_volumeSlider,SIGNAL(valueChanged(int)), this, SLOT(onSliderChanged()));
 
-    connect(m_previewButton,       &AACKeyButton::clicked, this, &AACSpeechShapingBlock::onPreviewClicked);
-    connect(m_previewSlowButton,   &AACKeyButton::clicked, this, &AACSpeechShapingBlock::onPreviewSpeedClicked);
-    connect(m_previewMediumButton, &AACKeyButton::clicked, this, &AACSpeechShapingBlock::onPreviewSpeedClicked);
-    connect(m_previewFastButton,   &AACKeyButton::clicked, this, &AACSpeechShapingBlock::onPreviewSpeedClicked);
+    connect(m_previewButton,       &AACKeyButton::keyActivated, this, &AACSpeechShapingBlock::onPreviewClicked);
+    connect(m_previewSlowButton,   &AACKeyButton::keyActivated, this, &AACSpeechShapingBlock::onPreviewSpeedClicked);
+    connect(m_previewMediumButton, &AACKeyButton::keyActivated, this, &AACSpeechShapingBlock::onPreviewSpeedClicked);
+    connect(m_previewFastButton,   &AACKeyButton::keyActivated, this, &AACSpeechShapingBlock::onPreviewSpeedClicked);
 }
 
 void AACSpeechShapingBlock::setRate(int v)   { m_rateSlider->setValue(v); }
@@ -463,11 +463,11 @@ AACSpeechPhrasesBlock::AACSpeechPhrasesBlock(AACAccessibilityManager *aac, QWidg
     layout->addWidget(m_emergencyHelpBtn);
     layout->addWidget(m_emergencyDangerBtn);
 
-    connect(m_identityBtn,        &AACKeyButton::clicked, this, &AACSpeechPhrasesBlock::onIdentityPhraseClicked);
-    connect(m_assistBtn,          &AACKeyButton::clicked, this, &AACSpeechPhrasesBlock::onAssistPhraseClicked);
-    connect(m_waitBtn,            &AACKeyButton::clicked, this, &AACSpeechPhrasesBlock::onPleaseWaitPhraseClicked);
-    connect(m_emergencyHelpBtn,   &AACKeyButton::clicked, this, &AACSpeechPhrasesBlock::onEmergencyHelpClicked);
-    connect(m_emergencyDangerBtn, &AACKeyButton::clicked, this, &AACSpeechPhrasesBlock::onEmergencyDangerClicked);
+    connect(m_identityBtn,        &AACKeyButton::keyActivated, this, &AACSpeechPhrasesBlock::onIdentityPhraseClicked);
+    connect(m_assistBtn,          &AACKeyButton::keyActivated, this, &AACSpeechPhrasesBlock::onAssistPhraseClicked);
+    connect(m_waitBtn,            &AACKeyButton::keyActivated, this, &AACSpeechPhrasesBlock::onPleaseWaitPhraseClicked);
+    connect(m_emergencyHelpBtn,   &AACKeyButton::keyActivated, this, &AACSpeechPhrasesBlock::onEmergencyHelpClicked);
+    connect(m_emergencyDangerBtn, &AACKeyButton::keyActivated, this, &AACSpeechPhrasesBlock::onEmergencyDangerClicked);
 }
 
 void AACSpeechPhrasesBlock::onIdentityPhraseClicked()
@@ -531,7 +531,7 @@ AACSpeechHistoryRecoveryBlock::AACSpeechHistoryRecoveryBlock(AACAccessibilityMan
             this, &AACSpeechHistoryRecoveryBlock::onLockChanged);
     connect(m_lockTimerCombo, SIGNAL(currentIndexChanged(int)),
             this, SLOT(onLockTimerChanged(int)));
-    connect(m_recoverButton, &AACKeyButton::clicked,
+    connect(m_recoverButton, &AACKeyButton::keyActivated,
             this, &AACSpeechHistoryRecoveryBlock::onRecoverClicked);
 }
 
@@ -611,10 +611,10 @@ AACSpeechExportBlock::AACSpeechExportBlock(AACAccessibilityManager *aac, QWidget
     layout->addWidget(m_snapshotButton);
     layout->addWidget(m_qrButton);
 
-    connect(m_exportButton,   &AACKeyButton::clicked, this, &AACSpeechExportBlock::onExportClicked);
-    connect(m_importButton,   &AACKeyButton::clicked, this, &AACSpeechExportBlock::onImportClicked);
-    connect(m_snapshotButton, &AACKeyButton::clicked, this, &AACSpeechExportBlock::onSnapshotClicked);
-    connect(m_qrButton,       &AACKeyButton::clicked, this, &AACSpeechExportBlock::onQrClicked);
+    connect(m_exportButton,   &AACKeyButton::keyActivated, this, &AACSpeechExportBlock::onExportClicked);
+    connect(m_importButton,   &AACKeyButton::keyActivated, this, &AACSpeechExportBlock::onImportClicked);
+    connect(m_snapshotButton, &AACKeyButton::keyActivated, this, &AACSpeechExportBlock::onSnapshotClicked);
+    connect(m_qrButton,       &AACKeyButton::keyActivated, this, &AACSpeechExportBlock::onQrClicked);
 }
 
 void AACSpeechExportBlock::onExportClicked()
@@ -712,7 +712,7 @@ AACSpeechResetBlock::AACSpeechResetBlock(AACAccessibilityManager *aac, QWidget *
     m_resetButton = new AACKeyButton(tr("AAC-safe reset"), m_aac, this);
     layout->addWidget(m_resetButton);
 
-    connect(m_resetButton, &AACKeyButton::clicked,
+    connect(m_resetButton, &AACKeyButton::keyActivated,
             this, &AACSpeechResetBlock::onResetClicked);
 }
 

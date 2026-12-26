@@ -5,7 +5,11 @@
 #include "AACFramework.h"
 
 #include <QEnterEvent>
+#include <QMouseEvent>
 #include <QPainter>
+#include <QStyle>
+
+static const int LARGE_HANDLE = 44;
 
 AACSlider::AACSlider(Qt::Orientation ori,
                      AACAccessibilityManager* aac,
@@ -44,9 +48,60 @@ void AACSlider::enterEvent(QEnterEvent* event)
     }
 }
 
+void AACSlider::slideTo(int x)
+{
+    setValue(QStyle::sliderValueFromPosition(minimum(), maximum(), x - LARGE_HANDLE / 2, width() - LARGE_HANDLE,
+                                             layoutDirection() == Qt::RightToLeft));
+}
+
+void AACSlider::mousePressEvent(QMouseEvent* event)
+{
+    if (!drawsItself()) {
+        QSlider::mousePressEvent(event);
+        return;
+    }
+    if (event->button() != Qt::LeftButton)
+        return;
+    setSliderDown(true);
+    slideTo(event->position().toPoint().x());
+}
+
+void AACSlider::mouseMoveEvent(QMouseEvent* event)
+{
+    if (!drawsItself())
+        QSlider::mouseMoveEvent(event);
+    else if (isSliderDown())
+        slideTo(event->position().toPoint().x());
+}
+
+void AACSlider::mouseReleaseEvent(QMouseEvent* event)
+{
+    if (!drawsItself())
+        QSlider::mouseReleaseEvent(event);
+    else if (event->button() == Qt::LeftButton)
+        setSliderDown(false);
+}
+
 void AACSlider::paintEvent(QPaintEvent* event)
 {
-    QSlider::paintEvent(event);
+    if (drawsItself()) {
+        // The text colour always stands out, in high contrast too
+        const QColor colour = palette().color(isEnabled() ? QPalette::Active : QPalette::Disabled, QPalette::WindowText);
+        QColor track = colour;
+        track.setAlpha(110);
+        const int left = QStyle::sliderPositionFromValue(minimum(), maximum(), value(), width() - LARGE_HANDLE,
+                                                         layoutDirection() == Qt::RightToLeft);
+        const int middle = height() / 2;
+        QPainter p(this);
+        p.setRenderHint(QPainter::Antialiasing, true);
+        p.setPen(Qt::NoPen);
+        p.setBrush(track);
+        p.drawRoundedRect(LARGE_HANDLE / 2, middle - 6, width() - LARGE_HANDLE, 12, 6, 6);
+        p.setBrush(colour);
+        p.drawEllipse(left, middle - LARGE_HANDLE / 2, LARGE_HANDLE, LARGE_HANDLE);
+    } else {
+        QSlider::paintEvent(event);
+    }
 
     if (!m_highlighted)
         return;

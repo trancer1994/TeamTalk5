@@ -1,11 +1,13 @@
 #pragma once
 
-#include <QPushButton>
+#include "AACKeyButton.h"
+#include <QIcon>
 #include <QString>
 
 class AACAccessibilityManager;
 
-class AACSymbolButton : public QPushButton {
+// A key that shows a picture with its word underneath
+class AACSymbolButton : public AACKeyButton {
     Q_OBJECT
 public:
     AACSymbolButton(const QString& label,
@@ -14,7 +16,7 @@ public:
                     QWidget* parent = nullptr);
 
 public:
-Q_INVOKABLE void setHighlighted(bool on);
+Q_INVOKABLE void setHighlighted(bool on) override;
 void startDwell();
 void cancelDwell();
 void completeDwell();
@@ -23,12 +25,15 @@ void completeDwell();
 signals:
     void symbolActivated(const QString& label);
 
-private slots:
-    void handleClick();
+protected:
+    void onActivated() override;
+    void paintEvent(QPaintEvent* e) override;
+    void paintWords(QPainter& p, const QStyleOptionButton& look) override;
 
 private:
     float m_dwellProgress = 0.0f;
     AACAccessibilityManager* m_aac = nullptr;
     QString m_label;
     QString m_iconPath;
+    QIcon m_icon;
 };

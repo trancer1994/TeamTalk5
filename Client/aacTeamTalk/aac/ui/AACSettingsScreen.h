@@ -3,6 +3,7 @@
 #include "AACScreenBase.h"
 
 class QVBoxLayout;
+class QBoxLayout;
 class QHBoxLayout;
 class AACComboBox;
 class AACSlider;
@@ -19,6 +20,11 @@ public:
     explicit AACSettingsScreen(AACAccessibilityManager* aac,
                                QWidget* parent = nullptr);
 
+    QString contextualHelp() const override;
+
+protected:
+    bool eventFilter(QObject* watched, QEvent* event) override;
+
 signals:
     void transmitModeChanged(int modeIndex);
     void backRequested();
@@ -34,6 +40,7 @@ private slots:
     void applyPresetEyeGaze();
     void applyPresetSwitch();
     void applyPresetCognitiveLow();
+    void applyPresetSipPuff();
 
     void onGridSizeChanged(int index);
     void onHighlightStyleChanged(int index);
@@ -45,22 +52,46 @@ private:
     void syncFromManager();
     void applyPreset(const AACModeFlags& modes);
 
+    // Fitting every display size
+    struct SettingRow {
+        QBoxLayout* layout;
+        int indent;
+    };
+    QBoxLayout* settingRow(int indent);
+    void arrange();
+    int partOf(QWidget* control) const;
+    QWidget* firstShown() const;
+    void showPart(int part);
+    void stepPart(int step);
+
     // AACScreenAdapter overrides
     QList<QWidget*> interactiveWidgets() const override;
     QList<QWidget*> primaryWidgets() const override;
     QLayout* rootLayout() const override;
 
 private:
-    AACAccessibilityManager* m_aac = nullptr;
-
     QVBoxLayout* m_rootLayout = nullptr;
+    bool m_syncing = false;
+
+    QWidget* m_frame = nullptr; // the space above Back, Up and Down
+    QWidget* m_view = nullptr;  // the part of the page being shown
+    QWidget* m_page = nullptr;  // every setting, in one column
+    QHBoxLayout* m_alwaysThere = nullptr;
+    QVector<SettingRow> m_rows;
+    QVector<int> m_partTops;
+    int m_part = 0;
+    int m_wheel = 0;
+    bool m_arranging = false;
 
     //
     // ACCESS
     //
     AACToggle* m_largeTargets   = nullptr;
+    AACToggle* m_highContrast   = nullptr;
     AACToggle* m_dwell          = nullptr;
     AACToggle* m_scanning       = nullptr;
+    AACToggle* m_stepScanning   = nullptr;
+    AACToggle* m_reduceScanSound = nullptr;
     AACToggle* m_oneHand        = nullptr;
     AACToggle* m_ultraMinimal   = nullptr;
 
@@ -75,6 +106,7 @@ private:
     //
     // FEEDBACK
     //
+    AACToggle* m_feedbackEnabled = nullptr;
     AACToggle* m_auditory       = nullptr;
     AACToggle* m_haptics        = nullptr;
     AACComboBox* m_highlightStyle = nullptr;
@@ -99,7 +131,7 @@ AACToggle* m_autoReconnect = nullptr;
 AACToggle* m_speakIncoming = nullptr;
 AACComboBox* m_transmitMode = nullptr;
     //
-AACComboBox* m_sipPuffTransport;
+AACComboBox* m_sipPuffTransport = nullptr;
     // ACCESS TEST AREA
     //
     QVector<AACKeyButton*> m_testButtons;
@@ -112,6 +144,7 @@ AACComboBox* m_sipPuffTransport;
     AACKeyButton* m_presetSwitch         = nullptr;
     AACKeyButton* m_presetCognitiveLow   = nullptr;
     AACKeyButton* m_presetRecommended    = nullptr;
+    AACKeyButton* m_presetSipPuff        = nullptr;
 
     //
     // NAVIGATION
@@ -119,6 +152,8 @@ AACComboBox* m_sipPuffTransport;
     AACKeyButton* m_resetButton          = nullptr;
     AACKeyButton* m_speechSettingsButton = nullptr;
     AACKeyButton* m_backButton           = nullptr;
+    AACKeyButton* m_upButton             = nullptr;
+    AACKeyButton* m_downButton           = nullptr;
 
     //
     // INTERACTIVE LIST

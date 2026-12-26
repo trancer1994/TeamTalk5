@@ -1,8 +1,8 @@
 #include "ConnectingScreen.h"
+#include "AACKeyButton.h"
 
 #include <QVBoxLayout>
 #include <QLabel>
-#include <QPushButton>
 
 ConnectingScreen::ConnectingScreen(AACAccessibilityManager* aac, QWidget* parent)
     : AACScreenBase(aac, parent)
@@ -14,10 +14,10 @@ ConnectingScreen::ConnectingScreen(AACAccessibilityManager* aac, QWidget* parent
     auto* label = new QLabel(tr("Connecting..."), this);
     layout->addWidget(label);
 
-    m_cancelButton = new QPushButton(tr("Cancel"), this);
+    m_cancelButton = new AACKeyButton(tr("Cancel"), aac, this);
     layout->addWidget(m_cancelButton);
     registerInteractive(m_cancelButton, true);
 
-    connect(m_cancelButton, &QPushButton::clicked,
+    connect(m_cancelButton, &AACKeyButton::keyActivated,
             this, &ConnectingScreen::cancelRequested);
 }

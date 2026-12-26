@@ -193,9 +193,7 @@ void AACSymbolGridScreen::onHighContrastChanged(bool enabled)
     for (auto* b : m_buttons) {
         if (!b) continue;
         b->setProperty("aacHighContrast", enabled);
-        b->style()->unpolish(b);
-        b->style()->polish(b);
-        b->update();
+        b->setHighlighted(AACFocusManager::hasFocus(b));
     }
 }
 void AACSymbolGridScreen::onSymbolClicked(const QString& label)

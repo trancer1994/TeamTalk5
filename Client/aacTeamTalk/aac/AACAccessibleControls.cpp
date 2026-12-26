@@ -1,29 +1,28 @@
 #include "AACAccessibleControls.h"
 #include "AACFocusManager.h"
+#include "AACKeyButton.h"
 #include "AACTextField.h"
 
 #include <QAccessible>
 #include <QAccessibleWidget>
-#include <QPushButton>
-#include <QRegularExpression>
 
 namespace {
 
-// AACToggle keeps its own state, in "aacOn". Other buttons use Qt's.
-bool turnsOnAndOff(const QPushButton* button)
+// AACToggle keeps its state in "aacOn"
+bool turnsOnAndOff(const AACKeyButton* button)
 {
-    return button->property("aacToggle").toBool() || button->isCheckable();
+    return button->property("aacToggle").toBool();
 }
 
-bool isOn(const QPushButton* button)
+bool isOn(const AACKeyButton* button)
 {
-    return button->property("aacToggle").toBool() ? button->property("aacOn").toBool() : button->isChecked();
+    return button->property("aacOn").toBool();
 }
 
 class ButtonDescription : public QAccessibleWidget
 {
 public:
-    explicit ButtonDescription(QPushButton* button)
+    explicit ButtonDescription(AACKeyButton* button)
         : QAccessibleWidget(button, turnsOnAndOff(button) ? QAccessible::CheckBox : QAccessible::Button)
         , m_button(button) {}
 
@@ -33,8 +32,6 @@ public:
         QString t = QAccessibleWidget::text(kind);
         if (kind == QAccessible::Name && t.isEmpty()) {
             t = m_button->text();
-            static const QRegularExpression shortcutMark("&(.)");
-            t.replace(shortcutMark, "\\1");
         }
         return t;
     }
@@ -57,7 +54,7 @@ public:
     QStringList keyBindingsForAction(const QString&) const override { return {}; }
 
 private:
-    QPushButton* m_button;
+    AACKeyButton* m_button;
 };
 
 // The text here is always what the box shows, so a password is only ever dots.
@@ -232,7 +229,7 @@ QAccessibleInterface* describe(const QString&, QObject* object)
     auto* widget = qobject_cast<QWidget*>(object);
     if (!widget)
         return nullptr;
-    if (auto* button = qobject_cast<QPushButton*>(widget))
+    if (auto* button = qobject_cast<AACKeyButton*>(widget))
         return new ButtonDescription(button);
     if (auto* box = qobject_cast<AACTextField*>(widget))
         return new TextBoxDescription(box);

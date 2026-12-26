@@ -151,6 +151,7 @@ bool switchControlScanning = false;
     bool coreSymbolsFirst  = false;
     bool curatedStripDwell = false;
 bool autoReconnect = false;
+bool speakIncomingMessages = true;
 bool helpMode = false;
 
     // Timing
@@ -358,8 +359,10 @@ public:
 AACScreenAdapter* currentScreen() const { return m_currentScreen; }
     void forgetScreen(AACScreenAdapter* screen); // when it closes
 
-private:
+    // Large targets for one control. The keyboard uses this for its own keys.
     void scaleInteractiveWidget(QWidget* w, bool enabled);
+
+private:
     void scaleLayout(QLayout* lay, bool enabled);
 
     AACAccessibilityManager* m_mgr = nullptr;

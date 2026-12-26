@@ -179,6 +179,7 @@ QWidget* AACKeyboardScreen::buildPopupForKey(AACKeyButton* btn)
     popup->setAccessibleName(tr("Other versions of %1").arg(btn->text()));
 
     popup->setStyleSheet(
+        "color: #FFFFFF;"
         "background: #000000;"
         "border: 3px solid #FFFFFF;"
         "padding: 6px;"
@@ -197,6 +198,7 @@ QWidget* AACKeyboardScreen::buildPopupForKey(AACKeyButton* btn)
 
     for (QChar v : variants) {
         auto* opt = new AACKeyButton(QString(v), m_accessibility, popup);
+        opt->setObjectName("popupKey");
         opt->setFixedSize(64, 64);
 
         connect(opt, &AACKeyButton::keyActivated, this, [this, v, popup]() {
@@ -251,6 +253,12 @@ AACKeyboardScreen::AACKeyboardScreen(AACAccessibilityManager* accessibility,
 {
     m_inputController = m_accessibility->inputController(); // shared by the whole app
 
+    m_highContrast = m_accessibility->highContrastEnabled();
+    connect(m_accessibility, &AACAccessibilityManager::highContrastChanged,
+            this, &AACKeyboardScreen::onHighContrastChanged);
+    connect(m_accessibility, &AACAccessibilityManager::modesChanged,
+            this, &AACKeyboardScreen::applyLargeTargets, Qt::QueuedConnection); // after the stylesheet has changed
+
     populateLettersRows();
     populateNumbersRows();
     populateSymbolsRows();
@@ -269,9 +277,6 @@ connect(m_inputController, &AACInputController::activationRequested,
             if (!handleEditingButton(text))
                 handleKeyButtonActivated(text);
         });
-
-connect(m_inputController, &AACInputController::semanticHighlightChanged,
-        this, &AACKeyboardScreen::setSemanticHighlight);
 }
 
 QString AACKeyboardScreen::contextualHelp() const
@@ -374,9 +379,15 @@ m_topRowWidget->setObjectName("topRowWidget");
     // Curated symbol strip (always visible)
     m_curatedStripWidget = new QWidget(this);
 m_curatedStripWidget->setObjectName("curatedStripWidget");
-    m_curatedStripLayout = new QHBoxLayout(m_curatedStripWidget);
-    m_curatedStripLayout->setContentsMargins(4, 0, 4, 0);
+    auto* curatedLines = new QVBoxLayout(m_curatedStripWidget);
+    curatedLines->setContentsMargins(4, 0, 4, 0);
+    curatedLines->setSpacing(4);
+    m_curatedStripLayout = new QHBoxLayout();
     m_curatedStripLayout->setSpacing(4);
+    curatedLines->addLayout(m_curatedStripLayout);
+    m_curatedStripSecondLine = new QHBoxLayout(); // empty unless the symbols are too wide
+    m_curatedStripSecondLine->setSpacing(4);
+    curatedLines->addLayout(m_curatedStripSecondLine);
 
     buildCuratedSymbolStrip();
     m_mainLayout->addWidget(m_curatedStripWidget);
@@ -451,6 +462,8 @@ void AACKeyboardScreen::buildCuratedSymbolStrip()
         return;
 
     // Clear existing
+    placeCuratedSymbols(false);
+    m_curatedKeys.clear();
     QLayoutItem* item = nullptr;
     while ((item = m_curatedStripLayout->takeAt(0)) != nullptr) {
         if (auto* w = item->widget())
@@ -477,6 +490,7 @@ connect(btn, &AACKeyButton::hovered,
 AAC::setSemanticTag(btn, tag);
 AAC::setElementHelp(btn, tr("Symbol: %1").arg(sym));
 m_curatedStripLayout->addWidget(btn);
+m_curatedKeys << btn;
     }
 
     applyVisualSettings();
@@ -595,9 +609,162 @@ void AACKeyboardScreen::rebuildKeyboard()
     case GridMode:    buildGridLayout();    break;
     }
 
+    for (int row = 0; row < m_keyboardGrid->rowCount(); ++row) {
+        QVector<QPointer<AACKeyButton>> keys;
+        for (int col = 0; col < m_keyboardGrid->columnCount(); ++col) {
+            if (QLayoutItem* item = m_keyboardGrid->itemAtPosition(row, col))
+                keys << qobject_cast<AACKeyButton*>(item->widget());
+        }
+        if (!keys.isEmpty())
+            m_keyRows << keys;
+    }
+
+    applyVisualSettings(); // the keys are new
+    applyLargeTargets();
+    if (m_mode != GridMode && keysWidth(false) > width())
+        placeKeys(true);
     m_inputController->setKeyboardLayout(m_keyboardGrid);
     m_accessibility->focusManager()->controlsChanged();
 }
+
+void AACKeyboardScreen::clearKeyboardLayout()
+{
+    if (!m_keyboardGrid)
+        return;
+
+    // Only the letters page has Shift keys, and they are removed below
+    m_shiftButtonLeft = nullptr;
+    m_shiftButtonRight = nullptr;
+    m_keyRows.clear();
+    m_keysSplit = false;
+
+    while (QLayoutItem* item = m_keyboardGrid->takeAt(0)) {
+        if (QWidget* w = item->widget()) {
+            w->hide(); // so AACFocus never moves to a key that is about to go
+            w->deleteLater();
+        }
+        delete item;
+    }
+}
+
+// =====================================================
+//  Fitting the display
+// =====================================================
+
+static int widthOf(const QVector<QPointer<AACKeyButton>>& keys, int from, int to, QVector<int>* columns = nullptr)
+{
+    int total = 0;
+    for (int i = from; i < to; ++i) {
+        const int width = keys.at(i) ? keys.at(i)->sizeHint().width() : 0;
+        total += width + (i > from ? 4 : 0);
+        if (columns) {
+            while (columns->size() <= i - from)
+                columns->append(0);
+            (*columns)[i - from] = qMax(columns->at(i - from), width);
+        }
+    }
+    return total;
+}
+
+// Each column is as wide as its widest key
+int AACKeyboardScreen::keysWidth(bool split) const
+{
+    QVector<int> columns;
+    for (const auto& row : m_keyRows) {
+        const int half = split ? int(row.size() + 1) / 2 : int(row.size());
+        widthOf(row, 0, half, &columns);
+        widthOf(row, half, int(row.size()), &columns);
+    }
+    int total = 8 + 4 * qMax(0, int(columns.size()) - 1);
+    for (int width : columns)
+        total += width;
+    return total;
+}
+
+int AACKeyboardScreen::curatedWidth(bool split) const
+{
+    const int count = int(m_curatedKeys.size());
+    const int half = split ? (count + 1) / 2 : count;
+    return 8 + qMax(widthOf(m_curatedKeys, 0, half), widthOf(m_curatedKeys, half, count));
+}
+
+void AACKeyboardScreen::placeKeys(bool split)
+{
+    m_keysSplit = split;
+    while (QLayoutItem* item = m_keyboardGrid->takeAt(0))
+        delete item; // the keys themselves stay
+    int line = 0;
+    for (const auto& row : std::as_const(m_keyRows)) {
+        const int half = split ? int(row.size() + 1) / 2 : int(row.size());
+        for (int i = 0; i < row.size(); ++i) {
+            if (row.at(i))
+                m_keyboardGrid->addWidget(row.at(i), line + (i < half ? 0 : 1), i < half ? i : i - half);
+        }
+        line += split ? 2 : 1;
+    }
+}
+
+void AACKeyboardScreen::placeCuratedSymbols(bool split)
+{
+    if (split == m_curatedSplit)
+        return;
+    m_curatedSplit = split;
+    const int half = split ? int(m_curatedKeys.size() + 1) / 2 : int(m_curatedKeys.size());
+    for (int i = 0; i < m_curatedKeys.size(); ++i) {
+        AACKeyButton* key = m_curatedKeys.at(i);
+        m_curatedStripLayout->removeWidget(key);
+        m_curatedStripSecondLine->removeWidget(key);
+        (i < half ? m_curatedStripLayout : m_curatedStripSecondLine)->addWidget(key);
+    }
+}
+
+void AACKeyboardScreen::arrangeRows()
+{
+    const bool splitSymbols = curatedWidth(false) > width();
+    // The grid page is already narrow
+    const bool splitKeys = m_mode != GridMode && keysWidth(false) > width();
+    const bool keysMoved = splitKeys != m_keysSplit;
+    if (splitSymbols == m_curatedSplit && !keysMoved)
+        return;
+
+    placeCuratedSymbols(splitSymbols);
+    if (keysMoved)
+        placeKeys(splitKeys);
+
+    // Everything moves at once, so keys never overlap on the way
+    m_curatedStripWidget->layout()->activate();
+    m_keyboardGrid->activate();
+    m_keyboardLayout->activate();
+    m_mainLayout->invalidate();
+    m_mainLayout->activate();
+
+    if (keysMoved) {
+        m_inputController->setKeyboardLayout(m_keyboardGrid); // scanning goes by the lines on the screen
+        m_accessibility->focusManager()->controlsChanged();
+    }
+}
+
+bool AACKeyboardScreen::event(QEvent* e)
+{
+    if (e->type() == QEvent::LayoutRequest)
+        arrangeRows();
+    return QWidget::event(e);
+}
+
+void AACKeyboardScreen::resizeEvent(QResizeEvent* e)
+{
+    QWidget::resizeEvent(e);
+    arrangeRows();
+}
+
+// How narrow the display can be, once every row that can has gone onto two lines
+QSize AACKeyboardScreen::minimumSizeHint() const
+{
+    const int width = qMax(qMax(m_topRowWidget->minimumSizeHint().width(), m_controlRowWidget->minimumSizeHint().width()),
+                           qMax(curatedWidth(true), keysWidth(m_mode != GridMode)));
+    return QSize(width, m_mainLayout->minimumSize().height());
+}
+
 // =====================================================
 //  Layout builders
 // =====================================================
@@ -748,6 +915,42 @@ void AACKeyboardScreen::applyVisualSettings()
     const auto buttons = findChildren<AACKeyButton*>();
     for (AACKeyButton* btn : buttons)
         btn->setHighContrast(m_highContrast);
+}
+
+void AACKeyboardScreen::applyLargeTargets()
+{
+    const bool largeTargets = m_accessibility->modes().largeTargets;
+    const QWidget* predictions = findChild<QWidget*>("predictiveStrip"); // sizes its own words
+    const auto buttons = findChildren<AACKeyButton*>();
+    for (AACKeyButton* btn : buttons) {
+        // Keys in a pop-up keep their own size
+        if (btn->window() == window() && !(predictions && predictions->isAncestorOf(btn)))
+            m_accessibility->layoutEngine()->scaleInteractiveWidget(btn, largeTargets);
+    }
+
+    // aac-highcontrast.qss leaves its own gap above and below every key
+    const int gap = m_highContrast ? 0 : 4;
+    m_topRowLayout->setContentsMargins(4, gap, 4, gap);
+    m_curatedStripWidget->layout()->setSpacing(gap);
+    m_keyboardGrid->setVerticalSpacing(gap);
+    m_controlRowLayout->setContentsMargins(4, gap, 4, gap);
+}
+
+void AACKeyboardScreen::onFreezeStateChanged(bool frozen)
+{
+    m_frozen = frozen;
+}
+
+void AACKeyboardScreen::onHighContrastChanged(bool enabled)
+{
+    m_highContrast = enabled;
+    applyVisualSettings();
+}
+
+void AACKeyboardScreen::setHighContrastEnabled(bool enabled)
+{
+    m_highContrast = enabled;
+    applyVisualSettings();
 }
 
 void AACKeyboardScreen::setPredictions(const QStringList& words)

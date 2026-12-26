@@ -13,6 +13,15 @@ QLabel[aacBlockTitle="true"] {
     padding-bottom: 4px;
 }
 
+/* LARGE TARGETS — bigger words everywhere */
+QLabel[aacLargeTarget="true"], AACKeyButton[aacLargeTarget="true"], QComboBox[aacLargeTarget="true"] {
+    font-size: 30px;
+}
+
+QLabel[aacBlockTitle="true"][aacLargeTarget="true"] {
+    font-size: 36px;
+}
+
 /* AAC ROW SPACING (labels, sliders, combos, toggles) */
 QLabel, QComboBox, QSlider, AACToggle {
     padding-top: 2px;
@@ -24,8 +33,9 @@ QWidget {
     background-color: #000000;
 }
 
-/* BUTTONS — unified size, spacing, and shape */
-QPushButton {
+/* BUTTONS — unified size, spacing, and shape.
+   QPushButton is only for the buttons in Qt's own dialogs, such as "save file" */
+AACKeyButton, QPushButton {
     background-color: #222222;
     border: 3px solid #FFFFFF;
     border-radius: 12px;
@@ -36,12 +46,32 @@ QPushButton {
     margin-bottom: 4px;
 }
 
+/* Back, Up and Down share one row, so big words need the room */
+AACKeyButton[aacSharesRow="true"] {
+    padding: 16px 4px;
+}
+
+/* The keyboard: bigger letters, in keys that are as big as before */
+AACKeyboardScreen AACKeyButton[aacLargeTarget="true"] {
+    padding: 16px 13px;
+    min-width: 32px;
+}
+
 /* BUTTON STATES */
-QPushButton:hover {
+AACKeyButton:hover, QPushButton:hover {
     background-color: #333333;
 }
 
-QPushButton:pressed {
+AACKeyButton:pressed, QPushButton:pressed {
+    background-color: #555555;
+}
+
+/* SWITCHES — green when on. The word On or Off is always there too */
+AACToggle[aacOn="true"] {
+    background-color: #005A00;
+}
+
+AACToggle[aacOn="true"]:pressed {
     background-color: #555555;
 }
 
@@ -72,4 +102,45 @@ QSlider::handle:horizontal {
 AACToggle {
     margin-top: 4px;
     margin-bottom: 4px;
+}
+
+/* AACFocus - the same amber ring that AACKeyButton draws.
+   Less padding makes room for the thicker border, so nothing moves. */
+AACKeyButton[aacFocus="true"] {
+    border: 5px solid #FFC107;
+    padding: 14px 18px;
+}
+
+AACKeyboardScreen AACKeyButton[aacLargeTarget="true"][aacFocus="true"] {
+    padding: 14px 11px;
+}
+
+AACKeyButton[aacSharesRow="true"][aacFocus="true"] {
+    padding: 14px 2px;
+}
+
+QComboBox[aacFocus="true"] {
+    border: 5px solid #FFC107;
+    padding: 3px 7px;
+}
+
+/* The pop-up of other letters - its keys are always 64 pixels, borders and spacing included */
+#popupKey {
+    min-height: 38px;
+}
+
+/* SYMBOLS - black and yellow, with a thicker border on the one with AACFocus */
+AACSymbolButton {
+    background-color: #000000;
+    color: #FFFF00;
+    border: 1px solid #FFFF00;
+}
+
+AACSymbolButton[aacFocus="true"] {
+    border: 3px solid #FFFF00;
+    padding: 14px 18px;
+}
+
+AACSymbolButton[aacDwellActive="true"] {
+    background-color: #333333;
 }

@@ -2,7 +2,7 @@
 
 #include "AACScreenBase.h"
 
-class QPushButton;
+class AACKeyButton;
 
 // Simple connecting screen:
 // - “Connecting…” label
@@ -17,5 +17,5 @@ signals:
     void cancelRequested();
 
 private:
-    QPushButton* m_cancelButton = nullptr;
+    AACKeyButton* m_cancelButton = nullptr;
 };

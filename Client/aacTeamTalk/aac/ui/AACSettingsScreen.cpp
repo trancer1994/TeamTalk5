@@ -5,18 +5,38 @@
 #include "AACToggle.h"
 #include "AACSlider.h"
 #include "AACComboBox.h"
+#include "AACFocusManager.h"
+#include <QWheelEvent>
+#include "backend/BackendAdapter.h"
 #include <QVBoxLayout>
 #include <QHBoxLayout>
 #include <QLabel>
+#include <QScopedValueRollback>
 
 AACSettingsScreen::AACSettingsScreen(AACAccessibilityManager* aac,
                                      QWidget* parent)
-    : AACScreenBase(parent)
-    , m_aac(aac)
+    : AACScreenBase(aac, parent)
 {
     setScreenTitle(tr("AAC Settings"));
 
-    m_rootLayout = new QVBoxLayout();
+    // The settings are on one long page. m_view shows as much of it as fits,
+    // and Back, Up and Down stay below it.
+    auto* screenLayout = new QVBoxLayout(this);
+    screenLayout->setContentsMargins(0, 0, 0, 0);
+    screenLayout->setSpacing(0);
+    m_frame = new QWidget(this);
+    m_frame->setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Expanding);
+    m_frame->installEventFilter(this);
+    screenLayout->addWidget(m_frame, 1);
+    m_view = new QWidget(m_frame);
+    m_page = new QWidget(m_view);
+    m_page->installEventFilter(this);
+    m_alwaysThere = new QHBoxLayout();
+    m_alwaysThere->setContentsMargins(12, 8, 12, 12);
+    m_alwaysThere->setSpacing(12);
+    screenLayout->addLayout(m_alwaysThere);
+
+    m_rootLayout = new QVBoxLayout(m_page);
     m_rootLayout->setContentsMargins(12, 12, 12, 12);
     m_rootLayout->setSpacing(12);
 
@@ -26,7 +46,173 @@ AACSettingsScreen::AACSettingsScreen(AACAccessibilityManager* aac,
     if (m_aac) {
         connect(m_aac, &AACAccessibilityManager::modesChanged,
                 this, &AACSettingsScreen::onModesChanged);
+        if (m_aac->focusManager()) {
+            connect(m_aac->focusManager(), &AACFocusManager::focusChanged, this, [this](QWidget* control) {
+                if (m_page->isAncestorOf(control))
+                    showPart(partOf(control));
+            });
+        }
     }
+}
+
+// ------------------------------------------------------------
+// Fitting every display size
+// ------------------------------------------------------------
+
+QBoxLayout* AACSettingsScreen::settingRow(int indent)
+{
+    auto* row = new QHBoxLayout();
+    m_rows.append({row, indent});
+    return row;
+}
+
+bool AACSettingsScreen::eventFilter(QObject* watched, QEvent* event)
+{
+    if ((watched == m_frame && event->type() == QEvent::Resize)
+        || (watched == m_page && event->type() == QEvent::LayoutRequest)) {
+        arrange();
+    } else if (event->type() == QEvent::Wheel) {
+        m_wheel += static_cast<QWheelEvent*>(event)->angleDelta().y();
+        if (qAbs(m_wheel) >= 120) {
+            const int part = m_part + (m_wheel > 0 ? -1 : 1);
+            m_wheel = 0;
+            if (part >= 0 && part < m_partTops.size())
+                showPart(part);
+        }
+        return true;
+    }
+    return AACScreenBase::eventFilter(watched, event);
+}
+
+// Collects what must not be cut in half. A block's title stays with its first setting.
+static void collectSettings(QLayout* layout, QVector<QRect>& settings, int& titleTop)
+{
+    for (int i = 0; i < layout->count(); ++i) {
+        QLayoutItem* item = layout->itemAt(i);
+        if (item->isEmpty())
+            continue;
+        if (auto* block = qobject_cast<QVBoxLayout*>(item->layout())) {
+            collectSettings(block, settings, titleTop);
+            continue;
+        }
+        QRect place = item->geometry();
+        if (item->widget() && item->widget()->property("aacBlockTitle").toBool()) {
+            if (titleTop < 0)
+                titleTop = place.top();
+            continue;
+        }
+        if (titleTop >= 0)
+            place.setTop(titleTop);
+        titleTop = -1;
+        settings << place;
+    }
+}
+
+// Splits the page into parts that fit the display. A setting is always in the same place
+// in the same part, so people can learn where it is.
+void AACSettingsScreen::arrange()
+{
+    const int width = m_frame->width();
+    const int height = m_frame->height();
+    if (m_arranging || width <= 0 || height <= 0)
+        return;
+    QScopedValueRollback<bool> arranging(m_arranging, true);
+    QWidget* const wasShowing = firstShown();
+
+    // Labels go beside their settings only when every row has room, so all rows match
+    const QMargins margins = m_rootLayout->contentsMargins();
+    int needed = 0;
+    for (const SettingRow& row : std::as_const(m_rows)) {
+        int rowWidth = row.indent;
+        for (int i = 0; i < row.layout->count(); ++i) {
+            QLayoutItem* item = row.layout->itemAt(i);
+            auto* label = qobject_cast<QLabel*>(item->widget());
+            rowWidth += (label ? label->fontMetrics().horizontalAdvance(label->text()) : item->sizeHint().width())
+                + (i ? row.layout->spacing() : 0);
+        }
+        needed = qMax(needed, rowWidth);
+    }
+    const bool narrow = needed > width - margins.left() - margins.right();
+    for (const SettingRow& row : std::as_const(m_rows)) {
+        row.layout->setDirection(narrow ? QBoxLayout::TopToBottom : QBoxLayout::LeftToRight);
+        row.layout->setContentsMargins(narrow ? 0 : row.indent, 0, 0, 0);
+        auto* label = qobject_cast<QLabel*>(row.layout->itemAt(0)->widget());
+        if (label && label->wordWrap() != narrow)
+            label->setWordWrap(narrow);
+    }
+
+    const int pageWidth = qMax(width, m_rootLayout->totalMinimumSize().width());
+    const int pageHeight = m_rootLayout->hasHeightForWidth()
+        ? m_rootLayout->totalHeightForWidth(pageWidth) : m_rootLayout->totalSizeHint().height();
+    m_page->resize(pageWidth, pageHeight);
+    m_rootLayout->activate();
+
+    QVector<QRect> settings;
+    int titleTop = -1;
+    collectSettings(m_rootLayout, settings, titleTop);
+    m_partTops = {0};
+    if (pageHeight > height) {
+        for (const QRect& place : std::as_const(settings)) {
+            if (place.bottom() >= m_partTops.last() + height && place.top() > m_partTops.last())
+                m_partTops << place.top();
+            while (place.bottom() >= m_partTops.last() + height) // taller than the display
+                m_partTops << m_partTops.last() + height;
+        }
+    }
+
+    QWidget* control = m_aac && m_aac->focusManager() ? m_aac->focusManager()->current() : nullptr;
+    if (!control || !m_page->isAncestorOf(control))
+        control = wasShowing;
+    showPart(control ? partOf(control) : 0);
+}
+
+int AACSettingsScreen::partOf(QWidget* control) const
+{
+    const int top = control->mapTo(m_page, QPoint()).y();
+    int part = 0;
+    while (part + 1 < m_partTops.size() && m_partTops.at(part + 1) <= top)
+        ++part;
+    return part;
+}
+
+QWidget* AACSettingsScreen::firstShown() const
+{
+    for (QWidget* control : m_interactive)
+        if (m_page->isAncestorOf(control) && !control->isHidden() && partOf(control) == m_part)
+            return control;
+    return nullptr;
+}
+
+// Nothing slides. The next part starts where this one ends, so no setting shows only partly.
+void AACSettingsScreen::showPart(int part)
+{
+    if (m_partTops.isEmpty())
+        return;
+    m_part = qBound(0, part, int(m_partTops.size()) - 1);
+    const int top = m_partTops.at(m_part);
+    const int bottom = m_part + 1 < m_partTops.size() ? m_partTops.at(m_part + 1) : m_page->height();
+    m_view->setGeometry(0, 0, m_frame->width(), qMin(bottom - top, m_frame->height()));
+    m_page->move(0, -top);
+}
+
+// Up and Down leave AACFocus on the key, so it can be pressed again
+void AACSettingsScreen::stepPart(int step)
+{
+    const int part = m_part + step;
+    QString message;
+    if (part < 0) {
+        message = tr("Top of settings");
+    } else if (part >= m_partTops.size()) {
+        message = tr("Bottom of settings");
+    } else {
+        showPart(part);
+        if (QWidget* first = firstShown()) {
+            auto* button = qobject_cast<AACKeyButton*>(first);
+            message = tr("Showing %1").arg(button && first->accessibleName().isEmpty() ? button->text() : first->accessibleName());
+        }
+    }
+    if (m_aac && m_aac->focusManager())
+        m_aac->focusManager()->announce(message);
 }
 QString AACSettingsScreen::contextualHelp() const
 {
@@ -59,6 +245,12 @@ QLayout* AACSettingsScreen::rootLayout() const
 
 void AACSettingsScreen::buildUI()
 {
+    auto makeToggle = [this](const QString& words) {
+        auto* toggle = new AACToggle(m_aac, this);
+        toggle->setText(words);
+        return toggle;
+    };
+
     //
     // ────────────────────────────────────────────────
     //  ACCESS BLOCK
@@ -72,36 +264,54 @@ void AACSettingsScreen::buildUI()
     accessLabel->setProperty("aacBlockTitle", true);
     accessBlock->addWidget(accessLabel);
 
+    m_largeTargets = makeToggle(tr("Large targets"));
     accessBlock->addWidget(m_largeTargets);
+
+    // High contrast (the look itself is in aac-highcontrast.qss)
+    const QString highContrastHelp = tr("White words on black, with thick borders and big buttons.");
+    m_highContrast = new AACToggle(m_aac, this);
+    m_highContrast->setText(tr("High contrast"));
+    m_highContrast->setAccessibleName(tr("High contrast"));
+    m_highContrast->setAccessibleDescription(highContrastHelp);
+    m_highContrast->setHelpText(highContrastHelp);
+    if (m_aac && m_aac->registry()) {
+        AACElementMetadata md;
+        md.helpText = highContrastHelp;
+        m_aac->registry()->setMetadata(m_highContrast, md);
+    }
+    accessBlock->addWidget(m_highContrast);
+
+    m_dwell = makeToggle(tr("Dwell"));
     accessBlock->addWidget(m_dwell);
 
     // Dwell timing
     accessBlock->addSpacing(4);
-    auto* dwellRow = new QHBoxLayout();
-    dwellRow->addSpacing(32);
+    auto* dwellRow = settingRow(32);
     dwellRow->addWidget(new QLabel(tr("Dwell time (ms)"), this));
     m_dwellTime = new AACSlider(Qt::Horizontal, m_aac, this);
+    m_dwellTime->setAccessibleName(tr("Dwell time (ms)"));
     m_dwellTime->setRange(300, 2000);
     m_dwellTime->setSingleStep(50);
     dwellRow->addWidget(m_dwellTime);
     accessBlock->addLayout(dwellRow);
 
+    m_scanning = makeToggle(tr("Scanning"));
     accessBlock->addWidget(m_scanning);
 
 // Step scanning toggle
-m_stepScanning = new AACToggle(tr("Step scanning (manual)"), this);
+m_stepScanning = makeToggle(tr("Step scanning (manual)"));
 accessBlock->addWidget(m_stepScanning);
 
 // Reduce scanning sound intensity
-m_reduceScanSound = new AACToggle(tr("Reduce scanning sound intensity"), this);
+m_reduceScanSound = makeToggle(tr("Reduce scanning sound intensity"));
 accessBlock->addWidget(m_reduceScanSound);
 
     // Scanning speed
     accessBlock->addSpacing(4);
-    auto* scanRow = new QHBoxLayout();
-    scanRow->addSpacing(32);
+    auto* scanRow = settingRow(32);
     scanRow->addWidget(new QLabel(tr("Scanning speed"), this));
     m_scanningSpeed = new AACSlider(Qt::Horizontal, m_aac, this);
+    m_scanningSpeed->setAccessibleName(tr("Scanning speed"));
     m_scanningSpeed->setRange(1, 10);
     scanRow->addWidget(m_scanningSpeed);
     accessBlock->addLayout(scanRow);
@@ -116,8 +326,7 @@ accessBlock->addWidget(m_reduceScanSound);
 // AUTO-SCAN SPEED
 // ------------------------------------------------------------
 accessBlock->addSpacing(4);
-auto* autoScanRow = new QHBoxLayout();
-autoScanRow->addSpacing(32);
+auto* autoScanRow = settingRow(32);
 autoScanRow->addWidget(new QLabel(tr("Auto-scan speed"), this));
 
 m_autoScanSpeed = new AACSlider(Qt::Horizontal, m_aac, this);
@@ -129,10 +338,8 @@ m_autoScanSpeed->setAccessibleDescription(tr("Adjust how fast automatic scanning
 m_autoScanSpeed->setToolTip(tr("Lower values slow scanning. Higher values speed it up."));
 
 if (m_aac->registry()) {
-    AACMetadata md;
-    md.label = tr("Auto-scan speed");
+    AACElementMetadata md;
     md.helpText = tr("Adjust how fast automatic scanning moves.");
-    md.speechText = tr("Auto-scan speed");
     m_aac->registry()->setMetadata(m_autoScanSpeed, md);
 }
 
@@ -144,8 +351,7 @@ accessBlock->addLayout(autoScanRow);
 // STEP SCANNING SPEED
 // ------------------------------------------------------------
 accessBlock->addSpacing(4);
-auto* stepRow = new QHBoxLayout();
-stepRow->addSpacing(32);
+auto* stepRow = settingRow(32);
 stepRow->addWidget(new QLabel(tr("Step scanning speed"), this));
 
 m_stepScanSpeed = new AACSlider(Qt::Horizontal, m_aac, this);
@@ -157,10 +363,8 @@ m_stepScanSpeed->setAccessibleDescription(tr("Adjust how fast step scanning repe
 m_stepScanSpeed->setToolTip(tr("Controls repeat rate when holding the step switch."));
 
 if (m_aac->registry()) {
-    AACMetadata md;
-    md.label = tr("Step scanning speed");
+    AACElementMetadata md;
     md.helpText = tr("Adjust how fast step scanning repeats when held.");
-    md.speechText = tr("Step scanning speed");
     m_aac->registry()->setMetadata(m_stepScanSpeed, md);
 }
 
@@ -172,8 +376,7 @@ accessBlock->addLayout(stepRow);
 // SIP-AND-PUFF THRESHOLDS
 // ------------------------------------------------------------
 accessBlock->addSpacing(4);
-auto* sipRow = new QHBoxLayout();
-sipRow->addSpacing(32);
+auto* sipRow = settingRow(32);
 sipRow->addWidget(new QLabel(tr("Sip threshold"), this));
 
 m_sipThreshold = new AACSlider(Qt::Horizontal, m_aac, this);
@@ -185,10 +388,8 @@ m_sipThreshold->setAccessibleDescription(tr("Adjust how strong a sip must be to 
 m_sipThreshold->setToolTip(tr("Lower values make sip activation easier."));
 
 if (m_aac->registry()) {
-    AACMetadata md;
-    md.label = tr("Sip threshold");
+    AACElementMetadata md;
     md.helpText = tr("Adjust how strong a sip must be to activate.");
-    md.speechText = tr("Sip threshold");
     m_aac->registry()->setMetadata(m_sipThreshold, md);
 }
 
@@ -200,8 +401,7 @@ accessBlock->addLayout(sipRow);
 // PUFF THRESHOLDS
 // ------------------------------------------------------------
 accessBlock->addSpacing(4);
-auto* puffRow = new QHBoxLayout();
-puffRow->addSpacing(32);
+auto* puffRow = settingRow(32);
 puffRow->addWidget(new QLabel(tr("Puff threshold"), this));
 
 m_puffThreshold = new AACSlider(Qt::Horizontal, m_aac, this);
@@ -213,10 +413,8 @@ m_puffThreshold->setAccessibleDescription(tr("Adjust how strong a puff must be t
 m_puffThreshold->setToolTip(tr("Lower values make puff activation easier."));
 
 if (m_aac->registry()) {
-    AACMetadata md;
-    md.label = tr("Puff threshold");
+    AACElementMetadata md;
     md.helpText = tr("Adjust how strong a puff must be to activate.");
-    md.speechText = tr("Puff threshold");
     m_aac->registry()->setMetadata(m_puffThreshold, md);
 }
 
@@ -228,8 +426,7 @@ accessBlock->addLayout(puffRow);
 // SIP-AND-PUFF SENSITIVITY
 // ------------------------------------------------------------
 accessBlock->addSpacing(4);
-auto* sensRow = new QHBoxLayout();
-sensRow->addSpacing(32);
+auto* sensRow = settingRow(32);
 sensRow->addWidget(new QLabel(tr("Sip/Puff sensitivity"), this));
 
 m_sipPuffSensitivity = new AACSlider(Qt::Horizontal, m_aac, this);
@@ -241,10 +438,8 @@ m_sipPuffSensitivity->setAccessibleDescription(tr("Adjust how responsive sip and
 m_sipPuffSensitivity->setToolTip(tr("Higher values make sip/puff detection more responsive."));
 
 if (m_aac->registry()) {
-    AACMetadata md;
-    md.label = tr("Sip/Puff sensitivity");
+    AACElementMetadata md;
     md.helpText = tr("Adjust how responsive sip and puff detection is.");
-    md.speechText = tr("Sip/Puff sensitivity");
     m_aac->registry()->setMetadata(m_sipPuffSensitivity, md);
 }
 
@@ -256,8 +451,7 @@ accessBlock->addLayout(sensRow);
 // SIP-AND-PUFF HOLD BEHAVIOURS
 // ------------------------------------------------------------
 accessBlock->addSpacing(4);
-auto* holdBehRow = new QHBoxLayout();
-holdBehRow->addSpacing(32);
+auto* holdBehRow = settingRow(32);
 holdBehRow->addWidget(new QLabel(tr("Sip/Puff hold behaviour"), this));
 
 m_sipPuffHold = new AACComboBox(m_aac, this);
@@ -270,10 +464,8 @@ m_sipPuffHold->setAccessibleDescription(tr("Choose what happens when sip or puff
 m_sipPuffHold->setToolTip(tr("Useful for emergency stop or cancel actions."));
 
 if (m_aac->registry()) {
-    AACMetadata md;
-    md.label = tr("Sip/Puff hold behaviour");
+    AACElementMetadata md;
     md.helpText = tr("Choose what happens when sip or puff is held.");
-    md.speechText = tr("Sip/Puff hold behaviour");
     m_aac->registry()->setMetadata(m_sipPuffHold, md);
 }
 
@@ -292,10 +484,8 @@ m_sipPuffCalibrate->setAccessibleDescription(tr("Run calibration to detect sip a
 m_sipPuffCalibrate->setToolTip(tr("Use this to calibrate sip and puff input for best accuracy."));
 
 if (m_aac->registry()) {
-    AACMetadata md;
-    md.label = tr("Calibrate Sip-and-Puff");
+    AACElementMetadata md;
     md.helpText = tr("Run calibration to detect sip and puff strength.");
-    md.speechText = tr("Calibrate Sip-and-Puff");
     m_aac->registry()->setMetadata(m_sipPuffCalibrate, md);
 }
 
@@ -312,10 +502,8 @@ m_sipPuffSettingsButton->setAccessibleDescription(tr("Open detailed sip‑and‑
 m_sipPuffSettingsButton->setToolTip(tr("Open detailed sip‑and‑puff configuration."));
 
 if (m_aac->registry()) {
-    AACMetadata md;
-    md.label = tr("Sip‑and‑Puff Settings");
+    AACElementMetadata md;
     md.helpText = tr("Open detailed sip‑and‑puff configuration.");
-    md.speechText = tr("Sip‑and‑Puff Settings");
     m_aac->registry()->setMetadata(m_sipPuffSettingsButton, md);
 }
 
@@ -325,8 +513,7 @@ accessBlock->addWidget(m_sipPuffSettingsButton);
 // DUAL SWITCH ASSIGNMENT
 // ------------------------------------------------------------
 accessBlock->addSpacing(4);
-auto* dualRow = new QHBoxLayout();
-dualRow->addSpacing(32);
+auto* dualRow = settingRow(32);
 dualRow->addWidget(new QLabel(tr("Dual switch assignment"), this));
 
 m_dualSwitchAssign = new AACComboBox(m_aac, this);
@@ -338,10 +525,8 @@ m_dualSwitchAssign->setAccessibleDescription(tr("Choose which switch moves and w
 m_dualSwitchAssign->setToolTip(tr("Useful for users with asymmetric motor ability."));
 
 if (m_aac->registry()) {
-    AACMetadata md;
-    md.label = tr("Dual switch assignment");
+    AACElementMetadata md;
     md.helpText = tr("Choose which switch moves and which activates.");
-    md.speechText = tr("Dual switch assignment");
     m_aac->registry()->setMetadata(m_dualSwitchAssign, md);
 }
 
@@ -350,27 +535,29 @@ accessBlock->addLayout(dualRow);
 
     // Touch hold delay
     accessBlock->addSpacing(4);
-    auto* holdRow = new QHBoxLayout();
-    holdRow->addSpacing(32);
+    auto* holdRow = settingRow(32);
     holdRow->addWidget(new QLabel(tr("Touch hold delay"), this));
     m_touchHoldDelay = new AACSlider(Qt::Horizontal, m_aac, this);
+    m_touchHoldDelay->setAccessibleName(tr("Touch hold delay"));
     m_touchHoldDelay->setRange(0, 2000);
     holdRow->addWidget(m_touchHoldDelay);
     accessBlock->addLayout(holdRow);
 
+    m_oneHand = makeToggle(tr("One-hand mode"));
     accessBlock->addWidget(m_oneHand);
 
     // One-hand side
     accessBlock->addSpacing(4);
-    auto* oneHandRow = new QHBoxLayout();
-    oneHandRow->addSpacing(32);
+    auto* oneHandRow = settingRow(32);
     oneHandRow->addWidget(new QLabel(tr("One-hand side"), this));
     m_oneHandSide = new AACComboBox(m_aac, this);
+    m_oneHandSide->setAccessibleName(tr("One-hand side"));
     m_oneHandSide->addItem(tr("Left"), 0);
     m_oneHandSide->addItem(tr("Right"), 1);
     oneHandRow->addWidget(m_oneHandSide);
     accessBlock->addLayout(oneHandRow);
 
+    m_ultraMinimal = makeToggle(tr("Ultra-minimal mode"));
     accessBlock->addWidget(m_ultraMinimal);
 
     m_rootLayout->addLayout(accessBlock);
@@ -390,15 +577,18 @@ accessBlock->addLayout(dualRow);
     feedbackLabel->setProperty("aacBlockTitle", true);
     feedbackBlock->addWidget(feedbackLabel);
 
-m_feedbackEnabled = new AACToggle(tr("Feedback enabled"), this);
+m_feedbackEnabled = makeToggle(tr("Feedback enabled"));
 feedbackBlock->addWidget(m_feedbackEnabled);
+    m_auditory = makeToggle(tr("Auditory feedback"));
+    m_haptics  = makeToggle(tr("Haptic feedback"));
     feedbackBlock->addWidget(m_auditory);
     feedbackBlock->addWidget(m_haptics);
 
     feedbackBlock->addSpacing(4);
-    auto* highlightRow = new QHBoxLayout();
+    auto* highlightRow = settingRow(0);
     highlightRow->addWidget(new QLabel(tr("Highlight style"), this));
     m_highlightStyle = new AACComboBox(m_aac, this);
+    m_highlightStyle->setAccessibleName(tr("Highlight style"));
     m_highlightStyle->addItem(tr("Ring"), 0);
     m_highlightStyle->addItem(tr("Glow"), 1);
     m_highlightStyle->addItem(tr("High contrast"), 2);
@@ -423,6 +613,9 @@ feedbackBlock->addWidget(m_feedbackEnabled);
     predictionLabel->setProperty("aacBlockTitle", true);
     predictionBlock->addWidget(predictionLabel);
 
+    m_predictive        = makeToggle(tr("Predictive strip"));
+    m_coreSymbolsFirst  = makeToggle(tr("Core symbols first"));
+    m_curatedStripDwell = makeToggle(tr("Dwell on core symbols"));
     predictionBlock->addWidget(m_predictive);
     predictionBlock->addWidget(m_coreSymbolsFirst);
     predictionBlock->addWidget(m_curatedStripDwell);
@@ -445,9 +638,10 @@ feedbackBlock->addWidget(m_feedbackEnabled);
     layoutBlock->addWidget(layoutLabel);
 
     layoutBlock->addSpacing(4);
-    auto* gridRow = new QHBoxLayout();
+    auto* gridRow = settingRow(0);
     gridRow->addWidget(new QLabel(tr("Grid size"), this));
     m_gridSize = new AACComboBox(m_aac, this);
+    m_gridSize->setAccessibleName(tr("Grid size"));
     m_gridSize->addItem(tr("Large"), 0);
     m_gridSize->addItem(tr("Medium"), 1);
     m_gridSize->addItem(tr("Dense"), 2);
@@ -472,15 +666,17 @@ commLabel->setProperty("aacBlockTitle", true);
 commBlock->addWidget(commLabel);
 
 // Transmit mode row
-auto* txRow = new QHBoxLayout();
+auto* txRow = settingRow(0);
 txRow->addWidget(new QLabel(tr("Transmit mode"), this));
 
 m_transmitMode = new AACComboBox(m_aac, this);
+m_transmitMode->setAccessibleName(tr("Transmit mode"));
 
-auto* spRow = new QHBoxLayout();
+auto* spRow = settingRow(0);
 spRow->addWidget(new QLabel(tr("Sip‑and‑Puff Input"), this));
 
 m_sipPuffTransport = new AACComboBox(m_aac, this);
+m_sipPuffTransport->setAccessibleName(tr("Sip‑and‑Puff Input"));
 m_sipPuffTransport->addItem("Auto‑detect", (int)SipPuffTransport::None);
 m_sipPuffTransport->addItem("HID",         (int)SipPuffTransport::Hid);
 m_sipPuffTransport->addItem("Serial",      (int)SipPuffTransport::Serial);
@@ -491,9 +687,9 @@ m_sipPuffTransport->addItem("Thread",      (int)SipPuffTransport::Thread);
 spRow->addWidget(m_sipPuffTransport);
 commBlock->addLayout(spRow);
 
-m_autoReconnect = new AACToggle(tr("Reconnect automatically"), this);
+m_autoReconnect = makeToggle(tr("Reconnect automatically"));
 commBlock->addWidget(m_autoReconnect);
-m_speakIncoming = new AACToggle(tr("Speak incoming messages"), this);
+m_speakIncoming = makeToggle(tr("Speak incoming messages"));
 commBlock->addWidget(m_speakIncoming);
 
 // Order is AAC‑friendly: simplest → most automatic
@@ -528,7 +724,7 @@ m_rootLayout->addSpacing(12);
         btn->setText(QString::number(i + 1));
         btn->setMinimumSize(80, 80);
         testRow->addWidget(btn);
-        m_interactive.append(btn);
+        m_testButtons.append(btn);
     }
     testBlock->addLayout(testRow);
 
@@ -549,6 +745,11 @@ m_rootLayout->addSpacing(12);
     presetLabel->setProperty("aacBlockTitle", true);
     presetBlock->addWidget(presetLabel);
 
+    m_presetTouch        = new AACKeyButton(tr("Touch"), m_aac, this);
+    m_presetEyeGaze      = new AACKeyButton(tr("Eye-gaze"), m_aac, this);
+    m_presetSwitch       = new AACKeyButton(tr("Switch"), m_aac, this);
+    m_presetCognitiveLow = new AACKeyButton(tr("Cognitive-low"), m_aac, this);
+    m_presetRecommended  = new AACKeyButton(tr("Recommended"), m_aac, this);
     presetBlock->addWidget(m_presetTouch);
     presetBlock->addWidget(m_presetEyeGaze);
     presetBlock->addWidget(m_presetSwitch);
@@ -566,38 +767,56 @@ presetBlock->addWidget(m_presetSipPuff);
     //  NAVIGATION
     // ────────────────────────────────────────────────
     //
+    m_resetButton          = new AACKeyButton(tr("Reset to defaults"), m_aac, this);
+    m_speechSettingsButton = new AACKeyButton(tr("Speech settings…"), m_aac, this);
+    m_backButton           = new AACKeyButton(tr("Back"), m_aac, this);
     m_rootLayout->addWidget(m_resetButton);
     m_rootLayout->addSpacing(8);
     m_rootLayout->addWidget(m_speechSettingsButton);
-    m_rootLayout->addSpacing(8);
-    m_rootLayout->addWidget(m_backButton);
-}
+
+    m_upButton   = new AACKeyButton(tr("Up"), m_aac, this);
+    m_downButton = new AACKeyButton(tr("Down"), m_aac, this);
+    m_upButton->setAccessibleDescription(tr("Shows the settings above."));
+    m_downButton->setAccessibleDescription(tr("Shows the settings below."));
+    for (AACKeyButton* key : {m_backButton, m_upButton, m_downButton}) {
+        key->setMinimumHeight(80);
+        key->setProperty("aacSharesRow", true);
+        m_alwaysThere->addWidget(key, 1);
+    }
 
     //
     // ────────────────────────────────────────────────
     //  INTERACTIVE LIST
     // ────────────────────────────────────────────────
     //
-    m_interactive << m_largeTargets << m_dwell << m_scanning
-              << m_stepScanning << m_reduceScanSound
-<< m_feedbackEnabled
-                  << m_auditory << m_haptics
-                  << m_ultraMinimal << m_oneHand << m_predictive
-                  << m_coreSymbolsFirst << m_curatedStripDwell
-<< m_sipPuffTransport
-<< m_autoScanSpeed << m_stepScanSpeed
-<< m_sipThreshold << m_puffThreshold << m_sipPuffSensitivity
-<< m_sipPuffHold << m_dualSwitchAssign
-<< m_sipPuffCalibrate << m_sipPuffSettingsButton
-                << m_autoReconnect
-<< m_speakIncoming
-                  << m_gridSize << m_highlightStyle
-                  << m_scanningSpeed << m_touchHoldDelay << m_dwellTime
-                  << m_oneHandSide
-                  << m_presetTouch << m_presetEyeGaze << m_presetSwitch
+    // Top to bottom, as they are on the screen, so following AACFocus never jumps about
+    m_interactive << m_largeTargets << m_highContrast << m_dwell << m_dwellTime
+                  << m_scanning << m_stepScanning << m_reduceScanSound
+                  << m_scanningSpeed << m_autoScanSpeed << m_stepScanSpeed
+                  << m_sipThreshold << m_puffThreshold << m_sipPuffSensitivity
+                  << m_sipPuffHold << m_sipPuffCalibrate << m_sipPuffSettingsButton
+                  << m_dualSwitchAssign << m_touchHoldDelay
+                  << m_oneHand << m_oneHandSide << m_ultraMinimal
+                  << m_feedbackEnabled << m_auditory << m_haptics << m_highlightStyle
+                  << m_predictive << m_coreSymbolsFirst << m_curatedStripDwell
+                  << m_gridSize
+                  << m_sipPuffTransport << m_autoReconnect << m_speakIncoming << m_transmitMode;
+    for (AACKeyButton* btn : m_testButtons)
+        m_interactive << btn;
+    m_interactive << m_presetTouch << m_presetEyeGaze << m_presetSwitch
                   << m_presetCognitiveLow << m_presetRecommended << m_presetSipPuff
+                  << m_resetButton << m_speechSettingsButton
+                  << m_backButton << m_upButton << m_downButton;
 
-                  << m_resetButton << m_speechSettingsButton << m_backButton;
+    for (QWidget* control : std::as_const(m_interactive)) {
+        if (auto* list = qobject_cast<AACComboBox*>(control))
+            list->setWordWrap(true);
+        else if (auto* button = qobject_cast<AACKeyButton*>(control); button && !m_testButtons.contains(button))
+            button->setWordWrap(true);
+        // Otherwise the mouse wheel would change a setting on its way past
+        if (!qobject_cast<AACKeyButton*>(control))
+            control->installEventFilter(this);
+    }
 
     //
     // ────────────────────────────────────────────────
@@ -605,6 +824,13 @@ presetBlock->addWidget(m_presetSipPuff);
     // ────────────────────────────────────────────────
     //
     connect(m_largeTargets,   &AACToggle::toggled, this, &AACSettingsScreen::applyToManager);
+    connect(m_highContrast, &AACToggle::toggled, this, [this](bool on) {
+        if (!m_aac || m_syncing)
+            return;
+        AACModeFlags modes = m_aac->modes();
+        modes.highContrast = on;
+        m_aac->setModes(modes);
+    });
     connect(m_dwell,          &AACToggle::toggled, this, &AACSettingsScreen::applyToManager);
     connect(m_scanning,       &AACToggle::toggled, this, &AACSettingsScreen::applyToManager);
 connect(m_stepScanning, &AACToggle::toggled,
@@ -632,7 +858,7 @@ connect(m_speakIncoming, &AACToggle::toggled, this, &AACSettingsScreen::applyToM
 
     connect(m_dwellTime, &AACSlider::valueChanged,
             this, [this](int v) {
-                if (!m_aac)
+                if (!m_aac || m_syncing)
                     return;
                 AACModeFlags m = m_aac->modes();
                 m.dwellTimeMs = v;
@@ -648,21 +874,25 @@ connect(m_transmitMode, &AACComboBox::currentIndexChanged,
             emit transmitModeChanged(index);
         });
 
-    connect(m_presetTouch,        &AACKeyButton::clicked, this, &AACSettingsScreen::applyPresetTouch);
-    connect(m_presetEyeGaze,      &AACKeyButton::clicked, this, &AACSettingsScreen::applyPresetEyeGaze);
-    connect(m_presetSwitch,       &AACKeyButton::clicked, this, &AACSettingsScreen::applyPresetSwitch);
-    connect(m_presetCognitiveLow, &AACKeyButton::clicked, this, &AACSettingsScreen::applyPresetCognitiveLow);
-    connect(m_presetRecommended,  &AACKeyButton::clicked, this, &AACSettingsScreen::applyRecommendedDefaults);
-connect(m_presetSipPuff, &AACKeyButton::clicked,
+    connect(m_presetTouch,        &AACKeyButton::keyActivated, this, &AACSettingsScreen::applyPresetTouch);
+    connect(m_presetEyeGaze,      &AACKeyButton::keyActivated, this, &AACSettingsScreen::applyPresetEyeGaze);
+    connect(m_presetSwitch,       &AACKeyButton::keyActivated, this, &AACSettingsScreen::applyPresetSwitch);
+    connect(m_presetCognitiveLow, &AACKeyButton::keyActivated, this, &AACSettingsScreen::applyPresetCognitiveLow);
+    connect(m_presetRecommended,  &AACKeyButton::keyActivated, this, &AACSettingsScreen::applyRecommendedDefaults);
+connect(m_presetSipPuff, &AACKeyButton::keyActivated,
         this, &AACSettingsScreen::applyPresetSipPuff);
 
-    connect(m_resetButton, &AACKeyButton::clicked, this, &AACSettingsScreen::applyRecommendedDefaults);
+    connect(m_resetButton, &AACKeyButton::keyActivated, this, &AACSettingsScreen::applyRecommendedDefaults);
 
-    connect(m_speechSettingsButton, &AACKeyButton::clicked,
+    connect(m_speechSettingsButton, &AACKeyButton::keyActivated,
             this, &AACSettingsScreen::speechSettingsRequested);
 
-    connect(m_backButton, &AACKeyButton::clicked,
+    connect(m_upButton, &AACKeyButton::keyActivated, this, [this]() { stepPart(-1); });
+    connect(m_downButton, &AACKeyButton::keyActivated, this, [this]() { stepPart(1); });
+    connect(m_backButton, &AACKeyButton::keyActivated,
             this, &AACSettingsScreen::backRequested);
+connect(m_sipPuffTransport, &AACComboBox::currentIndexChanged,
+        this, &AACSettingsScreen::applyToManager);
 connect(m_autoScanSpeed, &AACSlider::valueChanged,
         this, &AACSettingsScreen::applyToManager);
 connect(m_stepScanSpeed, &AACSlider::valueChanged,
@@ -681,12 +911,12 @@ connect(m_sipPuffHold, &AACComboBox::currentIndexChanged,
 connect(m_dualSwitchAssign, &AACComboBox::currentIndexChanged,
         this, &AACSettingsScreen::applyToManager);
 
-connect(m_sipPuffCalibrate, &AACKeyButton::clicked,
+connect(m_sipPuffCalibrate, &AACKeyButton::keyActivated,
         this, [this]() {
             // TODO: hook into your calibration routine
         });
 
-connect(m_sipPuffSettingsButton, &AACKeyButton::clicked,
+connect(m_sipPuffSettingsButton, &AACKeyButton::keyActivated,
         this, &AACSettingsScreen::sipPuffSettingsRequested);
 }
 
@@ -705,7 +935,11 @@ void AACSettingsScreen::syncFromManager()
 
 void AACSettingsScreen::onModesChanged(const AACModeFlags& modes)
 {
+    // Showing the settings must not send them back half way through
+    QScopedValueRollback<bool> syncing(m_syncing, true);
+
     m_largeTargets->setChecked(modes.largeTargets);
+    m_highContrast->setChecked(modes.highContrast);
     m_dwell->setChecked(modes.dwell);
     m_scanning->setChecked(modes.scanning);
     m_stepScanning->setChecked(modes.stepScanning);
@@ -742,10 +976,11 @@ m_dualSwitchAssign->setCurrentIndex(modes.dualSwitchAssignment);
 
 void AACSettingsScreen::applyToManager()
 {
-    if (!m_aac)
+    if (!m_aac || m_syncing)
         return;
 
-    AACModeFlags modes = m_aac->modes();
+    const AACModeFlags before = m_aac->modes();
+    AACModeFlags modes = before;
     modes.largeTargets      = m_largeTargets->isChecked();
     modes.dwell             = m_dwell->isChecked();
     modes.scanning          = m_scanning->isChecked();
@@ -775,6 +1010,17 @@ modes.sipPuffSensitivity = m_sipPuffSensitivity->value();
 modes.sipPuffHoldBehaviour = m_sipPuffHold->currentIndex();
 modes.dualSwitchAssignment = m_dualSwitchAssign->currentIndex();
 
+    // Dwell, scanning and sip-and-puff can't be on together. The one just turned on
+    // wins, or its switch would go straight back off.
+    if (modes.dwell && !before.dwell) {
+        modes.scanning = false;
+        modes.stepScanning = false;
+        modes.sipPuffTransport = SipPuffTransport::None;
+    } else if ((modes.scanning && !before.scanning) || (modes.stepScanning && !before.stepScanning)) {
+        modes.dwell = false;
+        modes.sipPuffTransport = SipPuffTransport::None;
+    }
+
     m_aac->setModes(modes);
 }
 
@@ -783,8 +1029,13 @@ void AACSettingsScreen::applyPreset(const AACModeFlags& modes)
     if (!m_aac)
         return;
 
-    m_aac->setModes(modes);
-    onModesChanged(modes);
+    // A preset is about how someone presses keys. It must not take away the
+    // high contrast that they need to see them.
+    AACModeFlags chosen = modes;
+    chosen.highContrast = m_aac->modes().highContrast;
+
+    m_aac->setModes(chosen);
+    onModesChanged(m_aac->modes());
 }
 
 void AACSettingsScreen::applyRecommendedDefaults()
@@ -857,7 +1108,7 @@ void AACSettingsScreen::applyPresetSipPuff()
     // Sip‑and‑Puff is a binary activation modality.
     // It is NOT scanning, NOT dwell, NOT eye‑gaze.
     //
-    modes.sipPuffTransport = SipPuffTransport::AutoDetect;
+    modes.sipPuffTransport = SipPuffTransport::None; // "Auto‑detect" in the list
     modes.scanning         = false;
     modes.stepScanning     = false;
     modes.dwell            = false;

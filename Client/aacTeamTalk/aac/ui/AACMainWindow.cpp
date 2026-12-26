@@ -36,7 +36,9 @@
 #include "AACFocusManager.h"
 #include "serverservice.h"
 
+#include <QApplication>
 #include <QCloseEvent>
+#include <QFile>
 
 AACMainWindow::AACMainWindow(AACFramework* framework,
                        BackendAdapter* backend,
@@ -63,6 +65,10 @@ AACMainWindow::AACMainWindow(AACFramework* framework,
         if (m_aac->modes().helpMode && !m_skipNextContextualHelp)
             speakContextualHelp();
     });
+
+    applyHighContrast(m_aac->highContrastEnabled());
+    connect(m_aac, &AACAccessibilityManager::highContrastChanged,
+            this, &AACMainWindow::applyHighContrast);
 
     m_central = new QWidget(this);
     setCentralWidget(m_central);
@@ -92,6 +98,18 @@ AACMainWindow::AACMainWindow(AACFramework* framework,
 }
 
 AACMainWindow::~AACMainWindow() = default;
+
+// Every high contrast colour is in aac-highcontrast.qss, which covers the whole app
+void AACMainWindow::applyHighContrast(bool on)
+{
+    QString styles;
+    if (on) {
+        QFile file(":/aac/ui/aac-highcontrast.qss");
+        if (file.open(QFile::ReadOnly))
+            styles = QString::fromUtf8(file.readAll());
+    }
+    qApp->setStyleSheet(styles);
+}
 
 void AACMainWindow::createScreens()
 {

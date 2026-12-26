@@ -97,7 +97,7 @@ if (m_core.dwellEnabled &&
         if (auto* btn = qobject_cast<AACKeyButton*>(w))
             btn->choose();
         else if (w && focus() && focus()->current() == w)
-            focus()->choose(); // a symbol
+            focus()->choose(); // anything else, such as a text box or a list
     };
 
     m_core.onActivationRequested = [this](AACNode* node) {
@@ -389,7 +389,8 @@ void AACInputController::rebuildCoreLayout(QGridLayout* grid,
             for (int c = 0; c < cols; ++c) {
                 if (auto* item = grid->itemAtPosition(r, c)) {
                     if (auto* w = item->widget()) {
-                        if (auto* btn = qobject_cast<AACKeyButton*>(w)) {
+                        auto* btn = qobject_cast<AACKeyButton*>(w);
+                        if (btn && !qobject_cast<AACSymbolButton*>(w)) { // symbols are added below
                             AACNode* node = widgetToNode(btn);
                             rowNodes.append(node);
                         }

@@ -61,8 +61,12 @@ m_rootLayout->addWidget(predContainer);
 m_semanticLabel = new QLabel(this);
 m_semanticLabel->setVisible(false);
 m_semanticLabel->setStyleSheet(
-    "font-size: 16px; color: #555; padding-left: 4px;"
+    "font-size: 16px; padding-left: 4px;"
 );
+// The colour is not in the stylesheet above, so that aac-highcontrast.qss can change it
+QPalette semanticColor = m_semanticLabel->palette();
+semanticColor.setColor(QPalette::WindowText, QColor("#555555"));
+m_semanticLabel->setPalette(semanticColor);
 m_rootLayout->addWidget(m_semanticLabel);
 m_semanticLabel->setAccessibleName("Semantic context");
 m_semanticLabel->setAccessibleDescription("Shows the meaning category of the word under the cursor.");
@@ -72,8 +76,11 @@ m_semanticLabel->setFocusPolicy(Qt::NoFocus);
 m_cursorSemanticLabel = new QLabel(this);
 m_cursorSemanticLabel->setVisible(false);
 m_cursorSemanticLabel->setStyleSheet(
-    "font-size: 14px; color: #666; padding-left: 4px;"
+    "font-size: 14px; padding-left: 4px;"
 );
+QPalette cursorColor = m_cursorSemanticLabel->palette();
+cursorColor.setColor(QPalette::WindowText, QColor("#666666"));
+m_cursorSemanticLabel->setPalette(cursorColor);
 m_rootLayout->addWidget(m_cursorSemanticLabel);
 m_cursorSemanticLabel->setAccessibleName("Editing indicator");
 m_cursorSemanticLabel->setAccessibleDescription("Shows which word you are currently editing.");

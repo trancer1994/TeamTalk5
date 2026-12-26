@@ -100,11 +100,25 @@ void AACToggle::requestToggle(bool targetState)
     emit dialogRequested(targetState);
 }
 
+// Only for looking at. Screen readers get the name and the state separately.
+QString AACToggle::shownWords() const
+{
+    return m_checked ? tr("%1: On").arg(text()) : tr("%1: Off").arg(text());
+}
+
+QString AACToggle::longestWords() const
+{
+    const QString on = tr("%1: On").arg(text());
+    const QString off = tr("%1: Off").arg(text());
+    return fontMetrics().horizontalAdvance(on) > fontMetrics().horizontalAdvance(off) ? on : off;
+}
+
 void AACToggle::applyVisualState()
 {
     setProperty("aacOn", m_checked);
     style()->unpolish(this);
     style()->polish(this);
+    update();
 }
 
 void AACToggle::playFeedbackOnConfirm(bool newState)

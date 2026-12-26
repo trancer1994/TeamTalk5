@@ -35,6 +35,8 @@ public:
     void setText(const QString& text);
     void updateCursorContext(int cursorPosition, const QString& text);
     void setPredictions(const QStringList& words);
+    QString contextualHelp() const;
+    QSize minimumSizeHint() const override;
 
     enum CursorPlacementMode {
         CursorAfterSpace,         // Proloquo style
@@ -91,6 +93,23 @@ protected:
     void buildNumbersLayout();
     void buildSymbolsLayout();
     void buildGridLayout();
+    void rebuildKeyboard();
+    void clearKeyboardLayout();
+
+    // Rows that are too wide for the display go onto two lines, in the same order
+    bool event(QEvent* e) override;
+    void resizeEvent(QResizeEvent* e) override;
+    void arrangeRows();
+    void placeKeys(bool split);
+    void placeCuratedSymbols(bool split);
+    int keysWidth(bool split) const;
+    int curatedWidth(bool split) const;
+
+    // Mode keys
+    void handleModeLetters();
+    void handleModeNumbers();
+    void handleModeSymbols();
+    void handleModeGrid();
 
     // Keyboard content population
     void populateLettersRows();
@@ -121,11 +140,13 @@ protected:
 
     // Highlight helpers
     QString currentTokenAtCursor() const;
+    QString previousToken(int cursorPos) const;
     void replaceTokenAtCursor(const QString& replacement);
     void predictionChosen(const QString& word);
 
     // Visual settings
     void applyVisualSettings();
+    void applyLargeTargets();
 
     // Keyboard navigation via arrow keys
     void keyPressEvent(QKeyEvent* e) override;
@@ -139,6 +160,7 @@ private:
     QVBoxLayout* m_mainLayout = nullptr;
     QHBoxLayout* m_topRowLayout = nullptr;
     QHBoxLayout* m_curatedStripLayout = nullptr;
+    QHBoxLayout* m_curatedStripSecondLine = nullptr;
     QVBoxLayout* m_keyboardLayout = nullptr;
     QHBoxLayout* m_controlRowLayout = nullptr;
     QHBoxLayout* m_predictiveLayout = nullptr;
@@ -150,6 +172,10 @@ private:
     PredictiveStrip* m_predictiveStrip = nullptr;
 
     QGridLayout* m_keyboardGrid = nullptr;
+    QVector<QVector<QPointer<AACKeyButton>>> m_keyRows; // this page's rows before any are split
+    QVector<QPointer<AACKeyButton>> m_curatedKeys;
+    bool m_keysSplit = false;
+    bool m_curatedSplit = false;
 
     // Buttons
     AACKeyButton* m_lettersModeButton = nullptr;

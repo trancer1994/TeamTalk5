@@ -1,7 +1,7 @@
 #include "AACFocusManager.h"
+#include "AACKeyButton.h"
 #include "AACTextField.h"
 
-#include <QAbstractButton>
 #include <QAccessible>
 #include <QAbstractSlider>
 #include <QApplication>
@@ -179,7 +179,7 @@ QList<QWidget*> AACFocusManager::controlsIn(QWidget* root)
         auto* widget = qobject_cast<QWidget*>(child);
         if (!widget || widget->isWindow())
             continue;
-        if (qobject_cast<QAbstractButton*>(widget) || qobject_cast<QComboBox*>(widget)
+        if (qobject_cast<AACKeyButton*>(widget) || qobject_cast<QComboBox*>(widget)
             || widget->inherits("QSlider") || widget->inherits("AACMessageLog") || textBox(widget))
             controls << widget;
         else
@@ -545,8 +545,6 @@ void AACFocusManager::press(QWidget* control)
         return;
     if (control->metaObject()->indexOfMethod("choose()") >= 0)
         QMetaObject::invokeMethod(control, "choose", Qt::DirectConnection);
-    else if (auto* button = qobject_cast<QAbstractButton*>(control))
-        button->click();
 }
 
 void AACFocusManager::stopHolding(const char* how)

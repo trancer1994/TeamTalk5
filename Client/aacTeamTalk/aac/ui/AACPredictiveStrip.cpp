@@ -23,8 +23,12 @@ setFocusPolicy(Qt::NoFocus);
 m_semanticPreviewLabel = new QLabel(this);
 m_semanticPreviewLabel->setVisible(false);
 m_semanticPreviewLabel->setStyleSheet(
-    "font-size: 20px; padding: 4px; color: #444;"
+    "font-size: 20px; padding: 4px;"
 );
+// Not in the stylesheet above, so that aac-highcontrast.qss can change it
+QPalette previewColor = m_semanticPreviewLabel->palette();
+previewColor.setColor(QPalette::WindowText, QColor("#444444"));
+m_semanticPreviewLabel->setPalette(previewColor);
 
 m_layout->addWidget(m_semanticPreviewLabel);
 
@@ -44,8 +48,16 @@ void PredictiveStrip::setManager(AACAccessibilityManager* mgr)
     connect(m_mgr, &AACAccessibilityManager::largeTargetsChanged,
             this, [this](bool){ debouncedUpdate(); });
 
+    // The keys are made again, because their colours are set as they are made
     connect(m_mgr, &AACAccessibilityManager::highContrastChanged,
-            this, [this](bool){ debouncedUpdate(); });
+            this, [this](bool){
+                for (AACKeyButton* btn : m_buttons) {
+                    btn->hide();
+                    btn->deleteLater();
+                }
+                clear();
+                debouncedUpdate();
+            });
 
     connect(m_mgr, &AACAccessibilityManager::dwellChanged,
             this, [this](bool){ debouncedUpdate(); });
@@ -198,18 +210,22 @@ connect(btn, &AACKeyButton::focused,
             }
         });
 
-            connect(btn, &QPushButton::clicked,
+            connect(btn, &AACKeyButton::keyActivated,
                     this, [this, word]() {
             //
             // #6 — VISUAL FLASH (instant)
             //
+            const bool highContrast = m_mgr && m_mgr->highContrastEnabled();
             QString originalStyle = btn->styleSheet();
-            btn->setStyleSheet(originalStyle +
-                "AACKeyButton { background-color: #d0ffd0; }");
+            if (!highContrast) { // aac-highcontrast.qss shows the press in high contrast
+                btn->setStyleSheet(originalStyle +
+                    "AACKeyButton { background-color: #d0ffd0; }");
 
-            QTimer::singleShot(120, this, [btn, originalStyle]() {
-                btn->setStyleSheet(originalStyle);
-            });
+                // Stops if the key is deleted first
+                QTimer::singleShot(120, btn, [btn, originalStyle]() {
+                    btn->setStyleSheet(originalStyle);
+                });
+            }
 
 
             //
@@ -295,6 +311,12 @@ void PredictiveStrip::applyAACProperties(AACKeyButton* btn)
 
 void PredictiveStrip::applyConfidenceStyling(AACKeyButton* btn, float conf, float semanticWeight)
 {
+    // aac-highcontrast.qss sets every colour in high contrast
+    if (m_mgr && m_mgr->highContrastEnabled()) {
+        btn->setStyleSheet(QString());
+        return;
+    }
+
     // Base shade from confidence
     int shade = 232 - static_cast<int>(conf * 24);
 

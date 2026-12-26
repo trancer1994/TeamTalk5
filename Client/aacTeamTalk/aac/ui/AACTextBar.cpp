@@ -64,8 +64,8 @@ void AACTextBar::connectSignals()
 {
 connect(m_edit, &AACTextField::cursorMoved, this, &AACTextBar::cursorMoved);
 connect(m_edit, &AACTextField::textChanged, this, &AACTextBar::textChanged);
-connect(m_speakBtn, &AACKeyButton::clicked, this, &AACTextBar::onSpeak);
-connect(m_stopBtn, &AACKeyButton::clicked, this, &AACTextBar::onStop);
+connect(m_speakBtn, &AACKeyButton::keyActivated, this, &AACTextBar::onSpeak);
+connect(m_stopBtn, &AACKeyButton::keyActivated, this, &AACTextBar::onStop);
 connect(m_edit, &AACTextField::textEdited, this, &AACTextBar::textEdited);
 connect(m_edit, &AACTextField::enterPressed, this, &AACTextBar::enterPressed);
 connect(m_edit, &AACTextField::typed, this, &AACTextBar::onTyped);

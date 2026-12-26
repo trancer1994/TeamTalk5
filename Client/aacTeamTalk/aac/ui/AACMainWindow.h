@@ -77,6 +77,7 @@ protected:
     void keyPressEvent(QKeyEvent* e) override;
 
 private:
+void applyHighContrast(bool on);
 void onSendToChannel(const AACMessage& msg);
 bool finishSending(bool sent, const AACMessage& msg);
 void onAACMessageReceived(const AACMessage& aac);

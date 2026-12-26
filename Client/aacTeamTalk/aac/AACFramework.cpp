@@ -2,6 +2,8 @@
 #include "AACFocusManager.h"
 #include "AACInputController.h"
 #include "AACKeyButton.h"
+#include "AACComboBox.h"
+#include "AACSlider.h"
 #include "AACElementRegistry.h"
 #include "AACEarconRouter.h"
 #include "AACScreenBase.h"
@@ -16,7 +18,8 @@
 #include <QMouseEvent>
 #include <QWidget>
 #include <QLayout>
-#include <QAbstractButton>
+#include <QStyle>
+#include <QLabel>
 #include <QFont>
 #include <QGuiApplication>
 #include <QScreen>
@@ -132,6 +135,23 @@ void AACAccessibilityManager::loadProfile()
     m_modes.globalFeedback    = s.value("aac/modes/globalFeedback", false).toBool();
     m_modes.helpMode          = s.value("aac/modes/helpMode", false).toBool();
     m_setup.helpMode          = m_modes.helpMode;
+
+    // The rest of the settings screen
+    m_modes.feedbackEnabled = s.value("aac/modes/feedbackEnabled", m_modes.feedbackEnabled).toBool();
+    m_modes.stepScanning = s.value("aac/modes/stepScanning", m_modes.stepScanning).toBool();
+    m_modes.reduceScanningSoundIntensity = s.value("aac/modes/reduceScanningSoundIntensity", m_modes.reduceScanningSoundIntensity).toBool();
+    m_modes.autoReconnect = s.value("aac/modes/autoReconnect", m_modes.autoReconnect).toBool();
+    m_modes.speakIncomingMessages = s.value("aac/modes/speakIncomingMessages", m_modes.speakIncomingMessages).toBool();
+    m_modes.autoScanSpeed = s.value("aac/modes/autoScanSpeed", m_modes.autoScanSpeed).toInt();
+    m_modes.stepScanSpeed = s.value("aac/modes/stepScanSpeed", m_modes.stepScanSpeed).toInt();
+    m_modes.sipThreshold = s.value("aac/modes/sipThreshold", m_modes.sipThreshold).toInt();
+    m_modes.puffThreshold = s.value("aac/modes/puffThreshold", m_modes.puffThreshold).toInt();
+    m_modes.sipPuffSensitivity = s.value("aac/modes/sipPuffSensitivity", m_modes.sipPuffSensitivity).toInt();
+    m_modes.sipPuffHoldBehaviour = s.value("aac/modes/sipPuffHoldBehaviour", m_modes.sipPuffHoldBehaviour).toInt();
+    m_modes.dualSwitchAssignment = s.value("aac/modes/dualSwitchAssignment", m_modes.dualSwitchAssignment).toInt();
+    m_modes.sipPuffMapping = static_cast<SipPuffMapping>(
+        s.value("aac/modes/sipPuffMapping", static_cast<int>(m_modes.sipPuffMapping)).toInt());
+
     if (m_setUp)
         applySetup();
 
@@ -187,6 +207,21 @@ void AACAccessibilityManager::saveProfile()
     s.setValue("aac/modes/talkBackMode",      m_modes.talkBackMode);
     s.setValue("aac/modes/globalFeedback",    m_modes.globalFeedback);
     s.setValue("aac/modes/helpMode",          m_modes.helpMode);
+
+    // The rest of the settings screen
+    s.setValue("aac/modes/feedbackEnabled", m_modes.feedbackEnabled);
+    s.setValue("aac/modes/stepScanning", m_modes.stepScanning);
+    s.setValue("aac/modes/reduceScanningSoundIntensity", m_modes.reduceScanningSoundIntensity);
+    s.setValue("aac/modes/autoReconnect", m_modes.autoReconnect);
+    s.setValue("aac/modes/speakIncomingMessages", m_modes.speakIncomingMessages);
+    s.setValue("aac/modes/autoScanSpeed", m_modes.autoScanSpeed);
+    s.setValue("aac/modes/stepScanSpeed", m_modes.stepScanSpeed);
+    s.setValue("aac/modes/sipThreshold", m_modes.sipThreshold);
+    s.setValue("aac/modes/puffThreshold", m_modes.puffThreshold);
+    s.setValue("aac/modes/sipPuffSensitivity", m_modes.sipPuffSensitivity);
+    s.setValue("aac/modes/sipPuffHoldBehaviour", m_modes.sipPuffHoldBehaviour);
+    s.setValue("aac/modes/dualSwitchAssignment", m_modes.dualSwitchAssignment);
+    s.setValue("aac/modes/sipPuffMapping", static_cast<int>(m_modes.sipPuffMapping));
 
     // Timing
     s.setValue("aac/modes/dwellTimeMs",       m_modes.dwellTimeMs);
@@ -563,6 +598,18 @@ void AACAccessibilityManager::setModes(const AACModeFlags& modes)
         old.dwellTimeMs       == corrected.dwellTimeMs       &&
         old.scanningSpeedMs   == corrected.scanningSpeedMs   &&
         old.touchHoldDelayMs  == corrected.touchHoldDelayMs  &&
+        old.feedbackEnabled == corrected.feedbackEnabled &&
+        old.reduceScanningSoundIntensity == corrected.reduceScanningSoundIntensity &&
+        old.autoReconnect == corrected.autoReconnect &&
+        old.speakIncomingMessages == corrected.speakIncomingMessages &&
+        old.autoScanSpeed == corrected.autoScanSpeed &&
+        old.stepScanSpeed == corrected.stepScanSpeed &&
+        old.sipThreshold == corrected.sipThreshold &&
+        old.puffThreshold == corrected.puffThreshold &&
+        old.sipPuffSensitivity == corrected.sipPuffSensitivity &&
+        old.sipPuffHoldBehaviour == corrected.sipPuffHoldBehaviour &&
+        old.dualSwitchAssignment == corrected.dualSwitchAssignment &&
+        old.sipPuffMapping == corrected.sipPuffMapping &&
         old.sipPuffTransport  == corrected.sipPuffTransport  &&   // ⭐ add this
         old.stepScanning      == corrected.stepScanning)          // ⭐ add this
     {
@@ -769,6 +816,41 @@ void AACLayoutEngine::forgetScreen(AACScreenAdapter* screen)
         m_currentScreen = nullptr;
 }
 
+// In high contrast aac-highcontrast.qss decides the size of words, so a control's own font
+// is only read and changed without it.
+static void scaleFont(QWidget* w, bool enabled, bool highContrast)
+{
+    static const char* const ownFont = "aacOwnFontSize";
+    if (!highContrast) {
+        QFont f = w->font();
+        if (!w->property(ownFont).isValid())
+            w->setProperty(ownFont, f.pointSizeF());
+        const qreal own = w->property(ownFont).toReal();
+        const qreal size = enabled ? own * AAC_FONT_SCALE : own;
+        if (own > 0 && !qFuzzyCompare(f.pointSizeF(), size)) {
+            f.setPointSizeF(size);
+            w->setFont(f);
+        }
+    }
+    if (w->property("aacLargeTarget").toBool() != enabled) {
+        w->setProperty("aacLargeTarget", enabled); // for aac-highcontrast.qss
+        w->style()->unpolish(w);
+        w->style()->polish(w);
+    }
+}
+
+// The screen's own labels. Controls with words inside them look after themselves.
+static void scaleLabels(QLayout* lay, bool enabled, bool highContrast)
+{
+    for (int i = 0; i < lay->count(); ++i) {
+        QLayoutItem* item = lay->itemAt(i);
+        if (item->layout())
+            scaleLabels(item->layout(), enabled, highContrast);
+        if (auto* label = qobject_cast<QLabel*>(item->widget()))
+            scaleFont(label, enabled, highContrast);
+    }
+}
+
 void AACLayoutEngine::applyLargeTargets(AACScreenAdapter* screen)
 {
     const bool enabled = m_mgr->modes().largeTargets;
@@ -776,8 +858,10 @@ void AACLayoutEngine::applyLargeTargets(AACScreenAdapter* screen)
     for (QWidget* w : screen->interactiveWidgets())
         scaleInteractiveWidget(w, enabled);
 
-    if (QLayout* lay = screen->rootLayout())
+    if (QLayout* lay = screen->rootLayout()) {
         scaleLayout(lay, enabled);
+        scaleLabels(lay, enabled, m_mgr->highContrastEnabled());
+    }
 }
 
 void AACLayoutEngine::applyOneHandLayout(AACScreenAdapter* screen)
@@ -830,33 +914,28 @@ void AACLayoutEngine::scaleInteractiveWidget(QWidget* w, bool enabled)
     if (!w)
         return;
 
-    const bool isButton = qobject_cast<QAbstractButton*>(w) != nullptr;
+    auto* slider = qobject_cast<AACSlider*>(w);
+    auto* list = qobject_cast<AACComboBox*>(w);
 
-    if (!isButton)
+    if (!qobject_cast<AACKeyButton*>(w) && !slider && !list)
         return;
 
-    // Layout runs every time a screen opens, so always work from the control's own size
-    static const char* const ownFont = "aacOwnFontSize";
+    if (slider)
+        slider->setLargeTarget(enabled);
+    if (list)
+        list->setLargeTarget(enabled);
+
+    // Layout runs every time a screen opens, so always work from the control's own size.
+    // In high contrast the stylesheet sizes everything except sliders.
     static const char* const ownMinimum = "aacOwnMinimumSize";
-    const bool enlarged = w->property(ownFont).isValid();
-    if (enabled == enlarged)
-        return;
-
-    QFont f = w->font();
-    if (enabled) {
-        w->setProperty(ownFont, f.pointSizeF());
-        w->setProperty(ownMinimum, w->minimumSize());
-        w->setMinimumSize(w->minimumSize().expandedTo(QSize(AAC_MIN_TARGET, AAC_MIN_TARGET)));
-        if (f.pointSizeF() > 0)
-            f.setPointSizeF(f.pointSizeF() * AAC_FONT_SCALE);
-    } else {
-        w->setMinimumSize(w->property(ownMinimum).toSize());
-        if (w->property(ownFont).toReal() > 0)
-            f.setPointSizeF(w->property(ownFont).toReal());
-        w->setProperty(ownFont, QVariant());
-        w->setProperty(ownMinimum, QVariant());
+    const bool highContrast = m_mgr->highContrastEnabled();
+    if (!highContrast || slider) {
+        if (!w->property(ownMinimum).isValid())
+            w->setProperty(ownMinimum, w->minimumSize());
+        const QSize own = w->property(ownMinimum).toSize();
+        w->setMinimumSize(enabled ? own.expandedTo(QSize(AAC_MIN_TARGET, AAC_MIN_TARGET)) : own);
     }
-    w->setFont(f);
+    scaleFont(w, enabled, highContrast);
 }
 
 void AACLayoutEngine::scaleLayout(QLayout* lay, bool enabled)
@@ -1921,12 +2000,6 @@ AACFramework::AACFramework(QObject* parent)
     // The app has one keyboard screen. The main window shows this one.
     m_keyboardScreen = new AACKeyboardScreen(m_accessibility);
     m_recorder      = new AACConversationRecorderQtAdapter(m_accessibility, this);
-
-    // Prediction → symbol highlight
-    connect(m_accessibility->predictionEngine(),
-            &AACPredictionEngine::semanticContextChanged,
-            m_keyboardScreen,
-            &AACKeyboardScreen::setSemanticHighlight);
 
     // Symbol tapped → semantic feedback
     connect(m_keyboardScreen,

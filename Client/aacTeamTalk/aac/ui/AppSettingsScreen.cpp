@@ -71,7 +71,11 @@ auto* helpSublabel = new QLabel(
     this
 );
 helpSublabel->setWordWrap(true);
-helpSublabel->setStyleSheet("color: #666; font-size: 13px;");
+helpSublabel->setStyleSheet("font-size: 13px;");
+// The colour is separate, so that aac-highcontrast.qss can change it
+QPalette helpColor = helpSublabel->palette();
+helpColor.setColor(QPalette::WindowText, QColor("#666666"));
+helpSublabel->setPalette(helpColor);
 layout->addWidget(helpSublabel);
 
 // ⭐ Learn more about Help Mode
@@ -143,8 +147,8 @@ m_language->setStyleSheet(
     registerInteractive(m_backButton);
 
     // Signals
-    connect(m_backButton, &QPushButton::clicked, this, &AppSettingsScreen::backRequested);
-    connect(m_saveButton, &QPushButton::clicked, this, &AppSettingsScreen::applySettings);
+    connect(m_backButton, &AACKeyButton::keyActivated, this, &AppSettingsScreen::backRequested);
+    connect(m_saveButton, &AACKeyButton::keyActivated, this, &AppSettingsScreen::applySettings);
 connect(m_helpMode, &AACToggle::toggled,
         this, &AppSettingsScreen::applySettings);
 

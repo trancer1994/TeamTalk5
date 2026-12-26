@@ -2,9 +2,15 @@
 #include "AACElementRegistry.h"
 #include "AACFramework.h"
 #include "AACInputController.h"
+#include "AACKeyButton.h"
 #include "AACFramework.h"
 
+#include <QAbstractItemView>
 #include <QEnterEvent>
+#include <QListView>
+#include <QStyleOptionComboBox>
+#include <QStylePainter>
+#include <QStyledItemDelegate>
 
 AACComboBox::AACComboBox(AACAccessibilityManager* aac,
                          QWidget* parent)
@@ -40,4 +46,84 @@ void AACComboBox::enterEvent(QEnterEvent* event)
     {
         m_aac->inputController()->startDwellOn(this);
     }
+}
+
+void AACComboBox::setWordWrap(bool on)
+{
+    m_wordWrap = on;
+    QSizePolicy policy = sizePolicy();
+    policy.setHeightForWidth(on);
+    policy.setVerticalPolicy(on ? QSizePolicy::Minimum : QSizePolicy::Fixed);
+    setSizePolicy(policy);
+    updateGeometry();
+}
+
+// What is left for the words after the borders, padding and arrow
+int AACComboBox::roomForWords(int width) const
+{
+    int longest = 0;
+    for (int i = 0; i < count(); ++i)
+        longest = qMax(longest, fontMetrics().horizontalAdvance(itemText(i)));
+    return width - (sizeHint().width() - longest);
+}
+
+// Goes by the longest choice, so the list keeps its size whichever one is chosen
+int AACComboBox::linesFor(int width) const
+{
+    int lines = 1;
+    for (int i = 0; i < count(); ++i)
+        lines = qMax(lines, 1 + int(AACKeyButton::wrapWords(itemText(i), fontMetrics(), roomForWords(width)).count('\n')));
+    return lines;
+}
+
+int AACComboBox::heightForWidth(int width) const
+{
+    return m_wordWrap ? sizeHint().height() + (linesFor(width) - 1) * fontMetrics().lineSpacing() : -1;
+}
+
+QSize AACComboBox::minimumSizeHint() const
+{
+    if (!m_wordWrap)
+        return QComboBox::minimumSizeHint();
+    int longestWord = 0;
+    for (int i = 0; i < count(); ++i) {
+        const QStringList words = itemText(i).split(' ');
+        for (const QString& word : words)
+            longestWord = qMax(longestWord, fontMetrics().horizontalAdvance(word));
+    }
+    return QSize(longestWord + sizeHint().width() - roomForWords(sizeHint().width()), sizeHint().height());
+}
+
+void AACComboBox::showPopup()
+{
+    // The open list is as wide as this control, so long choices need the same extra lines
+    const int lines = m_wordWrap ? linesFor(width()) : 1;
+    auto* choices = qobject_cast<QListView*>(view());
+    if (choices)
+        choices->setWordWrap(lines > 1);
+    // Some systems draw the list like a menu, which ignores the bigger size
+    if ((m_largeTarget || lines > 1) && !m_bigChoices) {
+        m_bigChoices = new QStyledItemDelegate(this);
+        setItemDelegate(m_bigChoices);
+    }
+    for (int i = 0; i < count(); ++i) {
+        const int words = lines * fontMetrics().lineSpacing() + 12;
+        const int tall = m_largeTarget ? qMax(words, minimumHeight()) : words;
+        setItemData(i, m_largeTarget || lines > 1 ? QVariant(QSize(0, tall)) : QVariant(), Qt::SizeHintRole);
+    }
+    QComboBox::showPopup();
+}
+
+void AACComboBox::paintEvent(QPaintEvent* event)
+{
+    if (!m_wordWrap || linesFor(width()) == 1) {
+        QComboBox::paintEvent(event);
+        return;
+    }
+    QStylePainter p(this);
+    QStyleOptionComboBox look;
+    initStyleOption(&look);
+    p.drawComplexControl(QStyle::CC_ComboBox, look);
+    look.currentText = AACKeyButton::wrapWords(look.currentText, fontMetrics(), roomForWords(width()));
+    p.drawControl(QStyle::CE_ComboBoxLabel, look);
 }

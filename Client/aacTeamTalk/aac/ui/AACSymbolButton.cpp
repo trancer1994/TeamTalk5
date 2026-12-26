@@ -2,32 +2,26 @@
 #include <QStyle>
 #include "AACInputController.h"
 #include "AACFramework.h"
-#include <QVBoxLayout>
-#include <QLabel>
-#include <QIcon>
+#include <QPainter>
+#include <QStyleOptionButton>
 
 AACSymbolButton::AACSymbolButton(const QString& label,
                                  const QString& iconPath,
                                  AACAccessibilityManager* aac,
                                  QWidget* parent)
-    : QPushButton(parent)
+    : AACKeyButton(label, aac, parent)
     , m_aac(aac)
     , m_label(label)
     , m_iconPath(iconPath)
+    , m_icon(iconPath)
 {
     setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Expanding);
     setMinimumSize(100, 100);
 
-    setIcon(QIcon(iconPath));
-    setIconSize(QSize(64, 64));
-    setText(label);
-    setToolButtonStyle(Qt::ToolButtonTextUnderIcon);
-
-    connect(this, &QPushButton::clicked,
-            this, &AACSymbolButton::handleClick);
 }
 
-void AACSymbolButton::handleClick()
+// Every kind of press ends here, once
+void AACSymbolButton::onActivated()
 {
     emit symbolActivated(m_label); // the main window adds it to the message
 
@@ -36,7 +30,11 @@ void AACSymbolButton::handleClick()
 }
 void AACSymbolButton::setHighlighted(bool on)
 {
-    const bool hc = property("aacHighContrast").toBool();
+    // aac-highcontrast.qss sets every colour in high contrast
+    if (m_aac && m_aac->highContrastEnabled()) {
+        setStyleSheet(QString());
+        return;
+    }
 
     // ⭐ 1. Dwell state overrides everything
     if (property("aacDwellActive").toBool()) {
@@ -51,50 +49,26 @@ setStyleSheet(
 
     // ⭐ 2. Highlight state
     if (on) {
-        if (hc) {
-            // High contrast highlight
-            setStyleSheet(
-                "AACSymbolButton { "
-                "  border: 3px solid yellow; "
-                "  background-color: black; "
-                "  color: yellow; "
-                "  border-radius: 12px; "
-                "} "
-            );
-        } else {
-            // Normal highlight
-            setStyleSheet(
-                "AACSymbolButton { "
-                "  border: 3px solid #4a90e2; "
-                "  background-color: #e8f2ff; "
-                "  border-radius: 12px; "
-                "} "
-            );
-        }
+        // Normal highlight
+        setStyleSheet(
+            "AACSymbolButton { "
+            "  border: 3px solid #4a90e2; "
+            "  background-color: #e8f2ff; "
+            "  border-radius: 12px; "
+            "} "
+        );
     }
 
     // ⭐ 3. Not highlighted
     else {
-        if (hc) {
-            // High contrast normal state
-            setStyleSheet(
-                "AACSymbolButton { "
-                "  border: 1px solid yellow; "
-                "  background-color: black; "
-                "  color: yellow; "
-                "  border-radius: 12px; "
-                "} "
-            );
-        } else {
-            // Normal state
-            setStyleSheet(
-                "AACSymbolButton { "
-                "  border: 1px solid #ccc; "
-                "  background-color: white; "
-                "  border-radius: 12px; "
-                "} "
-            );
-        }
+        // Normal state
+        setStyleSheet(
+            "AACSymbolButton { "
+            "  border: 1px solid #ccc; "
+            "  background-color: white; "
+            "  border-radius: 12px; "
+            "} "
+        );
     }
 }
 void AACSymbolButton::startDwell()
@@ -121,16 +95,30 @@ void AACSymbolButton::cancelDwell()
 void AACSymbolButton::completeDwell()
 {
     cancelDwell();
-    handleClick();   // same as keyboard dwell → triggers activation
+    choose();   // the same press as every other key
 }
 void AACSymbolButton::updateDwellProgress(float p)
 {
     m_dwellProgress = p;
     update();   // triggers paintEvent()
 }
+// The picture, with the word underneath
+void AACSymbolButton::paintWords(QPainter& p, const QStyleOptionButton&)
+{
+    QRect space = rect().adjusted(8, 8, -8, -8);
+    if (!m_icon.isNull()) {
+        const int wordHeight = fontMetrics().height();
+        m_icon.paint(&p, space.adjusted(0, 0, 0, -wordHeight), Qt::AlignCenter,
+                     isEnabled() ? QIcon::Normal : QIcon::Disabled);
+        space.setTop(space.bottom() - wordHeight);
+    }
+    p.setPen(palette().color(QPalette::ButtonText));
+    p.drawText(space, Qt::AlignCenter | Qt::TextWordWrap, text());
+}
+
 void AACSymbolButton::paintEvent(QPaintEvent* e)
 {
-    QPushButton::paintEvent(e);
+    AACKeyButton::paintEvent(e);
 
 if (!property("aacDwellActive").toBool())
     return;

@@ -45,6 +45,8 @@ protected:
     void onActivated() override; // AACKeyButton activation path
     void onDeepWellTriggered() override; // AACKeyButton deep-well path
     bool hasLongPress() const override;
+    QString shownWords() const override;
+    QString longestWords() const override;
 
 private:
     void requestToggle(bool targetState);

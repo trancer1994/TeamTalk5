@@ -1,8 +1,8 @@
 #include "DeepWellButton.h"
 #include <QMouseEvent>
 
-DeepWellButton::DeepWellButton(const QString& text, QWidget* parent)
-    : QPushButton(text, parent)
+DeepWellButton::DeepWellButton(const QString& text, AACAccessibilityManager* aac, QWidget* parent)
+    : AACKeyButton(text, aac, parent)
 {
     setProperty("aacDeepWell", true);
     connect(&m_timer, &QTimer::timeout, this, &DeepWellButton::onTick);
@@ -16,7 +16,7 @@ void DeepWellButton::setHoldDurationMs(int ms)
 
 void DeepWellButton::mousePressEvent(QMouseEvent* e)
 {
-    QPushButton::mousePressEvent(e);
+    AACKeyButton::mousePressEvent(e);
     m_inside = true;
     m_elapsed.restart();
     m_timer.start();
@@ -24,14 +24,14 @@ void DeepWellButton::mousePressEvent(QMouseEvent* e)
 
 void DeepWellButton::mouseReleaseEvent(QMouseEvent* e)
 {
-    QPushButton::mouseReleaseEvent(e);
+    AACKeyButton::mouseReleaseEvent(e);
     m_timer.stop();
     m_inside = false;
 }
 
 void DeepWellButton::leaveEvent(QEvent* e)
 {
-    QPushButton::leaveEvent(e);
+    AACKeyButton::leaveEvent(e);
     m_inside = false;
 }
 
@@ -42,6 +42,6 @@ void DeepWellButton::onTick()
 
     if (m_elapsed.elapsed() >= m_holdMs) {
         m_timer.stop();
-        click();
+        endHold(); // held long enough, so it is pressed
     }
 }
