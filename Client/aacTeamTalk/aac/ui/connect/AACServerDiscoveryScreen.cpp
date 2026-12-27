@@ -1,7 +1,28 @@
 #include "AACServerDiscoveryScreen.h"
+#include "AACFocusManager.h"
 #include "AACFramework.h"
-#include <QVBoxLayout>
+#include "AACPagedArea.h"
+
+#include <QAccessible>
+#include <QHash>
+#include <QKeyEvent>
 #include <QLabel>
+#include <QLocale>
+#include <QVBoxLayout>
+
+// The public list comes over the internet, and nothing tells us when it can't be reached
+static constexpr int kAnswerMs = 20000;
+
+static QString keyOf(const UnifiedServerEntry& server)
+{
+    return server.host + QLatin1Char(':') + server.port;
+}
+
+static QString nameOf(const UnifiedServerEntry& server)
+{
+    const QString name = server.name.simplified(); // servers choose their own names
+    return name.isEmpty() ? server.host : name;
+}
 
 AACServerDiscoveryScreen::AACServerDiscoveryScreen(AACAccessibilityManager* aac,
                                                    QWidget* parent)
@@ -9,77 +30,103 @@ AACServerDiscoveryScreen::AACServerDiscoveryScreen(AACAccessibilityManager* aac,
 {
     setScreenTitle(tr("Find Servers"));
 
-    auto* main = new QVBoxLayout(this);
-    main->setSpacing(12);
+    auto* outer = new QVBoxLayout(this);
+    outer->setContentsMargins(0, 0, 0, 0);
+    m_area = new AACPagedArea(aac, this);
+    outer->addWidget(m_area);
+    QVBoxLayout* column = m_area->column();
 
-    //
-    // LAN
-    //
-    m_lanBtn = new AACKeyButton(tr("LAN Servers"), aac, this);
-    m_lanBtn->setDeepWell(true);
+    // The ways of finding a server
+    const auto addMethod = [&](const QString& name) {
+        auto* key = new AACKeyButton(name, aac, this);
+        key->setDeepWell(true);
+        column->addWidget(key);
+        return key;
+    };
+    m_lanBtn = addMethod(tr("LAN Servers"));
+    m_publicBtn = addMethod(tr("Public Servers"));
+    m_recentBtn = addMethod(tr("Recent Servers"));
+    m_joinCodeBtn = addMethod(tr("Join Code"));
+    m_qrBtn = addMethod(tr("Scan QR Code"));
+    m_deepLinkBtn = addMethod(tr("Deep Link"));
+
+    // A list
+    const auto addLabel = [&]() {
+        auto* label = new QLabel(this);
+        label->setTextFormat(Qt::PlainText);
+        label->setWordWrap(true);
+        column->addWidget(label);
+        return label;
+    };
+    m_heading = addLabel();
+    m_status = addLabel();
+
+    // AACFocus keeps the arrow keys, Home and End inside this list
+    m_serverList = new QWidget(this);
+    m_serverList->setProperty("aacList", true);
+    m_serverList->setAccessibleName(tr("Servers"));
+    auto* servers = new QVBoxLayout(m_serverList);
+    servers->setContentsMargins(0, 0, 0, 0);
+    servers->setSpacing(column->spacing());
+    column->addWidget(m_serverList);
+
+    m_againBtn = new AACKeyButton(tr("Look again"), aac, this);
+    m_manualBtn = new AACKeyButton(tr("Connect manually"), aac, this);
+    m_area->addRow({m_againBtn, m_manualBtn});
+
+    // Back is last on every screen
+    m_backBtn = addMethod(tr("Back"));
+    column->addStretch();
+
     connect(m_lanBtn, &AACKeyButton::keyActivated,
-            this, [this]() { emit lanRequested(); });
-    main->addWidget(m_lanBtn);
-
-    //
-    // Public
-    //
-    m_publicBtn = new AACKeyButton(tr("Public Servers"), aac, this);
-    m_publicBtn->setDeepWell(true);
+            this, [this]() { requestServers(ServerListKind::Lan); });
     connect(m_publicBtn, &AACKeyButton::keyActivated,
-            this, [this]() { emit publicServersRequested(); });
-    main->addWidget(m_publicBtn);
-
-    //
-    // Recent
-    //
-    m_recentBtn = new AACKeyButton(tr("Recent Servers"), aac, this);
-    m_recentBtn->setDeepWell(true);
+            this, [this]() { requestServers(ServerListKind::Public); });
     connect(m_recentBtn, &AACKeyButton::keyActivated,
-            this, [this]() { emit recentServersRequested(); });
-    main->addWidget(m_recentBtn);
-
-    //
-    // Join Code
-    //
-    m_joinCodeBtn = new AACKeyButton(tr("Join Code"), aac, this);
-    m_joinCodeBtn->setDeepWell(true);
+            this, [this]() { requestServers(ServerListKind::Recent); });
     connect(m_joinCodeBtn, &AACKeyButton::keyActivated,
             this, [this]() { emit joinCodeRequested(); });
-    main->addWidget(m_joinCodeBtn);
-
-    //
-    // QR Scan
-    //
-    m_qrBtn = new AACKeyButton(tr("Scan QR Code"), aac, this);
-    m_qrBtn->setDeepWell(true);
     connect(m_qrBtn, &AACKeyButton::keyActivated,
             this, [this]() { emit qrScanRequested(); });
-    main->addWidget(m_qrBtn);
-
-    //
-    // Deep Link (NEW)
-    //
-    m_deepLinkBtn = new AACKeyButton(tr("Deep Link"), aac, this);
-    m_deepLinkBtn->setDeepWell(true);
     connect(m_deepLinkBtn, &AACKeyButton::keyActivated,
             this, [this]() { emit deepLinkRequested(); });
-    main->addWidget(m_deepLinkBtn);
-
-    //
-    // Back
-    //
-    m_backBtn = new AACKeyButton(tr("Back"), aac, this);
-    m_backBtn->setDeepWell(true);
+    connect(m_againBtn, &AACKeyButton::keyActivated, this, [this]() {
+        if (m_waiting)
+            tell(statusText());
+        else
+            requestServers(m_list);
+    });
+    connect(m_manualBtn, &AACKeyButton::keyActivated, this, [this]() {
+        m_lastChosen.clear(); // coming back is to here, and not to a server
+        emit manualConnectRequested();
+    });
     connect(m_backBtn, &AACKeyButton::keyActivated,
-            this, [this]() { emit backRequested(); });
-    main->addWidget(m_backBtn);
+            this, &AACServerDiscoveryScreen::goBack);
 
-    setLayout(main);
+    m_answerTimer.setSingleShot(true);
+    m_answerTimer.setInterval(kAnswerMs);
+    connect(&m_answerTimer, &QTimer::timeout, this, [this]() {
+        m_waiting = false;
+        m_noAnswer = true;
+        showStatus();
+        if (m_showingList && isVisible())
+            tell(statusText());
+    });
+
+    showList(false);
 }
 
 QString AACServerDiscoveryScreen::contextualHelp() const
 {
+    if (m_showingList)
+        return tr("Choose a server. "
+                  "Use Up and Down to move through the list. "
+                  "Look again gets a new list. "
+                  "Press Escape to go back. "
+                  "Press F1 for AAC Settings. "
+                  "Press F2 for Speech Settings. "
+                  "Press F3 for App Settings.");
+
     return tr("Server discovery. "
               "Press LAN Servers to find servers on your network. "
               "Press Public Servers to browse public servers. "
@@ -94,15 +141,239 @@ QString AACServerDiscoveryScreen::contextualHelp() const
               "Press F12 for help.");
 }
 
+// What is not in use is hidden, so AACFocus and scanning never stop on it
+void AACServerDiscoveryScreen::showList(bool list)
+{
+    m_showingList = list;
+    for (AACKeyButton* key : {m_lanBtn, m_publicBtn, m_recentBtn, m_joinCodeBtn, m_qrBtn, m_deepLinkBtn})
+        key->setVisible(!list);
+    m_heading->setVisible(list);
+    m_status->setVisible(list);
+    m_serverList->setVisible(list && !m_servers.isEmpty());
+    m_againBtn->setVisible(list);
+    m_manualBtn->setVisible(list);
+    m_heading->setText(m_list == ServerListKind::Lan ? tr("Servers on your network")
+                     : m_list == ServerListKind::Public ? tr("Public servers")
+                     : tr("Recent servers"));
+}
+
+void AACServerDiscoveryScreen::openList(ServerListKind kind)
+{
+    showList(false); // so that it opens at its start, even if an old list was here
+    requestServers(kind);
+    m_openedDirectly = true;
+}
+
+void AACServerDiscoveryScreen::showMethods()
+{
+    m_openedDirectly = false;
+    if (!m_showingList)
+        return;
+    const bool here = isVisible();
+    showList(false);
+    if (here)
+        focusOn(m_list == ServerListKind::Lan ? m_lanBtn
+              : m_list == ServerListKind::Public ? m_publicBtn : m_recentBtn);
+    else if (m_aac)
+        m_aac->focusManager()->forgetScreen(this);
+}
+
+void AACServerDiscoveryScreen::returnToServer()
+{
+    const int chosen = m_showingList ? lastChosen() : -1;
+    // They are normally there already, unless a new list came while they were away
+    if (chosen >= 0 && m_aac && m_aac->focusManager()->current() != m_serverKeys.at(chosen))
+        focusOn(m_serverKeys.at(chosen));
+}
+
+//
+// The lists
+//
+void AACServerDiscoveryScreen::requestServers(ServerListKind kind)
+{
+    const bool opening = !m_showingList;
+    if (m_list != kind) {
+        m_list = kind;
+        m_servers.clear();
+        m_lastChosen.clear();
+        m_lastUpdated = QDateTime();
+        showServers();
+    }
+    m_waiting = true;
+    m_noAnswer = false;
+    m_answerTimer.start();
+    showStatus();
+    if (opening) {
+        showList(true);
+        focusOn(m_serverKeys.isEmpty() ? m_againBtn : m_serverKeys.first());
+    }
+
+    switch (kind) {
+    case ServerListKind::Lan:    emit lanRequested(); break;
+    case ServerListKind::Public: emit publicServersRequested(); break;
+    case ServerListKind::Recent: emit recentServersRequested(); break;
+    }
+    if (m_waiting) // some answers are here at once
+        tell(statusText());
+}
+
+void AACServerDiscoveryScreen::setServerList(const QVector<UnifiedServerEntry>& servers,
+                                             ServerListKind from)
+{
+    if (from != m_list)
+        return;
+
+    m_waiting = false;
+    m_noAnswer = false;
+    m_answerTimer.stop();
+    m_lastUpdated = QDateTime::currentDateTime();
+
+    // Keep the person where they are
+    AACFocusManager* focus = m_aac ? m_aac->focusManager() : nullptr;
+    QWidget* now = focus ? focus->current() : nullptr;
+    const int at = int(m_serverKeys.indexOf(qobject_cast<AACKeyButton*>(now)));
+    const QString onServer = at >= 0 ? keyOf(m_servers.at(at)) : QString();
+    const bool firstOnes = m_servers.isEmpty() && now == m_againBtn;
+
+    m_servers = servers;
+    showServers();
+    showStatus();
+    m_serverList->setVisible(m_showingList && !m_servers.isEmpty());
+    if (!m_showingList || !isVisible())
+        return;
+
+    if (focus)
+        focus->controlsChanged();
+    if ((at >= 0 || firstOnes) && !m_serverKeys.isEmpty()) {
+        int to = at >= 0 ? qMin(at, int(m_serverKeys.size()) - 1) : qMax(0, lastChosen());
+        for (int i = 0; at >= 0 && i < m_servers.size(); ++i)
+            if (keyOf(m_servers.at(i)) == onServer) {
+                to = i;
+                break;
+            }
+        focusOn(m_serverKeys.at(to));
+    }
+    tell(statusText());
+}
+
+int AACServerDiscoveryScreen::lastChosen() const
+{
+    for (int i = 0; i < m_servers.size(); ++i)
+        if (keyOf(m_servers.at(i)) == m_lastChosen)
+            return i;
+    return -1;
+}
+
+void AACServerDiscoveryScreen::showServers()
+{
+    QLayout* list = m_serverList->layout();
+    for (AACKeyButton* key : std::as_const(m_serverKeys)) {
+        list->removeWidget(key);
+        key->hide();
+        key->deleteLater();
+    }
+    m_serverKeys.clear();
+
+    QHash<QString, int> names;
+    for (const UnifiedServerEntry& server : std::as_const(m_servers))
+        ++names[nameOf(server)];
+
+    for (const UnifiedServerEntry& server : std::as_const(m_servers)) {
+        // The address is only needed to tell two with the same name apart
+        QString name = nameOf(server);
+        if (names.value(name) > 1)
+            name = tr("%1, %2, port %3").arg(name, server.host, server.port);
+        auto* key = new AACKeyButton(name, m_aac, m_serverList);
+        connect(key, &AACKeyButton::keyActivated, this, [this, server]() {
+            m_lastChosen = keyOf(server);
+            UnifiedServerEntry chosen = server;
+            chosen.name = nameOf(server);
+            emit serverChosen(chosen);
+        });
+        list->addWidget(key);
+        key->show();
+        m_serverKeys << key;
+    }
+}
+
+QString AACServerDiscoveryScreen::statusText() const
+{
+    if (m_waiting) {
+        switch (m_list) {
+        case ServerListKind::Lan:    return tr("Looking for servers");
+        case ServerListKind::Public: return tr("Getting the public servers");
+        case ServerListKind::Recent: return tr("Getting your recent servers");
+        }
+    }
+    if (m_noAnswer)
+        return tr("The list did not arrive. Choose Look again to try once more.");
+    if (m_servers.isEmpty())
+        return m_list == ServerListKind::Recent ? tr("No recent servers yet") : tr("No servers found");
+    return m_servers.size() == 1 ? tr("1 server found") : tr("%1 servers found").arg(m_servers.size());
+}
+
+void AACServerDiscoveryScreen::showStatus()
+{
+    QString text = statusText();
+    if (!m_waiting && !m_noAnswer && m_lastUpdated.isValid())
+        text += QStringLiteral(". ") + tr("Last updated %1")
+            .arg(QLocale().toString(m_lastUpdated.time(), QLocale::ShortFormat));
+    m_status->setText(text);
+}
+
+void AACServerDiscoveryScreen::onScanningChanged(bool scanning)
+{
+    if (m_list != ServerListKind::Lan)
+        return;
+    m_waiting = scanning;
+    if (!scanning)
+        m_answerTimer.stop();
+    showStatus();
+}
+
+void AACServerDiscoveryScreen::onLastUpdatedChanged(const QDateTime& when)
+{
+    if (m_list != ServerListKind::Lan)
+        return;
+    m_lastUpdated = when;
+    showStatus();
+}
+
+bool AACServerDiscoveryScreen::goBack()
+{
+    if (m_showingList && !m_openedDirectly) {
+        showMethods(); // to choose another way
+        return true;
+    }
+    emit backRequested();
+    showMethods(); // for the next visit
+    return true;
+}
+
 void AACServerDiscoveryScreen::keyPressEvent(QKeyEvent* e)
 {
     const AACModeFlags modes = m_aac->modes();
     const bool allowShortcuts = (!modes.scanning && !modes.dwell);
 
-    if (allowShortcuts && e->key() == Qt::Key_F5) {
+    if (allowShortcuts && !m_showingList && e->key() == Qt::Key_F5) {
         emit qrScanRequested();
         return;
     }
 
     AACScreenBase::keyPressEvent(e);
+}
+
+void AACServerDiscoveryScreen::focusOn(QWidget* control)
+{
+    if (m_aac)
+        m_aac->focusManager()->focusOn(control);
+}
+
+void AACServerDiscoveryScreen::tell(const QString& message)
+{
+    if (!m_aac)
+        return;
+    m_aac->focusManager()->announce(message);
+    if (!QAccessible::isActive() && m_aac->speechEngine())
+        m_aac->speechEngine()->speakNotification(message, SpeechPriority::System);
 }

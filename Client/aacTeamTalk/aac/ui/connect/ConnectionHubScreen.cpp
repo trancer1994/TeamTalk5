@@ -1,6 +1,7 @@
 #include "ConnectionHubScreen.h"
 #include "AACFramework.h"
 #include "AACElementRegistry.h"
+#include "AACPagedArea.h"
 #include <QVBoxLayout>
 
 ConnectionHubScreen::ConnectionHubScreen(AACAccessibilityManager* aac, QWidget* parent)
@@ -8,9 +9,12 @@ ConnectionHubScreen::ConnectionHubScreen(AACAccessibilityManager* aac, QWidget* 
 {
     setScreenTitle(tr("Connection Options"));
 
-    auto* layout = new QVBoxLayout(this);
-    layout->setContentsMargins(40, 40, 40, 40);   // ⭐ AAC-friendly margins
-    layout->setSpacing(30);                       // ⭐ breathing room
+    // What does not fit is on the next screenful, so the keys stay big on every display
+    auto* outer = new QVBoxLayout(this);
+    outer->setContentsMargins(0, 0, 0, 0);
+    auto* area = new AACPagedArea(aac, this);
+    outer->addWidget(area);
+    area->column()->setSpacing(16);               // ⭐ breathing room
 
     auto add = [&](AACKeyButton* btn,
                    const QString& accessibleName,
@@ -34,18 +38,15 @@ ConnectionHubScreen::ConnectionHubScreen(AACAccessibilityManager* aac, QWidget* 
         }
 
         connect(btn, &AACKeyButton::keyActivated, this, signal);
-        layout->addWidget(btn);
     };
 
-    // 1. Reconnect (only if available)
-    if (m_aac && !m_aac->lastHost().isEmpty()) {
-        auto* reconnectBtn = new AACKeyButton(tr("Reconnect to last server"), aac, this);
-        add(reconnectBtn,
-            tr("Reconnect to last server"),
-            tr("Reconnect to the server you last connected to."),
-            tr("Select this to reconnect to your previous server."),
-            [this]() { emit reconnectRequested(); });
-    }
+    // 1. Reconnect (only there when there is a server to go back to)
+    m_reconnectBtn = new AACKeyButton(tr("Reconnect to last server"), aac, this);
+    add(m_reconnectBtn,
+        tr("Reconnect to last server"),
+        tr("Reconnect to the server you last connected to."),
+        tr("Select this to reconnect to your previous server."),
+        [this]() { emit reconnectRequested(); });
 
     // 2. Manual connection
     auto* manualBtn = new AACKeyButton(tr("Connect manually"), aac, this);
@@ -93,10 +94,33 @@ ConnectionHubScreen::ConnectionHubScreen(AACAccessibilityManager* aac, QWidget* 
         tr("Back"),
         tr("Go back to the previous screen."),
         tr("Select this to return to the previous screen."),
-        [this]() { emit backRequested(); });
+        [this]() { goBack(); });
 
-    layout->addStretch();   // ⭐ keeps layout balanced
-    setLayout(layout);
+    // Two beside each other where there is room. Back is last on every screen.
+    area->addRow({m_reconnectBtn, manualBtn});
+    area->addRow({findBtn, publicBtn});
+    area->addRow({joinBtn, qrBtn});
+    area->column()->addWidget(backBtn);
+    area->column()->addStretch();   // ⭐ keeps layout balanced
+    showReconnect();
+}
+
+bool ConnectionHubScreen::goBack()
+{
+    emit backRequested();
+    return true;
+}
+
+void ConnectionHubScreen::showReconnect()
+{
+    m_reconnectBtn->setVisible(m_aac && !m_aac->lastHost().isEmpty());
+}
+
+// They may have connected to a server since this screen was made
+void ConnectionHubScreen::showEvent(QShowEvent* event)
+{
+    showReconnect();
+    AACScreenBase::showEvent(event);
 }
 
 QString ConnectionHubScreen::contextualHelp() const

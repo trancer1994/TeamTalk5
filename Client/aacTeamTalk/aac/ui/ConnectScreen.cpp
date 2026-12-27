@@ -3,80 +3,62 @@
 #include "AACFramework.h"
 #include "AACEarconRouter.h"
 #include "AACKeyButton.h"
+#include "AACPagedArea.h"
 #include "AACTextField.h"
 
 #include <QAccessible>
-#include <QVBoxLayout>
-#include <QHBoxLayout>
+#include <QGridLayout>
+#include <QKeyEvent>
 #include <QLabel>
+#include <QVBoxLayout>
 
 ConnectScreen::ConnectScreen(AACAccessibilityManager* aac, QWidget* parent)
     : AACScreenBase(aac, parent)
 {
     setScreenTitle(tr("Connect to Server"));
 
-    auto* main = new QVBoxLayout(this);
+    auto* outer = new QVBoxLayout(this);
+    outer->setContentsMargins(0, 0, 0, 0);
+    m_area = new AACPagedArea(aac, this);
+    outer->addWidget(m_area);
+    QVBoxLayout* column = m_area->column();
 
-    // Host
-    auto* hostLabel = new QLabel(tr("Server address"), this);
-    m_hostEdit = new AACTextField(aac, this);
-    m_hostEdit->setAccessibleName(hostLabel->text());
-    main->addWidget(hostLabel);
-    main->addWidget(m_hostEdit);
+    const auto addLabel = [&]() {
+        auto* label = new QLabel(this);
+        label->setTextFormat(Qt::PlainText);
+        label->setWordWrap(true);
+        column->addWidget(label);
+        return label;
+    };
+    m_heading = addLabel();
 
-    // Port
-    auto* portLabel = new QLabel(tr("Port"), this);
-    m_portEdit = new AACTextField(aac, this);
-    m_portEdit->setAccessibleName(portLabel->text());
-    main->addWidget(portLabel);
-    main->addWidget(m_portEdit);
-
-    // Username
-    auto* userLabel = new QLabel(tr("Username"), this);
-    m_userEdit = new AACTextField(aac, this);
-    m_userEdit->setAccessibleName(userLabel->text());
-    main->addWidget(userLabel);
-    main->addWidget(m_userEdit);
-
-    // Password
-    auto* passLabel = new QLabel(tr("Password"), this);
-    m_passEdit = new AACTextField(aac, this);
-    m_passEdit->setAccessibleName(passLabel->text());
+    m_codePart = addField(tr("Join code"), m_codeEdit);
+    m_linkPart = addField(tr("TeamTalk link"), m_linkEdit);
+    // Links are nearly always copied from somewhere, and are long to type
+    m_pasteBtn = new AACKeyButton(tr("Paste link"), aac, this);
+    column->addWidget(m_pasteBtn);
+    m_hostPart = addField(tr("Server address"), m_hostEdit);
+    m_portPart = addField(tr("Port"), m_portEdit);
+    m_userPart = addField(tr("Username"), m_userEdit);
+    m_passPart = addField(tr("Password"), m_passEdit);
     m_passEdit->setHidesText(true);
-    main->addWidget(passLabel);
-    main->addWidget(m_passEdit);
+    m_loginBtn = new AACKeyButton(tr("Add a username and password"), aac, this);
+    column->addWidget(m_loginBtn);
 
     // What went wrong, next to the buttons that try again
-    m_errorLabel = new QLabel(this);
-    m_errorLabel->setTextFormat(Qt::PlainText);
-    m_errorLabel->setWordWrap(true);
+    m_errorLabel = addLabel();
     m_errorLabel->hide();
-    main->addWidget(m_errorLabel);
 
-    // Buttons
-    auto* row = new QHBoxLayout();
-    m_backBtn      = new AACKeyButton(tr("Back"), aac, this);
-    m_backBtn->setDeepWell(true);
-    m_connectBtn   = new AACKeyButton(tr("Connect"), aac, this);
+    // Back is last on every screen
+    m_connectBtn = new AACKeyButton(tr("Connect"), aac, this);
     m_reconnectBtn = new AACKeyButton(tr("Reconnect"), aac, this);
-    row->addWidget(m_backBtn);
-    row->addWidget(m_connectBtn);
-    row->addWidget(m_reconnectBtn);
-    row->setSpacing(12);
-    main->addLayout(row);
-
-    // Prefill from last successful connection
-    if (m_aac) {
-        m_hostEdit->setText(m_aac->lastHost());
-        if (m_aac->lastPort() != 0)
-            m_portEdit->setText(QString::number(m_aac->lastPort()));
-        m_userEdit->setText(m_aac->lastUsername());
-        m_passEdit->setText(m_aac->lastPassword());
-    }
-
-    connect(m_reconnectBtn, &AACKeyButton::keyActivated, this, [this]() {
-        emit reconnectRequested();
-    });
+    m_manualBtn = new AACKeyButton(tr("Connect manually"), aac, this);
+    m_backBtn = new AACKeyButton(tr("Back"), aac, this);
+    m_backBtn->setDeepWell(true);
+    m_area->addRow({m_connectBtn, m_reconnectBtn});
+    column->addWidget(m_manualBtn);
+    column->addWidget(m_backBtn);
+    column->addStretch();
 
     // Reconnect overlay
     m_reconnectOverlay = new QWidget(this);
@@ -94,75 +76,223 @@ ConnectScreen::ConnectScreen(AACAccessibilityManager* aac, QWidget* parent)
     m_reconnectOverlay->setAttribute(Qt::WA_TransparentForMouseEvents, false);
     m_reconnectOverlay->raise();
 
-    // Back button
+    connect(m_connectBtn, &AACKeyButton::keyActivated, this, &ConnectScreen::go);
+    connect(m_codeEdit, &AACTextField::enterPressed, this, &ConnectScreen::go);
+    connect(m_linkEdit, &AACTextField::enterPressed, this, &ConnectScreen::go);
+    connect(m_passEdit, &AACTextField::enterPressed, this, &ConnectScreen::go);
     connect(m_backBtn, &AACKeyButton::keyActivated, this, [this]() {
         speak(tr("Back"));
-        emit backRequested();
-        emit reconnectCancelled();
+        goBack();
     });
 
-    // Connect button
-    connect(m_connectBtn, &AACKeyButton::keyActivated, this, [this]() {
+    connect(m_reconnectBtn, &AACKeyButton::keyActivated, this, [this]() {
+        emit reconnectRequested();
+    });
+    connect(m_manualBtn, &AACKeyButton::keyActivated, this, [this]() {
+        // From a chosen server, its address can be changed instead of typed again
+        m_keepAddress = m_mode == ConnectMode::MetadataDriven;
         emit reconnectCancelled();
-
-        ConnectDetails info;
-        info.host     = m_hostEdit->text();
-        info.port     = m_portEdit->text().toUShort();
-        info.username = m_userEdit->text();
-        info.password = m_passEdit->text();
-
-        emit connectRequested(info);
+        emit manualConnectRequested();
+        m_keepAddress = false;
+    });
+    connect(m_loginBtn, &AACKeyButton::keyActivated, this, [this]() {
+        showLogin(true);
+        focusOn(m_userEdit);
+    });
+    connect(m_pasteBtn, &AACKeyButton::keyActivated, this, [this]() {
+        m_linkEdit->selectAll();
+        m_linkEdit->paste();
+        if (m_linkEdit->text().trimmed().isEmpty())
+            tell(tr("There is nothing to paste."));
+        else
+            focusOn(m_connectBtn);
     });
 
     // Any manual edit cancels reconnect
-    auto cancelReconnectOnEdit = [this]() {
-        emit reconnectCancelled();
-    };
-    connect(m_hostEdit, &AACTextField::textEdited, this, cancelReconnectOnEdit);
-    connect(m_portEdit, &AACTextField::textEdited, this, cancelReconnectOnEdit);
-    connect(m_userEdit, &AACTextField::textEdited, this, cancelReconnectOnEdit);
-    connect(m_passEdit, &AACTextField::textEdited, this, cancelReconnectOnEdit);
+    for (AACTextField* field : {m_codeEdit, m_linkEdit, m_hostEdit, m_portEdit, m_userEdit, m_passEdit})
+        connect(field, &AACTextField::textEdited, this, &ConnectScreen::reconnectCancelled);
 
-    // Mode cycling — no reconnect cancellation, no connection earcons
+    // Mode cycling — no reconnect cancellation, no connection earcons.
+    // setMode() says which mode it is, so nothing else is said over that.
     connect(this, &ConnectScreen::cycleNextMode, this, [this]() {
-        speak(tr("Next mode"));
-    if (m_aac && m_aac->earcons())
-        m_aac->earcons()->navForward();
+        if (m_aac && m_aac->earcons())
+            m_aac->earcons()->navForward();
     });
 
     connect(this, &ConnectScreen::cyclePrevMode, this, [this]() {
-        speak(tr("Previous mode"));
-    if (m_aac && m_aac->earcons())
-        m_aac->earcons()->navBack();
+        if (m_aac && m_aac->earcons())
+            m_aac->earcons()->navBack();
     });
 
-    setLayout(main);
+    // Prefill from last successful connection
+    fillLastServer();
+
+    showMode(ConnectMode::Manual);
 }
+
+// The name and its box stay together when the screen is split into screenfuls
+QWidget* ConnectScreen::addField(const QString& name, AACTextField*& field)
+{
+    auto* part = new QWidget(this);
+    auto* grid = new QGridLayout(part);
+    grid->setContentsMargins(0, 0, 0, 0);
+    grid->setSpacing(4);
+    grid->addWidget(new QLabel(name, part), 0, 0);
+    field = new AACTextField(m_aac, part);
+    field->setAccessibleName(name);
+    grid->addWidget(field, 1, 0);
+    m_area->column()->addWidget(part);
+    return part;
+}
+
 QString ConnectScreen::contextualHelp() const
 {
-    return tr("Connect. "
-               "Press F5 to try connecting again. "
-               "Press Escape to go back. "
-               "Press F1 for AAC Settings. "
-               "Press F2 for Speech Settings. "
-               "Press F3 for App Settings.");
+    QString help;
+    switch (m_mode) {
+    case ConnectMode::JoinCodeEntry:
+        help = tr("Type the join code, then choose Find server.");
+        break;
+    case ConnectMode::DeepLinkEntry:
+        help = tr("Type or paste a TeamTalk link, then choose Connect.");
+        break;
+    case ConnectMode::MetadataDriven:
+        help = tr("Choose Connect to join this server. "
+                  "Connect manually lets you change its address.");
+        break;
+    case ConnectMode::Manual:
+        help = tr("Type the server's address and port, then choose Connect.");
+        break;
+    }
+    return help + QLatin1Char(' ')
+        + tr("Press Control Tab for another way to connect. "
+             "Press F5 to try connecting again. "
+             "Press Escape to go back. "
+             "Press F1 for AAC Settings. "
+             "Press F2 for Speech Settings. "
+             "Press F3 for App Settings.");
 }
-//
-// Set mode: MetadataDriven or Manual
-//
+
 void ConnectScreen::setMode(ConnectMode mode)
 {
-    m_mode = mode;
-
-    if (mode == ConnectMode::MetadataDriven) {
-        m_hostEdit->setReadOnly(true);
-        m_portEdit->setReadOnly(true);
+    showMode(mode);
+    switch (mode) {
+    case ConnectMode::MetadataDriven:
+        focusOn(m_connectBtn);
         speak(tr("Metadata mode"));
-    } else {
-        m_hostEdit->setReadOnly(false);
-        m_portEdit->setReadOnly(false);
+        break;
+    case ConnectMode::Manual:
+        if (m_hostEdit->text().isEmpty())
+            fillLastServer();
+        focusOn(m_hostEdit);
         speak(tr("Manual mode"));
+        break;
+    case ConnectMode::JoinCodeEntry:
+        focusOn(m_codeEdit);
+        speak(tr("Join code mode"));
+        break;
+    case ConnectMode::DeepLinkEntry:
+        focusOn(m_linkEdit);
+        speak(tr("TeamTalk link mode"));
+        break;
     }
+}
+
+void ConnectScreen::cycleMode(int step)
+{
+    if (!m_reconnectOverlay->isHidden())
+        return; // only Back works while it is reconnecting
+
+    static const QList<ConnectMode> modes = {
+        ConnectMode::Manual,
+        ConnectMode::MetadataDriven,
+        ConnectMode::JoinCodeEntry,
+        ConnectMode::DeepLinkEntry
+    };
+    int next = int(modes.indexOf(m_mode));
+    do {
+        next = (next + step + int(modes.size())) % int(modes.size());
+        // There are no server details to show without a server
+    } while (modes[next] == ConnectMode::MetadataDriven && m_hostEdit->text().trimmed().isEmpty());
+    setMode(modes[next]);
+}
+
+// Everything a mode does not use is hidden, so AACFocus and scanning never stop on it
+void ConnectScreen::showMode(ConnectMode mode)
+{
+    if (mode != m_mode)
+        setErrorMessage(QString()); // it was about something that is no longer here
+    m_mode = mode;
+    const bool code = mode == ConnectMode::JoinCodeEntry;
+    const bool link = mode == ConnectMode::DeepLinkEntry;
+    const bool details = mode == ConnectMode::MetadataDriven || mode == ConnectMode::Manual;
+
+    if (mode != ConnectMode::MetadataDriven)
+        m_serverName.clear();
+
+    m_codePart->setVisible(code);
+    m_linkPart->setVisible(link);
+    m_pasteBtn->setVisible(link);
+    m_hostPart->setVisible(details);
+    m_portPart->setVisible(details);
+    m_hostEdit->setReadOnly(mode == ConnectMode::MetadataDriven);
+    m_portEdit->setReadOnly(mode == ConnectMode::MetadataDriven);
+    m_userPart->setVisible(details);
+    m_passPart->setVisible(details);
+    m_loginBtn->hide();
+
+    // A join code finds the server first, and then shows it
+    m_connectBtn->setText(code ? tr("Find server") : tr("Connect"));
+    m_reconnectBtn->setVisible(details);
+    m_manualBtn->setVisible(mode != ConnectMode::Manual);
+
+    showHeading();
+    if (m_aac)
+        m_aac->focusManager()->controlsChanged();
+}
+
+void ConnectScreen::showHeading()
+{
+    QString heading;
+    switch (m_mode) {
+    case ConnectMode::JoinCodeEntry: heading = tr("Enter a join code"); break;
+    case ConnectMode::DeepLinkEntry: heading = tr("Enter TeamTalk link"); break;
+    case ConnectMode::MetadataDriven:
+        heading = m_serverName.isEmpty() ? tr("Server details") : m_serverName;
+        break;
+    case ConnectMode::Manual: heading = tr("Connect manually"); break;
+    }
+    m_heading->setText(heading);
+}
+
+void ConnectScreen::configureForManual()
+{
+    const bool keep = m_keepAddress;
+    showMode(ConnectMode::Manual);
+    if (!keep)
+        fillLastServer();
+    focusOn(m_hostEdit);
+}
+
+void ConnectScreen::fillLastServer()
+{
+    if (!m_aac)
+        return;
+    m_hostEdit->setText(m_aac->lastHost());
+    m_portEdit->setText(m_aac->lastPort() ? QString::number(m_aac->lastPort()) : QString());
+    m_userEdit->setText(m_aac->lastUsername());
+    m_passEdit->setText(m_aac->lastPassword());
+}
+
+void ConnectScreen::configureForDeepLinkEntry()
+{
+    showMode(ConnectMode::DeepLinkEntry);
+    focusOn(m_linkEdit);
+}
+
+void ConnectScreen::requestJoinCode()
+{
+    showMode(ConnectMode::JoinCodeEntry);
+    focusOn(m_codeEdit);
 }
 
 //
@@ -170,112 +300,166 @@ void ConnectScreen::setMode(ConnectMode mode)
 //
 void ConnectScreen::setMetadata(const QString& host, quint16 port)
 {
-    m_hostEdit->setText(host);
-    m_portEdit->setText(QString::number(port));
-
-    speak(tr("Server details loaded"));
+    showServer(QString(), host, QString::number(port), false);
+    tell(tr("Server details loaded"));
 }
-void ConnectScreen::keyPressEvent(QKeyEvent* e)
+
+void ConnectScreen::configureForMetadata(const QString& serverName, const QString& host,
+                                         const QString& port, bool accountBased)
 {
-    // ESC → Back
-if (e->key() == Qt::Key_Escape) {
-    speak(tr("Back"));
-    emit backRequested();
+    if (host.isEmpty()) {
+        for (AACTextField* field : {m_codeEdit, m_linkEdit, m_hostEdit, m_portEdit, m_userEdit, m_passEdit})
+            field->setText(QString());
+        return;
+    }
+    showServer(serverName.simplified(), host, port, accountBased);
+    tell(tr("%1, ready to connect").arg(m_serverName.isEmpty() ? host : m_serverName));
+}
+
+bool ConnectScreen::configureForReconnect()
+{
+    if (!m_aac || m_aac->lastHost().isEmpty()) {
+        setErrorMessage(tr("You have not connected to a server yet."));
+        return false;
+    }
+    setErrorMessage(QString());
+    showServer(QString(), m_aac->lastHost(), QString::number(m_aac->lastPort()), false);
+    tell(tr("Reconnecting to %1").arg(m_aac->lastHost()));
+    return true;
+}
+
+void ConnectScreen::showServer(const QString& name, const QString& host, const QString& port,
+                               bool accountBased)
+{
+    showMode(ConnectMode::MetadataDriven);
+    m_serverName = name;
+    showHeading();
+    m_hostEdit->setText(host);
+    m_portEdit->setText(port);
+
+    // The saved password is only for the server it was saved for. No other one is ever sent it.
+    const bool saved = m_aac && host.compare(m_aac->lastHost(), Qt::CaseInsensitive) == 0
+        && port == QString::number(m_aac->lastPort());
+    m_userEdit->setText(saved ? m_aac->lastUsername() : QString());
+    m_passEdit->setText(saved ? m_aac->lastPassword() : QString());
+
+    showLogin(accountBased || !m_userEdit->text().isEmpty());
+    focusOn(accountBased && m_userEdit->text().isEmpty() ? static_cast<QWidget*>(m_userEdit) : m_connectBtn);
+}
+
+// Most servers let people in without these, so they are only there when they are wanted
+void ConnectScreen::showLogin(bool show)
+{
+    m_userPart->setVisible(show);
+    m_passPart->setVisible(show);
+    m_loginBtn->setVisible(!show);
+    if (m_aac)
+        m_aac->focusManager()->controlsChanged();
+}
+
+//
+// Connect and Back
+//
+void ConnectScreen::go()
+{
     emit reconnectCancelled();
-    return;
+
+    if (m_mode == ConnectMode::JoinCodeEntry || m_mode == ConnectMode::DeepLinkEntry) {
+        const bool code = m_mode == ConnectMode::JoinCodeEntry;
+        AACTextField* field = code ? m_codeEdit : m_linkEdit;
+        const QString text = field->text().trimmed();
+        if (text.isEmpty()) {
+            focusOn(field);
+            setErrorMessage(code ? tr("Type the join code first.") : tr("Type or paste a link first."));
+        } else if (code) {
+            tell(tr("Finding the server"));
+            emit joinCodeEntered(text);
+        } else {
+            emit deepLinkEntered(text);
+        }
+        return;
+    }
+
+    ConnectDetails info;
+    info.host     = m_hostEdit->text().trimmed();
+    info.port     = m_portEdit->text().trimmed().toUShort();
+    info.username = m_userEdit->text();
+    info.password = m_passEdit->text();
+    emit connectRequested(info);
 }
 
-if (e->key() == Qt::Key_F5) {
-    emit reconnectRequested();
-    return;
+bool ConnectScreen::goBack()
+{
+    emit reconnectCancelled();
+
+    emit backRequested();
+    return true;
 }
-    // Ctrl+Tab → next mode
-    if ((e->modifiers() & Qt::ControlModifier) &&
-        e->key() == Qt::Key_Tab &&
-        !(e->modifiers() & Qt::ShiftModifier)) {
-        emit cycleNextMode();
-        return;
-    }
 
-    // Ctrl+Shift+Tab → previous mode
-    if ((e->modifiers() & Qt::ControlModifier) &&
-        (e->key() == Qt::Key_Backtab ||
-         (e->key() == Qt::Key_Tab && (e->modifiers() & Qt::ShiftModifier)))) {
-        emit cyclePrevMode();
-        return;
-    }
-
-    // Home → focus first field
-    if (e->key() == Qt::Key_Home) {
-        if (m_hostEdit && m_aac)
-            m_aac->focusManager()->focusOn(m_hostEdit);
-        return;
-    }
-
-    // End → focus Connect button
-    if (e->key() == Qt::Key_End) {
-        if (m_connectBtn && m_aac)
-            m_aac->focusManager()->focusOn(m_connectBtn);
-        return;
-    }
-
-    AACScreenBase::keyPressEvent(e);
+void ConnectScreen::focusOn(QWidget* control)
+{
+    if (m_aac)
+        m_aac->focusManager()->focusOn(control);
 }
+
 void ConnectScreen::speak(const QString& text)
 {
-    if (!m_aac || !m_aac->speechEngine())
+    if (!m_aac)
         return;
-
-    m_aac->speechEngine()->speak(text);
+    if (QAccessible::isActive())
+        m_aac->focusManager()->announce(text);
+    else if (m_aac->speechEngine())
+        m_aac->speechEngine()->speak(text);
 }
+
+void ConnectScreen::tell(const QString& message)
+{
+    if (!m_aac)
+        return;
+    m_aac->focusManager()->announce(message);
+    if (!QAccessible::isActive() && m_aac->speechEngine())
+        m_aac->speechEngine()->speakNotification(message, SpeechPriority::System);
+}
+
 void ConnectScreen::showReconnectSpinner()
 {
     setUiEnabled(false);
-    if (m_reconnectOverlay) {
-        m_reconnectOverlay->setVisible(true);
-        m_reconnectOverlay->raise();
-m_reconnectBtn->setEnabled(false);
-        speak(tr("Reconnecting"));
-if (m_aac && m_aac->earcons())
-    m_aac->earcons()->reconnectAttempt();
-    }
+    m_reconnectOverlay->setVisible(true);
+    m_reconnectOverlay->raise();
+    speak(tr("Reconnecting"));
+    if (m_aac && m_aac->earcons())
+        m_aac->earcons()->reconnectAttempt();
 }
 
 void ConnectScreen::hideReconnectSpinner()
 {
-    if (m_reconnectOverlay)
-        m_reconnectOverlay->setVisible(false);
-
+    m_reconnectOverlay->setVisible(false);
     setUiEnabled(true);
-    m_reconnectBtn->setEnabled(true);
-    if (m_reconnectBtn && m_aac)
-        m_aac->focusManager()->focusOn(m_reconnectBtn);
+    if (!m_reconnectBtn->isHidden())
+        focusOn(m_reconnectBtn);
 }
+
 void ConnectScreen::resizeEvent(QResizeEvent* event)
 {
     AACScreenBase::resizeEvent(event);
     if (m_reconnectOverlay)
         m_reconnectOverlay->setGeometry(rect());
 }
+
 void ConnectScreen::setErrorMessage(const QString& message)
 {
     m_errorLabel->setText(message);
     m_errorLabel->setVisible(!message.isEmpty());
-    if (message.isEmpty() || !m_aac)
-        return;
-
-    // Said in fatigue mode too, or nobody would know why nothing happens.
-    // System waits for the backend's reason, which is Critical, instead of cutting it off.
-    m_aac->focusManager()->announce(message);
-    if (!QAccessible::isActive() && m_aac->speechEngine())
-        m_aac->speechEngine()->speakNotification(message, SpeechPriority::System);
+    // System waits for the backend's reason, which is Critical, instead of cutting it off
+    if (!message.isEmpty())
+        tell(message);
 }
+
+// Back always works, so nobody is kept here
 void ConnectScreen::setUiEnabled(bool enabled)
 {
-    m_hostEdit->setEnabled(enabled);
-    m_portEdit->setEnabled(enabled);
-    m_userEdit->setEnabled(enabled);
-    m_passEdit->setEnabled(enabled);
-    m_connectBtn->setEnabled(enabled);
-    m_backBtn->setEnabled(enabled);
+    for (AACTextField* field : {m_codeEdit, m_linkEdit, m_hostEdit, m_portEdit, m_userEdit, m_passEdit})
+        field->setEnabled(enabled);
+    for (AACKeyButton* key : {m_pasteBtn, m_loginBtn, m_connectBtn, m_reconnectBtn, m_manualBtn})
+        key->setEnabled(enabled);
 }

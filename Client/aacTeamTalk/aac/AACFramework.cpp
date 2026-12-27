@@ -1831,9 +1831,14 @@ void AACFeedbackEngine::hapticSoft()
     doHaptic(1, HapticSemantic::Background);
 }
 
-void AACFeedbackEngine::hapticStrong()
+void AACFeedbackEngine::hapticMedium()
 {
     doHaptic(2, HapticSemantic::Confirm);
+}
+
+void AACFeedbackEngine::hapticStrong()
+{
+    doHaptic(3, HapticSemantic::Error);
 }
 
 void AACFeedbackEngine::hapticError()
@@ -1863,6 +1868,16 @@ void AACFeedbackEngine::playClick()
         hapticSoft();
 }
 
+// The same sound as a key, for choosing something without pressing one
+void AACFeedbackEngine::playActivate()
+{
+    if (m_mgr->modes().auditoryFeedback)
+        playEffectWithFatigue(m_clickSound);
+
+    if (m_mgr->modes().hapticFeedback)
+        hapticMedium();
+}
+
 void AACFeedbackEngine::playFocus()
 {
     if (m_mgr->modes().auditoryFeedback)
@@ -1887,7 +1902,7 @@ void AACFeedbackEngine::playDwellComplete()
         playEffectWithFatigue(m_dwellSound);
 
     if (m_mgr->modes().hapticFeedback)
-        hapticStrong();
+        hapticMedium();
 }
 void AACFeedbackEngine::playStepAdvance()
 {
@@ -1949,7 +1964,7 @@ void AACFeedbackEngine::playTransmitOn()
         playEffectWithFatigue(m_transmitOnSound);
 
     if (m_mgr->modes().hapticFeedback)
-        hapticStrong();
+        hapticMedium();
 }
 
 void AACFeedbackEngine::playTransmitOff()
@@ -1981,7 +1996,7 @@ void AACFeedbackEngine::playMessageSent()
         playEffectWithFatigue(m_messageSentSound);
 
     if (m_mgr->modes().hapticFeedback)
-        hapticSoft();
+        hapticMedium();
 }
 
 void AACFeedbackEngine::playAdjust()
@@ -2008,7 +2023,7 @@ void AACFeedbackEngine::playModeChange()
         playEffectWithFatigue(m_modeChangeSound);
 
     if (m_mgr->modes().hapticFeedback)
-        hapticStrong();
+        hapticMedium();
 }
 
 void AACFeedbackEngine::playSafetyChange()
@@ -2026,7 +2041,7 @@ void AACFeedbackEngine::playHelp()
         playEffectWithFatigue(m_helpSound);
 
     if (m_mgr->modes().hapticFeedback)
-        hapticStrong();
+        hapticMedium();
 }
 
 void AACFeedbackEngine::playPanelToggle()
@@ -2053,7 +2068,7 @@ void AACFeedbackEngine::playEnter()
         playEffectWithFatigue(m_enterSound);
 
     if (m_mgr->modes().hapticFeedback)
-        hapticStrong();
+        hapticMedium();
 }
 
 void AACFeedbackEngine::playAction()
@@ -2062,7 +2077,7 @@ void AACFeedbackEngine::playAction()
         playEffectWithFatigue(m_actionSound);
 
     if (m_mgr->modes().hapticFeedback)
-        hapticSoft();
+        hapticMedium();
 }
 
 void AACFeedbackEngine::playConnectionLost()
@@ -2080,7 +2095,7 @@ void AACFeedbackEngine::playConnectionRestored()
         playEffectWithFatigue(m_connectionRestoredSound);
 
     if (m_mgr->modes().hapticFeedback)
-        hapticStrong();
+        hapticMedium();
 }
 
 void AACFeedbackEngine::playServerError()

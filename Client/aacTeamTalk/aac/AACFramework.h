@@ -428,9 +428,10 @@ public:
     AACFeedbackEngine(AACAccessibilityManager* mgr, QObject* parent = nullptr);
 
     // Sounds are private: ask AACEarconRouter for them, through earcons()
-    void hapticSoft();
-    void hapticStrong();
-    void hapticError();
+    void hapticSoft();   // moving around, and typing
+    void hapticMedium(); // choosing something, such as a symbol, or sending a message
+    void hapticStrong(); // errors, and anything that cannot be done
+    void hapticError();  // the same strength
     void playDeepWellHaptic(bool fatigue); // a key was held, or a dangerous one chosen
 
 signals:
@@ -440,6 +441,7 @@ private:
     friend struct AACEarconRules;
 
     void playClick();
+    void playActivate();
     void playFocus();
     void playError();
     void playDwellComplete();

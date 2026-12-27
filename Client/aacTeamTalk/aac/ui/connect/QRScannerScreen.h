@@ -9,6 +9,7 @@ class QRScannerScreen : public AACScreenBase
     Q_OBJECT
 public:
     explicit QRScannerScreen(AACAccessibilityManager* aac, QWidget* parent = nullptr);
+    bool goBack() override { emit backRequested(); return true; }
 
 signals:
     void qrPayloadDetected(const QString& payload);

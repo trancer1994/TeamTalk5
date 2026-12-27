@@ -12,15 +12,13 @@ public:
     explicit ChannelListScreen(AACAccessibilityManager* aac, QWidget* parent = nullptr);
 
     QString contextualHelp() const override;
+    bool goBack() override { emit backRequested(); return true; }
     void setChannels(const QList<ChannelInfo>& channels);
 
 signals:
     void channelChosen(const QString& id);
     void backRequested();
     void refreshRequested();
-
-protected:
-    void keyPressEvent(QKeyEvent* e) override;
 
 private:
     QList<ChannelInfo> m_channels;

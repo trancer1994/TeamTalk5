@@ -1,5 +1,6 @@
 #include "AACSymbolButton.h"
 #include <QStyle>
+#include "AACEarconRouter.h"
 #include "AACInputController.h"
 #include "AACFramework.h"
 #include <QPainter>
@@ -17,7 +18,7 @@ AACSymbolButton::AACSymbolButton(const QString& label,
 {
     setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Expanding);
     setMinimumSize(100, 100);
-
+    setPressEarcon(AACEvent::Action); // the same as the symbols on the keyboard
 }
 
 // Every kind of press ends here, once

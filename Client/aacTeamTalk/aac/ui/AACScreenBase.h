@@ -36,6 +36,10 @@ public:
     QLayout* rootLayout() const override;
     QWidget* predictiveStripContainer() const override { return nullptr; }
 
+    // What Escape does here, the same as the Back key. The main window gets every key press
+    // and calls this. False if this screen does not go back by itself.
+    virtual bool goBack() { return false; }
+
     // Pulses the whole screen, or one control on it
     void applyVisualPulse(int strength);
     void applyVisualPulseTo(QWidget* target, int strength);

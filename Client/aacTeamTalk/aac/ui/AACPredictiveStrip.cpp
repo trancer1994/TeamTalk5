@@ -233,7 +233,7 @@ connect(btn, &AACKeyButton::focused,
             //
 #ifdef Q_OS_ANDROID
             if (m_mgr && m_mgr->feedbackEngine())
-                m_mgr->feedbackEngine()->hapticStrong();
+                m_mgr->feedbackEngine()->hapticMedium();
 #endif
 
 #ifdef Q_OS_IOS

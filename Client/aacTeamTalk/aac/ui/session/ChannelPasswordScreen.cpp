@@ -32,12 +32,16 @@ ChannelPasswordScreen::ChannelPasswordScreen(AACAccessibilityManager* aac, QWidg
     };
     connect(m_joinBtn, &AACKeyButton::keyActivated, this, finish);
     connect(m_edit, &AACTextField::enterPressed, this, finish);
-    connect(m_cancelBtn, &AACKeyButton::keyActivated, this, [this]() {
-        m_edit->setText(QString());
-        emit backRequested();
-    });
+    connect(m_cancelBtn, &AACKeyButton::keyActivated, this, &ChannelPasswordScreen::goBack);
 
     setLayout(main);
+}
+
+bool ChannelPasswordScreen::goBack()
+{
+    m_edit->setText(QString()); // never left behind for somebody else
+    emit backRequested();
+    return true;
 }
 
 void ChannelPasswordScreen::setChannel(const QString& id)

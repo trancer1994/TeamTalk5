@@ -8,6 +8,8 @@ class ConnectionHubScreen : public AACScreenBase
 public:
     explicit ConnectionHubScreen(AACAccessibilityManager* aac, QWidget* parent = nullptr);
 
+    bool goBack() override;
+
 signals:
     void connectManualRequested();
     void findServersRequested();
@@ -19,4 +21,10 @@ signals:
 
 protected:
     QString contextualHelp() const override;
+    void showEvent(QShowEvent* event) override;
+
+private:
+    void showReconnect();
+
+    AACKeyButton* m_reconnectBtn = nullptr;
 };

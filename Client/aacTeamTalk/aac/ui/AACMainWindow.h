@@ -74,6 +74,8 @@ Screen_AACServerDiscovery,
     };
 
     void showScreen(ScreenId id);
+    // To the last server that let them in, on the connect screen, so they see which one it is
+    void reconnect();
 
 protected:
     void closeEvent(QCloseEvent* event) override;
@@ -148,7 +150,9 @@ AACTypingMethodScreen*        m_aacTypingMethodScreen = nullptr;
 AACVocabularyScreen*          m_aacVocabularyScreen = nullptr;
 AACSetupSummaryScreen*        m_aacSummaryScreen = nullptr;
 ConnectionHubScreen* m_connectionHubScreen = nullptr;
+    AACServerDiscoveryScreen* m_AACServerDiscoveryScreen = nullptr;
     ConnectScreen*    m_ConnectScreen = nullptr;
+    ScreenId m_backFromConnect = Screen_AACServerDiscovery; // or the hub, if they came from there
 ChannelListScreen* m_channelListScreen = nullptr;
 ChannelPasswordScreen* m_channelPasswordScreen = nullptr;
     InChannelScreen*         m_inChannelScreen = nullptr;
@@ -163,6 +167,7 @@ ChannelPasswordScreen* m_channelPasswordScreen = nullptr;
     void createScreens();
     void wireNavigation();
     void showSetupSummary();
+    void cycleConnectMode(int delta);
     void applyInitialFocus(ScreenId id);
     AACScreenAdapter* currentAACScreen() const;
 bool isCommunicationContext() const;

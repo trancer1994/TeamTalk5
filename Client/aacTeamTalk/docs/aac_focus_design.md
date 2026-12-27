@@ -167,7 +167,7 @@ Every text box is an `AACTextField`. It never takes focus for itself. AAC focus 
 
 Built and tested separately, but not yet run in the app or with NVDA. Every `QLineEdit` and `QTextEdit` has been replaced:
 
-- `ConnectScreen`: server address, port, username and password
+- `ConnectScreen`: server address, port, username, password, join code and TeamTalk link
 - `ChannelPasswordScreen`: password
 - `NicknameScreen`: nickname
 - `AppSettingsScreen`: nickname
@@ -253,6 +253,31 @@ Speech Settings decides the voice of everything the app says: voice, rate, pitch
 - After a private message is sent, focus goes back to where the person started it.
 
 Where this comes from: in May 2026 the plan already put who is here first. Choosing a person to message them was the project owner's idea on 4 May. Putting the message box before "Send to" is new, and saves switch users a step.
+
+### Finding a server, and connecting
+
+These are two screens, with no dialogs (project owner, 10 June 2026). Each shows only what is in use, so there is less to look at, listen to and scan. Back is always last.
+
+`AACServerDiscoveryScreen` is the home of every way of finding a server.
+
+- **The ways**: network, public and recent servers, join code, QR code and TeamTalk link.
+- **Lists**: network, public and recent servers are listed on this screen. Each server is a big key, and arrows, Home and End stay in the list. The app says how many were found. A new list keeps the person on their server. Back goes to the ways of finding a server.
+- If a list does not arrive within 20 seconds, the app says so. Look again tries once more.
+
+`ConnectScreen` is where people connect.
+
+- **A chosen server**: the address and port are read-only. Username and password stay hidden until they are needed or asked for. The saved password is only filled in for the server it was saved for. Back returns to that server in the list.
+- **Connect manually**: address, port, username and password.
+- **Join code**: Find server looks it up and shows the server, ready to connect.
+- **TeamTalk link**: a deep link, `teamtalk://join?...`, typed or pasted. Connect uses it.
+
+Reconnect, and F5 on `ConnectScreen`, always go to the last server that let them in, and say which one it is.
+
+Control+Tab and Control+Shift+Tab on `ConnectScreen` go through its ways of connecting: manual, server details when there is a server, join code and TeamTalk link. The app says which one it is, and what was typed is kept.
+
+Escape does the same as Back on these screens, and on AAC Settings, Speech Settings, App Settings, the QR scanner, the channel list and the channel password. The main window gets every key press, and asks the screen with `goBack()`. In a channel Escape only closes a panel, so nobody leaves by accident. Holding it goes back once.
+
+`ConnectionHubScreen` is only for the first run. It does not replace either of these. Choosing a list there opens it straight away on `AACServerDiscoveryScreen`, and Back returns to the hub. Reconnect, Connect manually and join code go straight to `ConnectScreen`, and Back from there returns to the hub too. Its keys are 140 pixels high, two beside each other where there is room.
 
 ### Labels
 
@@ -373,6 +398,7 @@ Recommended: let them work, and have any key press pause the scan or dwell timer
 
 ## 15. Decided
 
+- Vibration has three strengths: soft for moving around and typing, medium for choosing something or sending a message, and strong for errors (June 2026, confirmed by the project owner on 27 December 2026).
 - `AACConversationRecorder` replaces TeamTalk's own recording. Nothing is recorded until Start. Everyone is mixed together, media files are included, and channels that forbid recording are respected. Each recording is saved as MP3 or WAV with a transcript, which leaves out private messages (project owner, 26 December 2026).
 - `AACSaveScreen` replaces the standard save dialog. It uses AAC focus, big keys and the one shared AAC keyboard, and it never replaces a file that is already there (project owner, 26 December 2026).
 - "Speak" always plays on the person's own device. It also goes into the channel if they turn on "Speak into the channel too". Private messages never do (project owner, 26 December 2026).

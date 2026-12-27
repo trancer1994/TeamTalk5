@@ -3,6 +3,31 @@
 #include "AACScreenBase.h"
 #include "aac/ui/AACKeyButton.h"
 
+#include <QDateTime>
+#include <QTimer>
+#include <QVector>
+
+class AACPagedArea;
+class QLabel;
+
+// One server in a list
+struct UnifiedServerEntry {
+    QString name;
+    QString host;
+    QString port;
+    bool accountBased = false; // it needs a username and password
+};
+
+// Which list is asked for, and which one an answer belongs to
+enum class ServerListKind {
+    Lan,
+    Public,
+    Recent
+};
+
+// The home of every way of finding a server. First the ways are here to choose from. The
+// network, public and recent servers are then listed here too, and never in a dialog.
+// A chosen server goes to ConnectScreen, which is where people connect.
 class AACServerDiscoveryScreen : public AACScreenBase
 {
     Q_OBJECT
@@ -13,24 +38,76 @@ public:
 
     QString contextualHelp() const override;
 
+    // From a list, back to the ways of finding a server. Then back to the screen before.
+    bool goBack() override;
+    // Opens a list for somebody who has already chosen it on another screen. Back returns there.
+    void openList(ServerListKind kind);
+    // The ways of finding a server, instead of a list
+    void showMethods();
+    // Call this after coming back from ConnectScreen. AACFocus goes to the server they chose.
+    void returnToServer();
+
+    // An answer that comes after the person has gone to another list is ignored
+    void setServerList(const QVector<UnifiedServerEntry>& servers, ServerListKind from);
+
+public slots:
+    // From looking for servers on the network
+    void onScanningChanged(bool scanning);
+    void onLastUpdatedChanged(const QDateTime& when);
+
 signals:
+    // Somebody wants this list. Answer with setServerList().
     void lanRequested();
     void publicServersRequested();
     void recentServersRequested();
+    void serverChosen(const UnifiedServerEntry& server);
+    void manualConnectRequested();
     void joinCodeRequested();
     void qrScanRequested();
-    void deepLinkRequested();   // NEW
+    void deepLinkRequested();
     void backRequested();
 
 protected:
     void keyPressEvent(QKeyEvent* e) override;
 
 private:
+    void showList(bool list);
+    void requestServers(ServerListKind kind);
+    void showServers();
+    void showStatus();
+    QString statusText() const;
+    int lastChosen() const;
+    void focusOn(QWidget* control);
+    // For news. Said in fatigue mode too, or nobody would know that something happened.
+    void tell(const QString& message);
+
+    bool m_showingList = false;
+    bool m_openedDirectly = false;
+    ServerListKind m_list = ServerListKind::Lan;
+    QVector<UnifiedServerEntry> m_servers;
+    QVector<AACKeyButton*> m_serverKeys;
+    QString m_lastChosen;       // so that going back, or a new list, does not lose their place
+    QDateTime m_lastUpdated;
+    bool m_waiting = false;
+    bool m_noAnswer = false;
+    QTimer m_answerTimer;
+
+    AACPagedArea* m_area = nullptr;
+
+    // The ways of finding a server
     AACKeyButton* m_lanBtn = nullptr;
     AACKeyButton* m_publicBtn = nullptr;
     AACKeyButton* m_recentBtn = nullptr;
     AACKeyButton* m_joinCodeBtn = nullptr;
     AACKeyButton* m_qrBtn = nullptr;
-    AACKeyButton* m_deepLinkBtn = nullptr;   // NEW
+    AACKeyButton* m_deepLinkBtn = nullptr;
+
+    // A list
+    QLabel* m_heading = nullptr;
+    QLabel* m_status = nullptr;
+    QWidget* m_serverList = nullptr;
+    AACKeyButton* m_againBtn = nullptr;
+    AACKeyButton* m_manualBtn = nullptr;
+
     AACKeyButton* m_backBtn = nullptr;
 };

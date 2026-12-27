@@ -435,6 +435,7 @@ public:
     void setProfileId(const QString &profileId);
 
     bool fatigueMode() const;
+    bool goBack() override { emit backRequested(); return true; }
 
 signals:
     void fatigueModeChanged(bool on);

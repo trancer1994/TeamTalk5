@@ -6,7 +6,6 @@
 #include <QVBoxLayout>
 #include <QHBoxLayout>
 #include <QLabel>
-#include <QKeyEvent>
 
 ChannelListScreen::ChannelListScreen(AACAccessibilityManager* aac, QWidget* parent)
     : AACScreenBase(aac, parent)
@@ -123,15 +122,4 @@ void ChannelListScreen::announceChannelCount(int count)
         msg = tr("%1 channels found").arg(count);
 
     m_aac->speechEngine()->speak(msg);
-}
-
-void ChannelListScreen::keyPressEvent(QKeyEvent* e)
-{
-    // ESC → Back
-    if (e->key() == Qt::Key_Escape) {
-        emit backRequested();
-        return;
-    }
-
-    AACScreenBase::keyPressEvent(e);
 }

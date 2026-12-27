@@ -142,7 +142,7 @@ void AACToggle::playFeedbackOnConfirm(bool newState)
             earcons->transmitOn();
         else
             earcons->transmitOff();
-        fb->hapticStrong();
+        fb->hapticMedium();
         break;
 
     default:

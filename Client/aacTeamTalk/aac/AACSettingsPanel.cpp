@@ -84,7 +84,7 @@ void AACSettingsPanel::onApply()
     auto* speech = m_mgr->speechEngine();
 
     m_mgr->earcons()->adjust();
-    fb->hapticStrong();
+    fb->hapticMedium();
 
     speech->speakNotification(tr("Settings saved"));
 

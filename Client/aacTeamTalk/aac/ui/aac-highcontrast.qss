@@ -51,6 +51,12 @@ AACKeyButton[aacSharesRow="true"] {
     padding: 16px 4px;
 }
 
+/* The connection hub: 140 pixels high with padding and border, as it is without high contrast.
+   Up and Down are not deep well, and keep the usual height */
+ConnectionHubScreen AACKeyButton[aacDeepWell="true"] {
+    min-height: 94px;
+}
+
 /* The keyboard: bigger letters, in keys that are as big as before */
 AACKeyboardScreen AACKeyButton[aacLargeTarget="true"] {
     padding: 16px 13px;

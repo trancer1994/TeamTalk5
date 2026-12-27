@@ -425,7 +425,7 @@ void AACMainWindow::initHelpRegistry()
 
     // Connect Screen
     m_helpRegistry[Screen_Connect].screenHelp =
-        tr("Enter server details or choose from the list.");
+        tr("Connect to a server you chose, or enter its details, a join code or a link.");
 
     // Channel List
     m_helpRegistry[Screen_ChannelList].screenHelp =
@@ -499,18 +499,7 @@ m_helpRegistry[Screen_AACKeyboard].elementHelp["key_a"] =
 }
 void AACMainWindow::cycleConnectMode(int delta)
 {
-    static QVector<ConnectMode> modes = {
-        ConnectMode::Manual,
-        ConnectMode::MetadataDriven
-    };
-
-    int idx = modes.indexOf(m_currentMode);
-    if (idx < 0) idx = 0;
-
-    idx = (idx + delta + modes.size()) % modes.size();
-    m_currentMode = modes[idx];
-
-    m_ConnectScreen->setMode(m_currentMode);
+    m_ConnectScreen->cycleMode(delta);
 }
 void AACMainWindow::wireNavigation()
 {
@@ -570,24 +559,38 @@ m_skipNextContextualHelp = true;
         m_aac->speechEngine()->speakNotification(changes.join(QLatin1Char(' ')), SpeechPriority::System);
     }
 });
+connect(m_connectionHubScreen, &ConnectionHubScreen::reconnectRequested,
+        this, &AACMainWindow::reconnect);
+
+connect(m_connectionHubScreen, &ConnectionHubScreen::connectManualRequested,
+        this, [this]() {
+    m_ConnectScreen->setErrorMessage(QString());
+    showScreen(Screen_Connect);
+    m_ConnectScreen->configureForManual();
+});
+
 connect(m_connectionHubScreen, &ConnectionHubScreen::findServersRequested,
         this, [this]() {
     showScreen(Screen_AACServerDiscovery);
+    m_AACServerDiscoveryScreen->openList(ServerListKind::Lan);
 });
 
 connect(m_connectionHubScreen, &ConnectionHubScreen::publicServersRequested,
         this, [this]() {
     showScreen(Screen_AACServerDiscovery);
+    m_AACServerDiscoveryScreen->openList(ServerListKind::Public);
 });
 
 connect(m_connectionHubScreen, &ConnectionHubScreen::recentServersRequested,
         this, [this]() {
     showScreen(Screen_AACServerDiscovery);
+    m_AACServerDiscoveryScreen->openList(ServerListKind::Recent);
 });
 
 connect(m_connectionHubScreen, &ConnectionHubScreen::joinCodeRequested,
         this, [this]() {
-    showScreen(Screen_AACServerDiscovery);
+    showScreen(Screen_Connect);
+    m_ConnectScreen->requestJoinCode();
 });
 
 connect(m_connectionHubScreen, &ConnectionHubScreen::deepLinkRequested,
@@ -614,22 +617,18 @@ connect(m_AACServerDiscoveryScreen, &AACServerDiscoveryScreen::qrScanRequested,
 //
 // AACServerDiscoveryScreen → ConnectScreen
 //
-connect(m_AACServerDiscoveryScreen, &AACServerDiscoveryScreen::lanRequested,
-        this, [this]() {
+connect(m_AACServerDiscoveryScreen, &AACServerDiscoveryScreen::serverChosen,
+        this, [this](const UnifiedServerEntry& server) {
+    m_ConnectScreen->setErrorMessage(QString());
     showScreen(Screen_Connect);
-    m_ConnectScreen->requestLanServers();
+    m_ConnectScreen->configureForMetadata(server.name, server.host, server.port, server.accountBased);
 });
 
-connect(m_AACServerDiscoveryScreen, &AACServerDiscoveryScreen::publicServersRequested,
+connect(m_AACServerDiscoveryScreen, &AACServerDiscoveryScreen::manualConnectRequested,
         this, [this]() {
+    m_ConnectScreen->setErrorMessage(QString());
     showScreen(Screen_Connect);
-    m_ConnectScreen->requestPublicServers();
-});
-
-connect(m_AACServerDiscoveryScreen, &AACServerDiscoveryScreen::recentServersRequested,
-        this, [this]() {
-    showScreen(Screen_Connect);
-    m_ConnectScreen->requestRecentServers();
+    m_ConnectScreen->configureForManual();
 });
 
 connect(m_AACServerDiscoveryScreen, &AACServerDiscoveryScreen::joinCodeRequested,
@@ -675,6 +674,9 @@ connect(m_ConnectScreen, &ConnectScreen::connectRequested,
     m_backend->connectToServer(info.host, info.port, info.username, info.password);
     });
 
+connect(m_ConnectScreen, &ConnectScreen::reconnectRequested,
+        this, &AACMainWindow::reconnect);
+
 connect(m_ConnectScreen, &ConnectScreen::reconnectCancelled,
         this, [this]() {
 });
@@ -688,21 +690,18 @@ connect(m_ConnectScreen, &ConnectScreen::reconnectCancelled,
             this, [this] {
         m_ConnectScreen->setErrorMessage(QString());
         m_ConnectScreen->configureForMetadata(QString(), QString(), QString(), false);
-const AACModeFlags modes = m_aac->modes();
-if (m_aac->speechEngine() && !modes.fatigueMode)
-    m_aac->speechEngine()->speakNotification(
-        tr("Server metadata loaded"),
-        SpeechPriority::System
-    );
+        // Back to where they came from, and on the server they chose if it was a list
+        showScreen(m_backFromConnect);
+        if (m_backFromConnect == Screen_AACServerDiscovery)
+            m_AACServerDiscoveryScreen->returnToServer();
     });
 
     //
     // PUBLIC SERVERS
     //
     if (m_serverService) {
-        connect(m_ConnectScreen, &ConnectScreen::publicServersRequested,
+        connect(m_AACServerDiscoveryScreen, &AACServerDiscoveryScreen::publicServersRequested,
                 this, [this] {
-            m_ConnectScreen->setErrorMessage(QString());
             m_serverService->fetchPublicServers(true);
         });
 
@@ -727,8 +726,7 @@ if (m_aac->speechEngine() && !modes.fatigueMode)
                 entries.push_back(e);
             }
 
-            m_ConnectScreen->setErrorMessage(QString());
-            m_ConnectScreen->setServerList(entries);
+            m_AACServerDiscoveryScreen->setServerList(entries, ServerListKind::Public);
         });
     }
 
@@ -736,11 +734,8 @@ if (m_aac->speechEngine() && !modes.fatigueMode)
     // RECENT SERVERS
     //
     if (m_serverService) {
-        connect(m_ConnectScreen, &ConnectScreen::recentServersRequested,
+        connect(m_AACServerDiscoveryScreen, &AACServerDiscoveryScreen::recentServersRequested,
                 this, [this] {
-
-            m_ConnectScreen->setErrorMessage(QString());
-
             const QList<ServerInfo> recents = m_serverService->loadLatestHosts();
 
             QVector<UnifiedServerEntry> entries;
@@ -755,7 +750,7 @@ if (m_aac->speechEngine() && !modes.fatigueMode)
                 entries.push_back(e);
             }
 
-            m_ConnectScreen->setServerList(entries);
+            m_AACServerDiscoveryScreen->setServerList(entries, ServerListKind::Recent);
         });
     }
 
@@ -801,20 +796,36 @@ if (m_aac->speechEngine() && !modes.fatigueMode)
     }
 
     //
+    // DEEP LINK
+    //
+    if (m_serverService) {
+        connect(m_ConnectScreen, &ConnectScreen::deepLinkEntered,
+                this, [this](const QString& link) {
+            const ServerInfo s = m_serverService->parseDeepLink(link);
+            if (!s.isValid()) {
+                m_ConnectScreen->setErrorMessage(tr("That is not a complete TeamTalk link. "
+                                                    "It should start with teamtalk://join"));
+                return;
+            }
+            m_ConnectScreen->setErrorMessage(QString());
+            m_backend->connectToServer(s.host, s.tcpPort, s.username, s.password);
+        });
+    }
+
+    //
     // LAN DISCOVERY
     //
     if (m_discovery) {
-        connect(m_ConnectScreen, &ConnectScreen::lanServersRequested,
+        connect(m_AACServerDiscoveryScreen, &AACServerDiscoveryScreen::lanRequested,
                 this, [this] {
-            m_ConnectScreen->setErrorMessage(QString());
             m_discovery->startDiscovery();
         });
 
         connect(m_discovery, &AACServerDiscovery::isScanningChanged,
-                m_ConnectScreen, &ConnectScreen::onScanningChanged);
+                m_AACServerDiscoveryScreen, &AACServerDiscoveryScreen::onScanningChanged);
 
         connect(m_discovery, &AACServerDiscovery::lastUpdatedChanged,
-                m_ConnectScreen, &ConnectScreen::onLastUpdatedChanged);
+                m_AACServerDiscoveryScreen, &AACServerDiscoveryScreen::onLastUpdatedChanged);
 
         connect(m_discovery, &AACServerDiscovery::serversUpdated,
                 this, [this](const QVector<ServerInfo>& servers) {
@@ -837,8 +848,7 @@ if (m_aac->speechEngine() && !modes.fatigueMode)
                 entries.push_back(e);
             }
 
-            m_ConnectScreen->setErrorMessage(QString());
-            m_ConnectScreen->setServerList(entries);
+            m_AACServerDiscoveryScreen->setServerList(entries, ServerListKind::Lan);
         });
     }
 
@@ -1287,6 +1297,14 @@ void AACMainWindow::showSetupSummary()
     showScreen(Screen_AACSummary);
 }
 
+void AACMainWindow::reconnect()
+{
+    if (m_stack->currentWidget() != m_ConnectScreen)
+        showScreen(Screen_Connect);
+    if (m_ConnectScreen->configureForReconnect())
+        m_backend->reconnectLastServer();
+}
+
 void AACMainWindow::showScreen(ScreenId id)
 {
     QWidget* screen = m_stack->widget(static_cast<int>(id));
@@ -1297,6 +1315,9 @@ void AACMainWindow::showScreen(ScreenId id)
         m_onTop.first().under = screen;
         return;
     }
+
+    if (id == Screen_ConnectionHub || id == Screen_AACServerDiscovery)
+        m_backFromConnect = id;
 
     int oldIndex = m_stack->currentIndex();
     int newIndex = static_cast<int>(id);
@@ -1459,6 +1480,8 @@ if (auto* scr = qobject_cast<InChannelScreen*>(m_stack->currentWidget())) {
     if (e->key() == Qt::Key_Escape) {
         // Writing goes back to the channel, and keeps the message.
         // From the symbols, the next screen has the buttons to send it.
+        if (e->isAutoRepeat()) // holding it goes back once, not through every screen
+            return;
         QWidget* now = m_stack->currentWidget();
         if (m_typingIn) {
             finishTyping();
@@ -1476,8 +1499,8 @@ if (auto* scr = qobject_cast<InChannelScreen*>(m_stack->currentWidget())) {
         else if (m_backend->currentChannelId() > 0
                  && (now == m_aacKeyboardScreen || now == m_aacMainScreen))
             showScreen(Screen_InChannel);
-        else if (m_titleBar)
-            m_titleBar->triggerBack();
+        else if (auto* screen = qobject_cast<AACScreenBase*>(now); !screen || !screen->goBack())
+            return; // nothing to go back to, or a channel, which is only left on purpose
         if (m_earcons) m_earcons->navBack();
         hapticNav();
         speakNav(tr("Back"));
@@ -1550,7 +1573,28 @@ if (auto* scr = qobject_cast<InChannelScreen*>(m_stack->currentWidget())) {
         return;
     }
 
+    // Control+Tab and Control+Shift+Tab: another way of connecting
+    if ((e->key() == Qt::Key_Tab || e->key() == Qt::Key_Backtab)
+        && (e->modifiers() & Qt::ControlModifier)
+        && m_stack->currentWidget() == m_ConnectScreen) {
+        if (e->isAutoRepeat())
+            return;
+        if (e->key() == Qt::Key_Backtab || (e->modifiers() & Qt::ShiftModifier))
+            emit m_ConnectScreen->cyclePrevMode();
+        else
+            emit m_ConnectScreen->cycleNextMode();
+        return;
+    }
+
     if (e->key() == Qt::Key_F5) {
+        // "Press F5 to try connecting again"
+        if (m_stack->currentWidget() == m_ConnectScreen) {
+            if (!e->isAutoRepeat()) {
+                hapticActivate();
+                reconnect();
+            }
+            return;
+        }
         if (isCommunicationContext()) {
             if (m_earcons) m_earcons->navForward();
             hapticNav();
@@ -1608,6 +1652,7 @@ if (auto* scr = qobject_cast<InChannelScreen*>(m_stack->currentWidget())) {
     if (e->key() == Qt::Key_F12) {
         if (m_earcons) m_earcons->navForward();
         hapticNav();
+        m_AACServerDiscoveryScreen->showMethods();
         showScreen(Screen_AACServerDiscovery);
         speakNav(tr("Server discovery"));
         return;

@@ -10,51 +10,107 @@ struct ConnectDetails {
 
 enum class ConnectMode {
     MetadataDriven,
-    Manual
+    Manual,
+    DeepLinkEntry,
+    JoinCodeEntry
 };
 
+class AACPagedArea;
 class AACTextField;
 class AACKeyButton;
 class QLabel;
 
+// The one screen for connecting. Servers are found on AACServerDiscoveryScreen, and come
+// here to be connected to. It never opens a dialog. It shows only what the chosen way
+// of connecting needs, so there is less to look at, listen to and scan.
 class ConnectScreen : public AACScreenBase
 {
     Q_OBJECT
 public:
     explicit ConnectScreen(AACAccessibilityManager* aac, QWidget* parent = nullptr);
 
+    QString contextualHelp() const override;
+
+    // Shows a way of connecting, says which, and starts at its first step
     void setMode(ConnectMode mode);
+    ConnectMode mode() const { return m_mode; }
+    // Another way of connecting, for Control+Tab. What was typed is kept.
+    void cycleMode(int step);
+    bool goBack() override;
     void setMetadata(const QString& host, quint16 port);
-void showReconnectSpinner();
-void hideReconnectSpinner();
+
+    // Each way of connecting. AACFocus goes to where the person starts.
+    void configureForManual();
+    void configureForDeepLinkEntry();
+    void requestJoinCode();
+    // A server that was chosen or found, ready to connect. Without a host it clears the screen.
+    void configureForMetadata(const QString& serverName, const QString& host,
+                              const QString& port, bool accountBased);
+
+    // Shows and says the last server that let them in. False if there has not been one yet.
+    bool configureForReconnect();
+
+    void showReconnectSpinner();
+    void hideReconnectSpinner();
     void setUiEnabled(bool enabled);
     // Shows what went wrong and says it. An empty message clears it.
     void setErrorMessage(const QString& message);
 
 protected:
-    void keyPressEvent(QKeyEvent* e) override;
+    void resizeEvent(QResizeEvent* event) override;
 
 signals:
     void cycleNextMode();
     void cyclePrevMode();
     void connectRequested(const ConnectDetails& info);
     void backRequested();
-void reconnectRequested();
-void reconnectCancelled();
+    void reconnectRequested();
+    void reconnectCancelled();
+    void manualConnectRequested();
+    void joinCodeEntered(const QString& code);
+    void deepLinkEntered(const QString& link);
 
 private:
+    QWidget* addField(const QString& name, AACTextField*& field);
+    void showMode(ConnectMode mode);
+    void fillLastServer();
+    void showHeading();
+    void showServer(const QString& name, const QString& host, const QString& port, bool accountBased);
+    void showLogin(bool show);
+    void go();
+    void focusOn(QWidget* control);
     void speak(const QString& text);
+    // For news. Said in fatigue mode too, or nobody would know that something happened.
+    void tell(const QString& message);
+
     ConnectMode m_mode = ConnectMode::Manual;
 
+    QString m_serverName;
+    bool m_keepAddress = false;
+
+    AACPagedArea* m_area = nullptr;
+    QLabel* m_heading = nullptr;
+
+    QWidget* m_codePart = nullptr;
+    QWidget* m_linkPart = nullptr;
+    QWidget* m_hostPart = nullptr;
+    QWidget* m_portPart = nullptr;
+    QWidget* m_userPart = nullptr;
+    QWidget* m_passPart = nullptr;
+    AACTextField* m_codeEdit = nullptr;
+    AACTextField* m_linkEdit = nullptr;
     AACTextField* m_hostEdit = nullptr;
     AACTextField* m_portEdit = nullptr;
     AACTextField* m_userEdit = nullptr;
     AACTextField* m_passEdit = nullptr;
     QLabel* m_errorLabel = nullptr;
-QWidget* m_reconnectOverlay = nullptr;
-QLabel*  m_reconnectLabel   = nullptr;
+    QWidget* m_reconnectOverlay = nullptr;
+    QLabel* m_reconnectLabel = nullptr;
 
+    AACKeyButton* m_pasteBtn = nullptr;
+    AACKeyButton* m_loginBtn = nullptr;
     AACKeyButton* m_connectBtn = nullptr;
+    AACKeyButton* m_reconnectBtn = nullptr;
+    AACKeyButton* m_manualBtn = nullptr;
     AACKeyButton* m_backBtn = nullptr;
-    AACKeyButton* m_reconnectBtn = nullptr; // NEW
 };

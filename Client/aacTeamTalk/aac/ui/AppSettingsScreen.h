@@ -19,6 +19,8 @@ public:
     explicit AppSettingsScreen(AACAccessibilityManager* aac,
                                QWidget* parent = nullptr);
 
+    bool goBack() override { emit backRequested(); return true; }
+
 signals:
     void backRequested();
 

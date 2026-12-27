@@ -408,7 +408,7 @@ void AACKeyButton::paintEvent(QPaintEvent*)
     if (m_highlighted) {
         p.save();
         QPen pen(QColor(255, 193, 7)); // amber
-        pen.setWidth(highContrast ? 5 : 3);
+        pen.setWidth(highContrast || m_deepWell ? 5 : 3);
         p.setPen(pen);
         p.setBrush(Qt::NoBrush);
         p.drawRoundedRect(r, 6, 6);
@@ -470,7 +470,7 @@ if (m_semanticPulse) {
         pen.setWidth(4);
         p.setPen(pen);
         p.setBrush(Qt::NoBrush);
-        const int inset = highContrast ? 5 : 1; // inside the border, so AACFocus still shows
+        const int inset = highContrast || m_highlighted ? 5 : 1; // never over the AACFocus ring
         p.drawRoundedRect(r.adjusted(inset, inset, -inset, -inset), 6, 6);
         p.restore();
     }

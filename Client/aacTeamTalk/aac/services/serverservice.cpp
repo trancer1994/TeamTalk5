@@ -38,17 +38,18 @@ void ServerService::fetchPublicServers(bool useCache)
         }
     }
 
-    if (!m_publicManager)
+    // Connected once, or every request after the first would be answered more than once
+    if (!m_publicManager) {
         m_publicManager = new QNetworkAccessManager(this);
+        connect(m_publicManager, &QNetworkAccessManager::finished,
+                this, &ServerService::onPublicServersReply);
+    }
 
     bool officialservers   = true;
     bool publicservers     = true;
     bool unofficialservers = true;
 
     QUrl url(URL_FREESERVER(officialservers, publicservers, unofficialservers));
-    connect(m_publicManager, &QNetworkAccessManager::finished,
-            this, &ServerService::onPublicServersReply);
-
     QNetworkRequest request(url);
     m_publicManager->get(request);
 }
@@ -134,8 +135,11 @@ bool ServerService::parseServerElement(const QDomElement& e, ServerInfo& out) co
 
 void ServerService::resolveJoinCode(const QString& code)
 {
-    if (!m_joinManager)
+    if (!m_joinManager) {
         m_joinManager = new QNetworkAccessManager(this);
+        connect(m_joinManager, &QNetworkAccessManager::finished,
+                this, &ServerService::onJoinCodeReply);
+    }
 
     QString trimmed = code.trimmed();
     if (trimmed.isEmpty()) {
@@ -144,9 +148,6 @@ void ServerService::resolveJoinCode(const QString& code)
     }
 
     QUrl url(URL_SERVER_JOINCODE(QString::fromUtf8(QUrl::toPercentEncoding(trimmed))));
-    connect(m_joinManager, &QNetworkAccessManager::finished,
-            this, &ServerService::onJoinCodeReply);
-
     QNetworkRequest request(url);
     m_joinManager->get(request);
 }
@@ -197,17 +198,21 @@ ServerInfo ServerService::parseDeepLink(const QString& urlStr) const
     if (url.host().toLower() != QLatin1String("join"))
         return info;
 
-    QUrlQuery q(url);
-    info.host          = q.queryItemValue("host");
-    info.tcpPort       = q.queryItemValue("tcp").toInt();
-    info.udpPort       = q.queryItemValue("udp").toInt();
-    info.username      = q.queryItemValue("user");
-    info.password      = q.queryItemValue("pass");
-    info.nickname      = q.queryItemValue("nick");
-    info.statusMessage = q.queryItemValue("status");
-    info.channel       = q.queryItemValue("chan");
-    info.channelPassword = q.queryItemValue("chanpass");
-    info.encrypted     = (q.queryItemValue("enc") == QLatin1String("1"));
+    // Fully decoded, or a password with a percent sign in it would be wrong
+    const QUrlQuery query(url);
+    const auto value = [&query](const char* name) {
+        return query.queryItemValue(QLatin1String(name), QUrl::FullyDecoded);
+    };
+    info.host          = value("host");
+    info.tcpPort       = value("tcp").toInt();
+    info.udpPort       = value("udp").toInt();
+    info.username      = value("user");
+    info.password      = value("pass");
+    info.nickname      = value("nick");
+    info.statusMessage = value("status");
+    info.channel       = value("chan");
+    info.channelPassword = value("chanpass");
+    info.encrypted     = (value("enc") == QLatin1String("1"));
 
     info.source  = ServerSource::DeepLink;
     info.lastSeen = QDateTime::currentDateTimeUtc();

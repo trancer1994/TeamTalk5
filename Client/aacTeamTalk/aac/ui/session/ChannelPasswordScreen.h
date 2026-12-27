@@ -11,6 +11,7 @@ public:
     explicit ChannelPasswordScreen(AACAccessibilityManager* aac, QWidget* parent = nullptr);
 
     QString contextualHelp() const override;
+    bool goBack() override;
 
     // Call this before showing the screen
     void setChannel(const QString& id);

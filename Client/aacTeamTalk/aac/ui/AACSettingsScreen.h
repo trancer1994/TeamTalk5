@@ -21,6 +21,7 @@ public:
                                QWidget* parent = nullptr);
 
     QString contextualHelp() const override;
+    bool goBack() override { emit backRequested(); return true; }
 
 protected:
     bool eventFilter(QObject* watched, QEvent* event) override;
