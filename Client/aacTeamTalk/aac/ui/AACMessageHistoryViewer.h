@@ -25,6 +25,9 @@ public:
     QList<QWidget*> primaryWidgets() const override;
     QString contextualHelp() const override;
 
+    // The messages have changed, so AACFocus looks for its controls again
+    void refreshScanning();
+
 private slots:
     void onHistoryChanged(const QList<AACMessage>& list);
 

@@ -4,11 +4,14 @@
 #include "AACKeyButton.h"
 #include "AACComboBox.h"
 #include "AACSlider.h"
+#include "AACToggle.h"
+#include "AACElementRegistry.h"
+#include "AACFocusManager.h"
+#include "AACPagedArea.h"
 
 #include <QVBoxLayout>
 #include <QHBoxLayout>
 #include <QFormLayout>
-#include <QHeaderView>
 #include <QSettings>
 #include <QJsonDocument>
 #include <QJsonObject>
@@ -35,6 +38,33 @@ static QString exportPathForProfile(const QString &profileId)
     QString base = QStandardPaths::writableLocation(QStandardPaths::DocumentsLocation);
     QDir().mkpath(base);
     return base + "/aacspeech_profile_" + profileId + ".json";
+}
+
+// The control's name, for screen readers and for AACFocus to say
+static void nameControl(AACAccessibilityManager *aac, QWidget *control, const QString &name)
+{
+    control->setAccessibleName(name);
+    if (aac && aac->registry()) {
+        AACElementMetadata md = aac->registry()->metadata(control);
+        md.label = name;
+        aac->registry()->setMetadata(control, md);
+    }
+}
+
+// A control with its name above it. They always stay together on the same screenful.
+static void addNamed(QVBoxLayout *column, AACAccessibilityManager *aac, const QString &name, QWidget *control)
+{
+    nameControl(aac, control, name);
+    control->setMinimumHeight(qMax(control->minimumHeight(), AACPagedArea::KeyHeight));
+    auto *form = new QFormLayout();
+    form->setContentsMargins(0, 0, 0, 0);
+    form->setSpacing(4);
+    form->setRowWrapPolicy(QFormLayout::WrapAllRows);
+    form->setFieldGrowthPolicy(QFormLayout::AllNonFixedFieldsGrow);
+    auto *label = new QLabel(name, control->parentWidget());
+    label->setWordWrap(true);
+    form->addRow(label, control);
+    column->addLayout(form);
 }
 
 // ============================================================
@@ -66,7 +96,6 @@ AACSpeechIdentityBlock::AACSpeechIdentityBlock(AACAccessibilityManager *aac, QWi
     m_regionalLabel  = new QLabel("-", this);
 
     m_notesEdit = new AACTextField(aac, this);
-    m_notesEdit->setAccessibleName(tr("Notes"));
     m_notesEdit->setSeveralLines(true);
 m_notesEdit->setInputMethodHints(Qt::ImhNoPredictiveText);
 m_notesEdit->setFixedHeight(80);
@@ -77,9 +106,8 @@ m_notesEdit->setFixedHeight(80);
     form->addRow(tr("Engine:"),  m_engineLabel);
     form->addRow(tr("Category:"),m_categoryLabel);
     form->addRow(tr("Regional:"),m_regionalLabel);
-    form->addRow(tr("Notes:"),   m_notesEdit);
-
     layout->addLayout(form);
+    addNamed(layout, m_aac, tr("Notes"), m_notesEdit);
 }
 
 void AACSpeechIdentityBlock::setCurrentVoiceInfo(const QString &name,
@@ -126,7 +154,7 @@ AACSpeechPresetsBlock::AACSpeechPresetsBlock(AACAccessibilityManager *aac, QWidg
     m_presetDescription = new QLabel("-", this);
     m_presetDescription->setWordWrap(true);
 
-    layout->addWidget(m_presetCombo);
+    addNamed(layout, m_aac, tr("Preset"), m_presetCombo);
     layout->addWidget(m_presetDescription);
 
     connect(m_presetCombo, SIGNAL(currentIndexChanged(int)),
@@ -175,7 +203,10 @@ AACSpeechVoiceBlock::AACSpeechVoiceBlock(AACAccessibilityManager *aac, QWidget *
     m_safeModeLabel->setStyleSheet("color: red; font-weight: bold;");
     m_recheckButton = new AACKeyButton(tr("Recheck voices"), m_aac, this);
 
-    layout->addWidget(m_voiceCombo);
+    m_voiceCombo->setWordWrap(true); // the names of voices can be long
+    m_stabilityLabel->setWordWrap(true);
+    m_safeModeLabel->setWordWrap(true);
+    addNamed(layout, m_aac, tr("Voice"), m_voiceCombo);
     layout->addWidget(m_stabilityLabel);
     layout->addWidget(m_safeModeLabel);
     layout->addWidget(m_recheckButton);
@@ -269,14 +300,9 @@ AACSpeechShapingBlock::AACSpeechShapingBlock(AACAccessibilityManager *aac, QWidg
     m_pitchSlider->setRange(-30, 30);
     m_volumeSlider->setRange(0, 100);
 
-    auto *form = new QFormLayout();
-    form->setContentsMargins(0, 0, 0, 0);
-    form->setSpacing(4);
-    form->addRow(tr("Rate:"),   m_rateSlider);
-    form->addRow(tr("Pitch:"),  m_pitchSlider);
-    form->addRow(tr("Volume:"), m_volumeSlider);
-
-    layout->addLayout(form);
+    addNamed(layout, m_aac, tr("Rate"), m_rateSlider);
+    addNamed(layout, m_aac, tr("Pitch"), m_pitchSlider);
+    addNamed(layout, m_aac, tr("Volume"), m_volumeSlider);
 
     m_previewButton       = new AACKeyButton(tr("Preview"), m_aac, this);
     m_previewSlowButton   = new AACKeyButton(tr("Preview slow"), m_aac, this);
@@ -349,18 +375,17 @@ AACSpeechTypingBlock::AACSpeechTypingBlock(AACAccessibilityManager *aac, QWidget
     title->setProperty("aacBlockTitle", true);
     layout->addWidget(title);
 
-    auto *modeLabel = new QLabel(tr("Speak as you type"), this);
     m_modeCombo = new AACComboBox(m_aac, this);
-    m_modeCombo->setAccessibleName(tr("Speak as you type"));
     m_modeCombo->addItem(tr("Off"), AACSpeechConfig::SpeakNone);
     m_modeCombo->addItem(tr("Letters"), AACSpeechConfig::SpeakLetters);
     m_modeCombo->addItem(tr("Words"), AACSpeechConfig::SpeakWords);
     m_modeCombo->addItem(tr("Sentences"), AACSpeechConfig::SpeakPhrases);
 
-    m_fatigueToggle = new AACToggle(tr("Fatigue mode"), this);
+    m_fatigueToggle = new AACToggle(m_aac, this);
+    m_fatigueToggle->setText(tr("Fatigue mode"));
+    nameControl(m_aac, m_fatigueToggle, m_fatigueToggle->text());
 
-    layout->addWidget(modeLabel);
-    layout->addWidget(m_modeCombo);
+    addNamed(layout, m_aac, tr("Speak as you type"), m_modeCombo);
     layout->addWidget(m_fatigueToggle);
 
     connect(m_modeCombo, SIGNAL(currentIndexChanged(int)),
@@ -418,30 +443,64 @@ AACSpeechPronunciationBlock::AACSpeechPronunciationBlock(AACAccessibilityManager
     title->setProperty("aacBlockTitle", true);
     layout->addWidget(title);
 
-    m_table = new QTableWidget(5, 2, this);
-    m_table->setHorizontalHeaderLabels({tr("Word"), tr("Pronunciation")});
-    m_table->horizontalHeader()->setStretchLastSection(true);
+    auto *help = new QLabel(tr("Write a word, and then how it should sound."), this);
+    help->setWordWrap(true);
+    layout->addWidget(help);
 
-    layout->addWidget(m_table);
+    m_table = new QVBoxLayout();
+    m_table->setContentsMargins(0, 0, 0, 0);
+    m_table->setSpacing(8);
+    layout->addLayout(m_table);
+    addEntry();
+}
+
+void AACSpeechPronunciationBlock::addEntry(const QString &word, const QString &sound)
+{
+    Entry entry;
+    entry.word = new AACTextField(m_aac, this);
+    entry.sound = new AACTextField(m_aac, this);
+    const int number = int(m_entries.size()) + 1;
+    addNamed(m_table, m_aac, tr("Word %1").arg(number), entry.word);
+    addNamed(m_table, m_aac, tr("How word %1 sounds").arg(number), entry.sound);
+    entry.word->setText(word);
+    entry.sound->setText(sound);
+    connect(entry.word, &AACTextField::textEdited, this, &AACSpeechPronunciationBlock::keepOneEmpty);
+    connect(entry.sound, &AACTextField::textEdited, this, &AACSpeechPronunciationBlock::keepOneEmpty);
+    m_entries << entry;
+    if (m_aac && m_aac->focusManager())
+        m_aac->focusManager()->controlsChanged();
+}
+
+void AACSpeechPronunciationBlock::keepOneEmpty()
+{
+    const Entry &last = m_entries.last();
+    if (!last.word->text().isEmpty() || !last.sound->text().isEmpty())
+        addEntry();
 }
 
 void AACSpeechPronunciationBlock::setEntries(const QList<QPair<QString, QString>> &entries)
 {
-    m_table->clearContents();
-    for (int i = 0; i < entries.size() && i < m_table->rowCount(); ++i) {
-        m_table->setItem(i, 0, new QTableWidgetItem(entries[i].first));
-        m_table->setItem(i, 1, new QTableWidgetItem(entries[i].second));
+    while (QLayoutItem *row = m_table->takeAt(0)) {
+        while (QLayoutItem *item = row->layout()->takeAt(0)) {
+            item->widget()->hide();
+            item->widget()->deleteLater();
+            delete item;
+        }
+        delete row;
     }
+    m_entries.clear();
+    for (const auto &entry : entries)
+        addEntry(entry.first, entry.second);
+    addEntry();
 }
 
 QList<QPair<QString, QString>> AACSpeechPronunciationBlock::entries() const
 {
     QList<QPair<QString, QString>> out;
-    for (int i = 0; i < m_table->rowCount(); ++i) {
-        auto *w = m_table->item(i, 0);
-        auto *p = m_table->item(i, 1);
-        if (w && p && !w->text().isEmpty())
-            out.append({w->text(), p->text()});
+    for (const Entry &entry : m_entries) {
+        const QString word = entry.word->text().trimmed();
+        if (!word.isEmpty())
+            out.append(qMakePair(word, entry.sound->text().trimmed()));
     }
     return out;
 }
@@ -519,7 +578,9 @@ AACSpeechHistoryRecoveryBlock::AACSpeechHistoryRecoveryBlock(AACAccessibilityMan
     layout->addWidget(title);
 
     m_historyCombo = new AACComboBox(m_aac, this);
-    m_lockToggle   = new AACToggle(tr("Lock voice identity"), this);
+    m_lockToggle   = new AACToggle(m_aac, this);
+    m_lockToggle->setText(tr("Lock voice identity"));
+    nameControl(m_aac, m_lockToggle, m_lockToggle->text());
     m_lockTimerCombo = new AACComboBox(m_aac, this);
     m_lockTimerCombo->addItem(tr("No timer"), 0);
     m_lockTimerCombo->addItem(tr("5 minutes"), 5);
@@ -529,9 +590,10 @@ AACSpeechHistoryRecoveryBlock::AACSpeechHistoryRecoveryBlock(AACAccessibilityMan
 
     m_recoverButton = new AACKeyButton(tr("Recover voice"), m_aac, this);
 
-    layout->addWidget(m_historyCombo);
+    m_historyCombo->setWordWrap(true);
+    addNamed(layout, m_aac, tr("Voices used before"), m_historyCombo);
     layout->addWidget(m_lockToggle);
-    layout->addWidget(m_lockTimerCombo);
+    addNamed(layout, m_aac, tr("Lock timer"), m_lockTimerCombo);
     layout->addWidget(m_recoverButton);
 
     connect(m_historyCombo, SIGNAL(currentIndexChanged(int)),
@@ -848,12 +910,12 @@ int AACPresetEngine::indexForId(const QString &id) const
 
 double AACPresetEngine::mapRateToTts(int rate)
 {
-    return 1.0 + (rate / 40.0) * 0.5;
+    return (rate / 40.0) * 0.5; // 0 is the voice's normal speed
 }
 
 double AACPresetEngine::mapPitchToTts(int pitch)
 {
-    return 1.0 + (pitch / 30.0) * 0.3;
+    return (pitch / 30.0) * 0.3; // 0 is the voice's normal pitch
 }
 
 double AACPresetEngine::mapVolumeToTts(int volume)
@@ -896,9 +958,8 @@ AACSpeechSettingsScreen::AACSpeechSettingsScreen(AACAccessibilityManager *aac, Q
 {
     setScreenTitle(tr("Speech settings"));
 
-    m_rootLayout = new QVBoxLayout();
-    m_rootLayout->setContentsMargins(8, 8, 8, 8);
-    m_rootLayout->setSpacing(8);
+    // Moves by screenfuls, because this never fits a display in one go
+    m_rootLayout = AACPagedArea::fill(this, m_aac);
 
     setupUi();
     initTts();
@@ -937,12 +998,13 @@ bool AACSpeechSettingsScreen::fatigueMode() const
 
 QList<QWidget*> AACSpeechSettingsScreen::interactiveWidgets() const
 {
-    return m_interactive;
+    // Asked for each time, because the pronunciation table grows
+    return AACFocusManager::controlsIn(m_rootLayout->parentWidget());
 }
 
 QList<QWidget*> AACSpeechSettingsScreen::primaryWidgets() const
 {
-    return m_interactive;
+    return interactiveWidgets();
 }
 
 QLayout* AACSpeechSettingsScreen::rootLayout() const
@@ -980,18 +1042,18 @@ void AACSpeechSettingsScreen::setupUi()
 
     m_presetsBlock->populatePresets(m_presetEngine);
 
-    // coarse interactive list; you can refine to child widgets later
-    m_interactive = {
-        m_presetsBlock,
-        m_voiceBlock,
-        m_shapingBlock,
-        m_typingBlock,
-        m_pronunciationBlock,
-        m_phrasesBlock,
-        m_historyBlock,
-        m_exportBlock,
-        m_resetBlock
-    };
+    // Last, so leaving is always in the same place
+    m_back = new AACKeyButton(tr("Back"), m_aac, this);
+    m_rootLayout->addWidget(m_back);
+    connect(m_back, &AACKeyButton::keyActivated, this, &AACSpeechSettingsScreen::backRequested);
+
+    // Headings go onto more lines on a narrow display
+    for (QLabel *label : findChildren<QLabel*>())
+        label->setWordWrap(true);
+
+    for (QWidget *control : interactiveWidgets())
+        if (auto *key = qobject_cast<AACKeyButton*>(control))
+            nameControl(m_aac, key, key->text());
 }
 
 void AACSpeechSettingsScreen::initTts()
@@ -1235,6 +1297,15 @@ void AACSpeechSettingsScreen::loadSettings()
     const bool fatigue = s.value("fatigueMode", false).toBool();
     m_typingBlock->setFatigueMode(fatigue);
 
+    QList<QPair<QString, QString>> pronunciations;
+    const int words = s.beginReadArray("pronunciations");
+    for (int i = 0; i < words; ++i) {
+        s.setArrayIndex(i);
+        pronunciations.append(qMakePair(s.value("word").toString(), s.value("sound").toString()));
+    }
+    s.endArray();
+    m_pronunciationBlock->setEntries(pronunciations);
+
     m_voiceHistory = s.value("voiceHistory").toStringList();
     m_lockEnabled  = s.value("lockEnabled", false).toBool();
     m_lockMinutes  = s.value("lockMinutes", 0).toInt();
@@ -1257,6 +1328,17 @@ void AACSpeechSettingsScreen::saveSettings() const
     s.setValue("volume", m_shapingBlock->volume());
     s.setValue("voiceIndex", m_lastVoiceIndex);
     s.setValue("fatigueMode", m_typingBlock->fatigueMode());
+
+    s.remove("pronunciations");
+    const auto pronunciations = m_pronunciationBlock->entries();
+    s.beginWriteArray("pronunciations", int(pronunciations.size()));
+    for (int i = 0; i < pronunciations.size(); ++i) {
+        s.setArrayIndex(i);
+        s.setValue("word", pronunciations.at(i).first);
+        s.setValue("sound", pronunciations.at(i).second);
+    }
+    s.endArray();
+
     s.setValue("voiceHistory", m_voiceHistory);
     s.setValue("lockEnabled", m_lockEnabled);
     s.setValue("lockMinutes", m_lockMinutes);
@@ -1311,6 +1393,11 @@ QByteArray AACSpeechSettingsScreen::exportProfileJson() const
     root["typingMode"] = int(m_typingBlock->mode());
     root["fatigueMode"] = m_typingBlock->fatigueMode();
 
+    QJsonArray pronunciations;
+    for (const auto &entry : m_pronunciationBlock->entries())
+        pronunciations.append(QJsonObject{{"word", entry.first}, {"sound", entry.second}});
+    root["pronunciations"] = pronunciations;
+
     QJsonArray history;
     for (const QString &v : m_voiceHistory)
         history.append(v);
@@ -1335,6 +1422,15 @@ bool AACSpeechSettingsScreen::importProfileJson(const QByteArray &data)
     const bool fatigue = root.value("fatigueMode").toBool(false);
     m_aac->setSpeakAsYouType(static_cast<AACSpeechConfig::SpeakAsYouTypeMode>(mode));
     m_typingBlock->setFatigueMode(fatigue);
+
+    // A file from before the table was saved leaves the words that are here
+    if (root.contains("pronunciations")) {
+        QList<QPair<QString, QString>> pronunciations;
+        const QJsonArray saved = root.value("pronunciations").toArray();
+        for (const QJsonValue &v : saved)
+            pronunciations.append(qMakePair(v["word"].toString(), v["sound"].toString()));
+        m_pronunciationBlock->setEntries(pronunciations);
+    }
 
     m_voiceHistory.clear();
     const QJsonArray history = root.value("voiceHistory").toArray();
@@ -1367,11 +1463,11 @@ void AACSpeechSettingsScreen::onShapingChanged()
     updateAnalyticsBlock();
 }
 
-void AACSpeechSettingsScreen::onPreviewRequested(double rate, double pitch, double volume, int)
+void AACSpeechSettingsScreen::onPreviewRequested(double rate, double pitch, double volume, int speedPreset)
 {
     if (!m_tts)
         return;
-    m_tts->setRate(rate);
+    m_tts->setRate(qBound(-1.0, rate + speedPreset * 0.3, 1.0));
     m_tts->setPitch(pitch);
     m_tts->setVolume(volume);
     m_tts->say(tr("This is my voice."));

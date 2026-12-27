@@ -228,6 +228,8 @@ This is the first screen to plan in full. The order is:
 
 The channel screen fits every display by moving a screenful at a time, like the settings and recorder screens. Up and Down keys appear only when something does not fit, and AAC focus brings its own control into view. Every key is at least 60 pixels high, and none is made smaller to fit. In a narrow row, keys go below each other. When everything fits, the message log gets the spare room (project owner, 26 December 2026).
 
+Speech Settings moves by screenfuls too, and Back is always last. Its pronunciation table is made of pairs of `AACTextField`: a word, and how it should sound. There is always an empty pair at the end, so it never runs out. The words are saved with the person's speech profile, but the voice does not use them yet.
+
 - People using switches, dwell or eye gaze go through the people list with next, choose and cancel, so nobody needs arrow keys.
 - Volume buttons always say whose volume they change.
 - "Quieter" and "Louder" change how loudly the person hears the channel. "Set as normal" keeps that level, and the app starts at it. A user's own "Normal" button brings them back to the same level as everybody else, so there are no sudden jumps in loudness.
@@ -365,5 +367,9 @@ Recommended: let them work, and have any key press pause the scan or dwell timer
 - AAC focus replaces Qt focus completely, with no copy kept in Qt (project owner, 25 December 2026). This replaces the earlier choice of Way 1.
 - AAC focus is global and replaces Qt focus on every screen. It comes before the channel screen work (project owner, 25 December 2026).
 - The channel screen starts with who is in the channel (project owner, 25 December 2026).
+- The app makes its own earcons and plays them from memory with `AACTonePlayer`, inside `AACFramework`. No sound files and no `QSoundEffect` (project owner, 26 December 2026). `AACEarconRouter` still decides what plays. On Windows the tones go straight to the Windows sound system. On other systems Qt still carries them to the speakers, until each has its own way.
+- Every earcon has its own pattern: how many notes, going up or down, short or long. Nobody needs a good ear for pitch to tell them apart, and none is longer than 200 ms (project owner, 26 December 2026). `initSounds` in `AACFramework` lists them. Backspace, Enter, and keys that do something have their own sound instead of the click, set with `AACKeyButton::setPressEarcon`.
+- Sound volume and Sound pitch are in the settings, five choices each, for people with hearing loss. Auditory feedback is on from the start. Presets and Reset never change any of the three (project owner, 27 December 2026).
+- Every drop-down list is an `AACComboBox` and every slider is an `AACSlider`, never `QComboBox` or `QSlider` (project owner, 26 December 2026).
 - No `QLineEdit` anywhere, because it would take focus away from AAC navigation. The app has its own focus method and its own text box (project owner, 25 December 2026).
 - The AAC keyboard opens straight away when someone chooses the channel message box or to send a private message, not when they join a channel (project owner, 25 December 2026).

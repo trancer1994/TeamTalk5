@@ -7,6 +7,9 @@
 #include "AACElementRegistry.h"
 #include "AACEarconRouter.h"
 #include "AACScreenBase.h"
+#include "AACAudioEngine.h"
+#include "AACMessageHistoryEvent.h"
+#include "AACPredictionEngine.h"
 #include "AACConversationRecorder.h"
 
 #include <QSettings>
@@ -25,10 +28,13 @@
 #include <QGuiApplication>
 #include <QScreen>
 #include <QSet>
-#include <QBuffer>
-#include <QUrl>
 #include <QMap>
 #include <QtMath>
+#include <algorithm>
+#include <atomic>
+#include <mutex>
+#include <thread>
+#include <vector>
 
 #include "AACVocabularyManager.h"
 #if defined(Q_OS_IOS)
@@ -41,6 +47,16 @@
 #include "haptics_windows.cpp"
 #elif defined(Q_OS_LINUX)
 #include "haptics_linux.cpp"
+#endif
+
+#if defined(Q_OS_WIN)
+#include <mmdeviceapi.h>
+#include <audioclient.h>
+#include <wrl/client.h>
+#else
+#include <QAudioFormat>
+#include <QAudioSink>
+#include <QBuffer>
 #endif
 
 AACAccessibilityManager* AACAccessibilityManager::s_instance = nullptr;
@@ -86,7 +102,12 @@ m_audioEngine = new AACAudioEngine(this);
     });
 
     connect(m_history, &AACMessageHistory::historyChanged,
-            this, &AACAccessibilityManager::historyChanged);
+            this, [this](const QList<AACMessageEvent>& events) {
+                QStringList texts;
+                for (const AACMessageEvent& ev : events)
+                    texts << ev.text;
+                emit historyChanged(texts);
+            });
 
     connect(this, &AACAccessibilityManager::speechConfigChanged,
             m_speechEngine, &AACSpeechEngine::applyConfig);
@@ -132,7 +153,7 @@ void AACAccessibilityManager::loadProfile()
     m_modes.largeTargets      = s.value("aac/modes/largeTargets", false).toBool();
     m_modes.dwell             = s.value("aac/modes/dwell", false).toBool();
     m_modes.scanning          = s.value("aac/modes/scanning", false).toBool();
-    m_modes.auditoryFeedback  = s.value("aac/modes/auditoryFeedback", false).toBool();
+    m_modes.auditoryFeedback  = s.value("aac/modes/auditoryFeedback", true).toBool();
     m_modes.hapticFeedback    = s.value("aac/modes/hapticFeedback", false).toBool();
     m_modes.deepWells         = s.value("aac/modes/deepWells", false).toBool();
     m_modes.oneHandLayout     = s.value("aac/modes/oneHandLayout", false).toBool();
@@ -172,6 +193,12 @@ void AACAccessibilityManager::loadProfile()
     m_modes.dwellTimeMs       = s.value("aac/modes/dwellTimeMs", 800).toInt();
     m_modes.scanningSpeedMs   = s.value("aac/modes/scanningSpeedMs", 1100).toInt();
     m_modes.touchHoldDelayMs  = s.value("aac/modes/touchHoldDelayMs", 0).toInt();
+
+    // How loud and how high the earcons are
+    m_modes.earconVolume = qBound(0, s.value("aac/modes/earconVolume", AACModeFlags::EarconNormal).toInt(),
+                                  AACModeFlags::EarconSteps - 1);
+    m_modes.earconPitch  = qBound(0, s.value("aac/modes/earconPitch", AACModeFlags::EarconNormal).toInt(),
+                                  AACModeFlags::EarconSteps - 1);
     m_modes.sipPuffTransport =
         static_cast<SipPuffTransport>(
             s.value("aac/modes/sipPuffTransport",
@@ -251,6 +278,8 @@ void AACAccessibilityManager::saveProfile()
     s.setValue("aac/modes/dwellTimeMs",       m_modes.dwellTimeMs);
     s.setValue("aac/modes/scanningSpeedMs",   m_modes.scanningSpeedMs);
     s.setValue("aac/modes/touchHoldDelayMs",  m_modes.touchHoldDelayMs);
+    s.setValue("aac/modes/earconVolume", m_modes.earconVolume);
+    s.setValue("aac/modes/earconPitch", m_modes.earconPitch);
 
     // sip‑and‑puff transport
     s.setValue("aac/modes/sipPuffTransport",
@@ -275,13 +304,8 @@ s.setValue("aac/profile/language", m_userProfile.language);
 }
 void AACAccessibilityManager::setUserVolume(const QString& userId, int volume)
 {
-    // Clamp to TeamTalk’s valid range
-    if (volume < soundsystem::VOLUME_MIN)
-        volume = soundsystem::VOLUME_MIN;
-    if (volume > soundsystem::VOLUME_MAX)
-        volume = soundsystem::VOLUME_MAX;
-
-    m_userVolumes[userId] = volume;
+    // In percent, as on the channel screen. BackendAdapter turns it into TeamTalk's own scale.
+    m_userVolumes[userId] = qBound(0, volume, 100);
 }
 void AACAccessibilityManager::hydrate()
 {
@@ -436,8 +460,11 @@ void AACAccessibilityManager::setProfile(AACProfile profile)
     if (m_vocabularyManager)
         m_vocabularyManager->setSymbolPack(cfg.symbolPack);
 
+    // Planned: switched off until AACPredictionEngine::applyProfile is written
+#if 0
     if (m_predictionEngine)
         m_predictionEngine->applyProfile(cfg);
+#endif
 
     if (m_layoutEngine)
         m_layoutEngine->applyProfile(cfg);
@@ -579,6 +606,8 @@ void AACAccessibilityManager::setModes(const AACModeFlags& modes)
     // ────────────────────────────────────────────────
     //
     AACModeFlags corrected = modes;
+    corrected.earconVolume = qBound(0, corrected.earconVolume, AACModeFlags::EarconSteps - 1);
+    corrected.earconPitch  = qBound(0, corrected.earconPitch, AACModeFlags::EarconSteps - 1);
 
     // 1. Sip‑and‑Puff active → disable scanning + dwell
     if (corrected.sipPuffTransport != SipPuffTransport::None) {
@@ -625,11 +654,23 @@ void AACAccessibilityManager::setModes(const AACModeFlags& modes)
         old.dwellTimeMs       == corrected.dwellTimeMs       &&
         old.scanningSpeedMs   == corrected.scanningSpeedMs   &&
         old.touchHoldDelayMs  == corrected.touchHoldDelayMs  &&
+        old.earconVolume == corrected.earconVolume &&
+        old.earconPitch == corrected.earconPitch &&
         old.feedbackEnabled == corrected.feedbackEnabled &&
         old.reduceScanningSoundIntensity == corrected.reduceScanningSoundIntensity &&
         old.autoReconnect == corrected.autoReconnect &&
         old.speakIncomingMessages == corrected.speakIncomingMessages &&
         old.speakIntoChannel == corrected.speakIntoChannel &&
+        old.voiceOverMode == corrected.voiceOverMode &&
+        old.switchControlScanning == corrected.switchControlScanning &&
+        old.suppressPreviewInFatigue == corrected.suppressPreviewInFatigue &&
+        old.suppressPreviewInMotorPlan == corrected.suppressPreviewInMotorPlan &&
+        old.confirmEmergency == corrected.confirmEmergency &&
+        old.confirmDestructive == corrected.confirmDestructive &&
+        old.confirmEmotion == corrected.confirmEmotion &&
+        old.emergencyConfirmed == corrected.emergencyConfirmed &&
+        old.destructiveConfirmed == corrected.destructiveConfirmed &&
+        old.emotionConfirmed == corrected.emotionConfirmed &&
         old.autoScanSpeed == corrected.autoScanSpeed &&
         old.stepScanSpeed == corrected.stepScanSpeed &&
         old.sipThreshold == corrected.sipThreshold &&
@@ -773,6 +814,7 @@ void AACAccessibilityManager::updateTalkBackFromPlatform(bool on)
 
     setModes(modes);
 }
+#if defined(Q_OS_ANDROID)
 extern "C" JNIEXPORT void JNICALL
 Java_org_aacframework_HapticHelper_nativeOnTalkBackChanged(
         JNIEnv* /*env*/, jclass /*clazz*/, jboolean enabled)
@@ -781,6 +823,7 @@ Java_org_aacframework_HapticHelper_nativeOnTalkBackChanged(
         mgr->updateTalkBackFromPlatform(enabled);
     }
 }
+#endif
 AACLayoutEngine::AACLayoutEngine(AACAccessibilityManager* mgr, QObject* parent)
     : QObject(parent)
     , m_mgr(mgr)
@@ -896,8 +939,11 @@ static void scaleLabels(QLayout* lay, bool enabled, bool highContrast)
         QLayoutItem* item = lay->itemAt(i);
         if (item->layout())
             scaleLabels(item->layout(), enabled, highContrast);
-        if (auto* label = qobject_cast<QLabel*>(item->widget()))
+        QWidget* widget = item->widget();
+        if (auto* label = qobject_cast<QLabel*>(widget))
             scaleFont(label, enabled, highContrast);
+        else if (widget && widget->layout()) // a section of the screen
+            scaleLabels(widget->layout(), enabled, highContrast);
     }
 }
 
@@ -957,6 +1003,12 @@ void AACLayoutEngine::applyPredictiveStrip(AACScreenAdapter* screen)
 {
     Q_UNUSED(screen);
     // Placeholder for predictive strip widget placement.
+}
+
+// The modes that go with a profile are set in AACAccessibilityManager::setProfile
+void AACLayoutEngine::applyProfile(const AACProfileConfig& cfg)
+{
+    m_gridId = cfg.gridId;
 }
 
 void AACLayoutEngine::scaleInteractiveWidget(QWidget* w, bool enabled)
@@ -1029,169 +1081,415 @@ AACFeedbackEngine::AACFeedbackEngine(AACAccessibilityManager* mgr, QObject* pare
 // Tone generation helpers
 // -----------------------------
 
-static QByteArray generateToneWav(double frequency, int durationMs, double volume = 0.25)
+static const int AAC_TONE_RATE = 44100;
+
+// One note of an earcon. No pitch means a short silence.
+struct AACNote {
+    double hz;
+    int ms;
+};
+
+static void addNote(QByteArray& data, double hz, int durationMs)
 {
-    const int sampleRate  = 44100;
-    const int sampleCount = (sampleRate * durationMs) / 1000;
+    const int count = AAC_TONE_RATE * durationMs / 1000;
+    const int start = data.size() / 2;
+    data.resize((start + count) * 2); // 16-bit mono
+    qint16* samples = reinterpret_cast<qint16*>(data.data()) + start;
 
-    QByteArray data;
-    data.resize(sampleCount * 2); // 16-bit mono
-    qint16* samples = reinterpret_cast<qint16*>(data.data());
+    // A tablet's small speakers can hardly play low notes, so those also get
+    // the higher notes that are part of the same sound
+    const double rich = qBound(0.0, (600.0 - hz) / 300.0, 1.0);
+    const double fade = qMin(AAC_TONE_RATE * 0.005, count / 4.0); // no clicks at the ends
 
-    const double twoPiF      = 2.0 * M_PI * frequency;
-    const double fadeSamples = sampleRate * 0.005; // 5 ms fade
+    for (int i = 0; i < count; ++i) {
+        const double x = 2.0 * M_PI * hz * i / AAC_TONE_RATE;
+        double sample = qSin(x) + rich * (0.5 * qSin(2 * x) + 0.25 * qSin(3 * x));
+        sample /= 1.0 + 0.4 * rich;
+        sample *= qMin(1.0, qMin(i, count - i) / fade);
+        samples[i] = hz > 0.0 ? qint16(sample * 32767.0) : 0;
+    }
+}
 
-    for (int i = 0; i < sampleCount; ++i) {
-        double t      = double(i) / sampleRate;
-        double sample = qSin(twoPiF * t);
+static QByteArray cachedTone(std::initializer_list<AACNote> notes, double pitch)
+{
+    static QMap<QString, QByteArray> cache;
 
-        // Fade-in
-        if (i < fadeSamples)
-            sample *= (double(i) / fadeSamples);
+    QString key = QString::number(pitch);
+    for (const AACNote& note : notes)
+        key += QString("_%1_%2").arg(note.hz).arg(note.ms);
 
-        // Fade-out
-        if (i > sampleCount - fadeSamples)
-            sample *= double(sampleCount - i) / fadeSamples;
+    QByteArray& samples = cache[key];
+    if (samples.isEmpty()) {
+        for (const AACNote& note : notes)
+            addNote(samples, note.hz * pitch, note.ms);
+    }
+    return samples;
+}
 
-        samples[i] = qint16(sample * 32767.0 * volume);
+// -----------------------------
+// AACTonePlayer
+// -----------------------------
+
+#if defined(Q_OS_WIN)
+
+// Sends the tones straight to the Windows sound system. Everything here runs
+// on its own thread, so a busy screen can't hold up a sound, and a slow sound
+// device can't hold up the screen.
+struct AACTonePlayer::Output
+{
+    struct Voice {
+        QByteArray samples;
+        float volume = 1.0f;
+        int position = 0;
+    };
+
+    // The speakers stay ready for this long after a sound, so the next one
+    // starts at once. After that they may rest, to save a tablet's battery.
+    static constexpr int ReadySeconds = 10;
+
+    Output()
+    {
+        wake = CreateEventW(nullptr, FALSE, FALSE, nullptr);
+        needsSound = CreateEventW(nullptr, FALSE, FALSE, nullptr);
+        thread = std::thread([this]() { run(); });
     }
 
-    // Build WAV header
-    QByteArray wav;
-    wav.reserve(44 + data.size());
+    ~Output()
+    {
+        quit = true;
+        SetEvent(wake);
+        thread.join();
+        CloseHandle(wake);
+        CloseHandle(needsSound);
+    }
 
-    auto write32 = [&](quint32 v) {
-        wav.append(char(v & 0xFF));
-        wav.append(char((v >> 8) & 0xFF));
-        wav.append(char((v >> 16) & 0xFF));
-        wav.append(char((v >> 24) & 0xFF));
-    };
+    void add(const QByteArray& samples, float volume)
+    {
+        {
+            std::lock_guard<std::mutex> lock(mutex);
+            requests.push_back({ samples, volume, 0 });
+        }
+        SetEvent(wake);
+    }
 
-    auto write16 = [&](quint16 v) {
-        wav.append(char(v & 0xFF));
-        wav.append(char((v >> 8) & 0xFF));
-    };
+private:
+    void run()
+    {
+        const HRESULT com = CoInitializeEx(nullptr, COINIT_MULTITHREADED);
+        SetThreadPriority(GetCurrentThread(), THREAD_PRIORITY_TIME_CRITICAL);
 
-    // RIFF header
-    wav.append("RIFF");
-    write32(36 + data.size());
-    wav.append("WAVE");
+        open(); // ready before the first sound
+        while (!quit) {
+            HANDLE events[] = { wake, needsSound };
+            WaitForMultipleObjects(2, events, FALSE, running ? 200 : INFINITE);
+            if (quit)
+                break;
 
-    // fmt chunk
-    wav.append("fmt ");
-    write32(16);
-    write16(1);        // PCM
-    write16(1);        // mono
-    write32(sampleRate);
-    write32(sampleRate * 2);
-    write16(2);
-    write16(16);
+            takeRequests();
+            if (!running && voices.empty())
+                continue;
+            followDefaultDevice();
+            if (play())
+                continue;
 
-    // data chunk
-    wav.append("data");
-    write32(data.size());
-    wav.append(data);
+            // The device has gone, for example unplugged headphones.
+            // Try once more with the one Windows uses now.
+            close();
+            if (!open() || !play()) {
+                close();
+                voices.clear(); // a late sound would only confuse
+            }
+        }
 
-    return wav;
-}
+        close();
+        devices.Reset();
+        if (SUCCEEDED(com))
+            CoUninitialize();
+    }
 
-static QByteArray generateTwoToneWav(double f1, double f2, int durationMs, double volume = 0.25)
+    void takeRequests()
+    {
+        std::lock_guard<std::mutex> lock(mutex);
+        for (Voice& request : requests) {
+            // The same sound again starts from its beginning
+            auto same = std::find_if(voices.begin(), voices.end(), [&](const Voice& voice) {
+                return voice.samples.constData() == request.samples.constData();
+            });
+            if (same != voices.end())
+                *same = request;
+            else
+                voices.push_back(request);
+        }
+        requests.clear();
+    }
+
+    QString defaultDevice(Microsoft::WRL::ComPtr<IMMDevice>& device)
+    {
+        if (!devices
+            && FAILED(CoCreateInstance(__uuidof(MMDeviceEnumerator), nullptr, CLSCTX_ALL,
+                                       IID_PPV_ARGS(&devices))))
+            return QString();
+        LPWSTR id = nullptr;
+        if (FAILED(devices->GetDefaultAudioEndpoint(eRender, eConsole, &device))
+            || FAILED(device->GetId(&id)))
+            return QString();
+        const QString name = QString::fromWCharArray(id);
+        CoTaskMemFree(id);
+        return name;
+    }
+
+    // Somebody may have plugged in headphones or chosen other speakers
+    void followDefaultDevice()
+    {
+        const ULONGLONG now = GetTickCount64();
+        if (!client || now - lastCheck < 1000)
+            return;
+        lastCheck = now;
+        Microsoft::WRL::ComPtr<IMMDevice> device;
+        if (defaultDevice(device) != deviceId)
+            close();
+    }
+
+    bool open()
+    {
+        Microsoft::WRL::ComPtr<IMMDevice> device;
+        deviceId = defaultDevice(device);
+        lastCheck = GetTickCount64();
+        if (deviceId.isEmpty())
+            return false;
+
+        WAVEFORMATEX format = {};
+        format.wFormatTag = WAVE_FORMAT_PCM;
+        format.nChannels = 2;
+        format.nSamplesPerSec = AAC_TONE_RATE;
+        format.wBitsPerSample = 16;
+        format.nBlockAlign = 4;
+        format.nAvgBytesPerSec = AAC_TONE_RATE * 4;
+
+        UINT32 bufferFrames = 0;
+        REFERENCE_TIME period = 0; // how often Windows asks for more, in 100 ns
+
+        // Windows changes the sound to whatever the speakers need
+        const DWORD flags = AUDCLNT_STREAMFLAGS_EVENTCALLBACK
+            | AUDCLNT_STREAMFLAGS_AUTOCONVERTPCM | AUDCLNT_STREAMFLAGS_SRC_DEFAULT_QUALITY;
+        if (FAILED(device->Activate(__uuidof(IAudioClient), CLSCTX_ALL, nullptr, &client))
+            || FAILED(client->Initialize(AUDCLNT_SHAREMODE_SHARED, flags, 0, 0, &format, nullptr))
+            || FAILED(client->SetEventHandle(needsSound))
+            || FAILED(client->GetBufferSize(&bufferFrames))
+            || FAILED(client->GetDevicePeriod(&period, nullptr))
+            || FAILED(client->GetService(IID_PPV_ARGS(&render)))) {
+            close();
+            return false;
+        }
+
+        // Two periods are enough for a sound to never break up
+        queuedFrames = qMin(bufferFrames, UINT32(2 * period * AAC_TONE_RATE / 10000000));
+        return true;
+    }
+
+    void close()
+    {
+        if (client && running)
+            client->Stop();
+        running = false;
+        render.Reset();
+        client.Reset();
+    }
+
+    // False if the device doesn't work any more
+    bool play()
+    {
+        if (!client)
+            return false;
+
+        // Nothing is sent between sounds, so a new one never waits behind silence
+        if (voices.empty()) {
+            if (GetTickCount64() - lastSound < ReadySeconds * 1000)
+                return true;
+            running = false;
+            return SUCCEEDED(client->Stop()) && SUCCEEDED(client->Reset());
+        }
+        lastSound = GetTickCount64();
+
+        UINT32 waiting = 0;
+        BYTE* buffer = nullptr;
+        if (FAILED(client->GetCurrentPadding(&waiting)))
+            return false;
+        const UINT32 frames = queuedFrames > waiting ? queuedFrames - waiting : 0;
+        if (frames > 0) {
+            if (FAILED(render->GetBuffer(frames, &buffer)))
+                return false;
+            mix(reinterpret_cast<qint16*>(buffer), int(frames));
+            if (FAILED(render->ReleaseBuffer(frames, 0)))
+                return false;
+        }
+
+        if (!running) {
+            if (FAILED(client->Start()))
+                return false;
+            running = true;
+        }
+        return true;
+    }
+
+    void mix(qint16* out, int frames)
+    {
+        for (int i = 0; i < frames; ++i) {
+            float sum = 0.0f;
+            for (Voice& voice : voices) {
+                if (voice.position < voice.samples.size() / 2) {
+                    const auto* samples = reinterpret_cast<const qint16*>(voice.samples.constData());
+                    sum += samples[voice.position++] * voice.volume;
+                }
+            }
+            const qint16 sample = qint16(qBound(-32767.0f, sum, 32767.0f));
+            *out++ = sample; // left
+            *out++ = sample; // right
+        }
+        voices.erase(std::remove_if(voices.begin(), voices.end(), [](const Voice& voice) {
+            return voice.position >= voice.samples.size() / 2;
+        }), voices.end());
+    }
+
+    HANDLE wake = nullptr;
+    HANDLE needsSound = nullptr;
+    std::atomic<bool> quit { false };
+    std::mutex mutex;
+    std::vector<Voice> requests; // the only part both threads use
+
+    std::vector<Voice> voices;
+    Microsoft::WRL::ComPtr<IMMDeviceEnumerator> devices;
+    Microsoft::WRL::ComPtr<IAudioClient> client;
+    Microsoft::WRL::ComPtr<IAudioRenderClient> render;
+    QString deviceId;
+    ULONGLONG lastCheck = 0;
+    ULONGLONG lastSound = 0;
+    UINT32 queuedFrames = 0;
+    bool running = false;
+    std::thread thread;
+};
+
+#else
+
+// Planned: each system's own sound, as on Windows. Until then Qt carries the
+// tones to the speakers, straight from memory.
+struct AACTonePlayer::Output
 {
-    const int half = durationMs / 2;
-    QByteArray a   = generateToneWav(f1, half, volume);
-    QByteArray b   = generateToneWav(f2, half, volume);
+    void add(const QByteArray& samples, float volume)
+    {
+        QAudioFormat format;
+        format.setSampleRate(AAC_TONE_RATE);
+        format.setChannelCount(1);
+        format.setSampleFormat(QAudioFormat::Int16);
 
-    QByteArray wav = a;
-    wav.append(b.mid(44)); // skip second header
-    return wav;
-}
+        auto* sink = new QAudioSink(format, &owner);
+        auto* buffer = new QBuffer(sink);
+        buffer->setData(samples);
+        buffer->open(QIODevice::ReadOnly);
+        sink->setVolume(volume);
+        QObject::connect(sink, &QAudioSink::stateChanged, sink, [sink](QAudio::State state) {
+            // Idle comes while the end of the tone is still on its way out
+            if (state == QAudio::IdleState || state == QAudio::StoppedState)
+                QTimer::singleShot(500, sink, &QObject::deleteLater);
+        });
+        sink->start(buffer);
+    }
 
-static QByteArray cachedTone(double freq, int ms, double vol = 0.25)
+private:
+    QObject owner;
+};
+
+#endif
+
+AACTonePlayer::AACTonePlayer()
+    : m_output(std::make_unique<Output>())
 {
-    QString key = QString("%1_%2_%3").arg(freq).arg(ms).arg(vol);
-    static QMap<QString, QByteArray> cache;
-
-    if (!cache.contains(key))
-        cache[key] = generateToneWav(freq, ms, vol);
-
-    return cache[key];
 }
 
-static QByteArray cachedTwoTone(double f1, double f2, int ms, double vol = 0.25)
+AACTonePlayer::~AACTonePlayer() = default;
+
+void AACTonePlayer::play(const AACTone& tone, float volume)
 {
-    QString key = QString("2_%1_%2_%3_%4").arg(f1).arg(f2).arg(ms).arg(vol);
-    static QMap<QString, QByteArray> cache;
-
-    if (!cache.contains(key))
-        cache[key] = generateTwoToneWav(f1, f2, ms, vol);
-
-    return cache[key];
+    if (!tone.samples.isEmpty() && volume > 0.0f)
+        m_output->add(tone.samples, volume);
 }
+
 // -----------------------------
 // AACFeedbackEngine methods
 // -----------------------------
 
+// Every earcon differs from the others in more than its pitch, so nobody needs
+// a good ear for notes to tell them apart. None is longer than 200 ms.
 void AACFeedbackEngine::initSounds()
 {
-    auto load = [&](QSoundEffect& eff, const QByteArray& wav) {
-        auto* buf = new QBuffer(this);
-        buf->setData(wav);
-        buf->open(QIODevice::ReadOnly);
-        eff.setSource(QUrl());
-        eff.setLoopCount(1);
-        eff.setVolume(0.9f); // base volume; will be overridden per‑play for fatigue
-        eff.setSourceDevice(buf);
+    static constexpr double pitches[AACModeFlags::EarconSteps] = { 0.6, 0.77, 1.0, 1.3, 1.7 };
+    m_pitch = m_mgr ? qBound(0, m_mgr->modes().earconPitch, AACModeFlags::EarconSteps - 1)
+                    : AACModeFlags::EarconNormal;
+
+    auto load = [this](AACTone& tone, std::initializer_list<AACNote> notes) {
+        tone.samples = cachedTone(notes, pitches[m_pitch]);
     };
 
-    // Core UI
-    load(m_clickSound,  cachedTone(660.0, 30));
-    load(m_focusSound,  cachedTone(880.0, 40));
-    load(m_errorSound,  cachedTone(330.0, 120));
-    load(m_dwellSound,  cachedTwoTone(523.25, 660.0, 120));
+    // Pressing and moving: one short note, because they are heard the most
+    load(m_clickSound,  { { 660, 30 } });
+    load(m_focusSound,  { { 880, 40 } });
+    load(m_adjustSound, { { 1175, 45 } });
+    load(m_actionSound, { { 1570, 25 } }); // Clear, Delete word, moving the cursor
 
-    // Messaging
-    load(m_incomingMessageSound, cachedTone(523.25, 60));
-    load(m_privateMessageSound,  cachedTone(440.0, 60));
+    // Backspace goes down, Enter goes up
+    load(m_backspaceSound, { { 660, 20 }, { 440, 20 } });
+    load(m_enterSound,     { { 784, 20 }, { 1175, 20 } });
 
-    // User presence + transmit
-    load(m_userJoinSound,  cachedTone(660.0, 50));
-    load(m_userLeaveSound, cachedTone(440.0, 50));
-    load(m_transmitOnSound,  cachedTone(700.0, 40));
-    load(m_transmitOffSound, cachedTone(500.0, 40));
+    // Short, then long: done
+    load(m_dwellSound, { { 784, 25 }, { 0, 25 }, { 784, 90 } });
 
-    // Polish earcons
-    load(m_screenChangeSound,      cachedTone(880.0, 60));
-    load(m_messageSentSound,       cachedTone(1320.0, 40));
-    load(m_adjustSound,            cachedTone(660.0, 40));
-    load(m_predictiveUpdateSound,  cachedTone(990.0, 40));
-    load(m_modeChangeSound,        cachedTone(1040.0, 70));
-    load(m_panelToggleSound,       cachedTone(780.0, 50));
-    load(m_connectionLostSound,    cachedTone(220.0, 120));
-    load(m_connectionRestoredSound,cachedTone(1760.0, 80));
-    load(m_serverErrorSound,       cachedTone(330.0, 120));
+    // Messages: one long note, or two for a private message. Yours is higher.
+    load(m_incomingMessageSound, { { 523, 100 } });
+    load(m_privateMessageSound,  { { 523, 50 }, { 0, 40 }, { 523, 50 } });
+    load(m_messageSentSound,     { { 1397, 90 } });
 
-// Backspace: lower-pitched, very short click
-load(m_backspaceSound, cachedTone(1800.0, 4));
+    // Coming goes up and going goes down
+    load(m_userJoinSound,  { { 784, 45 }, { 0, 25 }, { 1175, 55 } });
+    load(m_userLeaveSound, { { 1175, 45 }, { 0, 25 }, { 784, 55 } });
 
-// Enter: confirmation sweep (two-tone)
-load(m_enterSound, cachedTwoTone(1200.0, 1800.0, 30));
+    // Talking: a big step up for on, and down for off
+    load(m_transmitOnSound,  { { 350, 35 }, { 700, 45 } });
+    load(m_transmitOffSound, { { 700, 35 }, { 350, 45 } });
 
-// Action: neutral tick (Clear, Delete Word, Move Cursor)
-load(m_actionSound, cachedTone(2000.0, 6));
+    // The connection: three notes, down when it is lost and up when it is back
+    load(m_connectionLostSound,     { { 659, 55 }, { 494, 55 }, { 370, 70 } });
+    load(m_connectionRestoredSound, { { 523, 50 }, { 784, 50 }, { 1047, 60 } });
+
+    // Something went wrong: low and repeated
+    load(m_errorSound,       { { 330, 75 }, { 0, 30 }, { 330, 75 } });
+    load(m_serverErrorSound, { { 392, 45 }, { 0, 20 }, { 392, 45 }, { 0, 20 }, { 330, 55 } });
+
+    // Changes
+    load(m_modeChangeSound,   { { 1047, 35 }, { 0, 25 }, { 1047, 35 } });
+    load(m_safetyChangeSound, { { 880, 45 }, { 587, 45 }, { 880, 45 } });
+    load(m_helpSound,         { { 587, 45 }, { 880, 45 }, { 587, 45 } });
+
+    // Not used yet
+    load(m_screenChangeSound,     { { 698, 110 } });
+    load(m_panelToggleSound,      { { 740, 25 }, { 0, 20 }, { 740, 25 } });
+    load(m_predictiveUpdateSound, { { 1319, 15 }, { 0, 15 }, { 1319, 15 } });
 }
 
-void AACFeedbackEngine::playEffectWithFatigue(QSoundEffect& eff,
+void AACFeedbackEngine::playEffectWithFatigue(const AACTone& tone,
                                               float normalVol,
                                               float fatigueVol)
 {
     if (!m_mgr || !m_mgr->modes().auditoryFeedback)
         return;
 
+    if (m_pitch != m_mgr->modes().earconPitch)
+        initSounds();
+
     float volume = m_mgr->modes().fatigueMode ? fatigueVol : normalVol;
 
     // Base attenuation for scanning sounds
     if (m_mgr->modes().reduceScanningSoundIntensity &&
-        isScanningSound(eff))
+        isScanningSound(tone))
     {
         volume *= 0.4f;
 
@@ -1206,14 +1504,18 @@ if (speed < 700)
     }
 
     volume = qBound(0.0f, volume, 1.0f);
-    eff.setVolume(volume);
-    eff.play();
+
+    // The person's own choice. The tones are full strength, so even the
+    // loudest is never distorted.
+    static constexpr float steps[AACModeFlags::EarconSteps] = { 0.35f, 0.6f, 1.0f, 2.0f, 4.0f };
+    const int chosen = qBound(0, m_mgr->modes().earconVolume, AACModeFlags::EarconSteps - 1);
+    m_tonePlayer.play(tone, volume * 0.25f * steps[chosen]);
 }
-bool AACFeedbackEngine::isScanningSound(const QSoundEffect& eff) const
+bool AACFeedbackEngine::isScanningSound(const AACTone& tone) const
 {
-    return (&eff == &m_focusSound ||
-            &eff == &m_dwellSound ||
-            &eff == &m_clickSound);
+    return (&tone == &m_focusSound ||
+            &tone == &m_dwellSound ||
+            &tone == &m_clickSound);
 }
 // -----------------------------
 // Haptics
@@ -1342,6 +1644,16 @@ void AACFeedbackEngine::hapticStrong()
 void AACFeedbackEngine::hapticError()
 {
     doHaptic(3, HapticSemantic::Error);
+}
+
+// A short pulse, a pause, and then a stronger one
+void AACFeedbackEngine::playDeepWellHaptic(bool fatigue)
+{
+    Q_UNUSED(fatigue); // doHaptic makes the second pulse softer in fatigue mode
+    if (!m_mgr || m_mgr->modes().globalFeedback)
+        return;
+    doHaptic(1);
+    QTimer::singleShot(75, this, [this]() { doHaptic(3); });
 }
 // -----------------------------
 // Core UI sounds
@@ -1499,6 +1811,24 @@ void AACFeedbackEngine::playModeChange()
 {
     if (m_mgr->modes().auditoryFeedback)
         playEffectWithFatigue(m_modeChangeSound);
+
+    if (m_mgr->modes().hapticFeedback)
+        hapticStrong();
+}
+
+void AACFeedbackEngine::playSafetyChange()
+{
+    if (m_mgr->modes().auditoryFeedback)
+        playEffectWithFatigue(m_safetyChangeSound);
+
+    if (m_mgr->modes().hapticFeedback)
+        hapticError();
+}
+
+void AACFeedbackEngine::playHelp()
+{
+    if (m_mgr->modes().auditoryFeedback)
+        playEffectWithFatigue(m_helpSound);
 
     if (m_mgr->modes().hapticFeedback)
         hapticStrong();
@@ -2096,10 +2426,10 @@ void AACMessageHistory::replayLast()
 void AACMessageHistory::deleteEvent(const AACMessageHistoryEvent& ev)
 {
     for (int i = 0; i < m_history.size(); ++i) {
-        const AACMessageHistoryEvent& cur = m_history.at(i);
+        const AACMessageEvent& cur = m_history.at(i);
 
         // Compare by timestamp + text (safe enough for AAC history)
-        if (cur.timestamp == ev.timestamp && cur.text == ev.text) {
+        if (cur.timestamp == ev.msg.timestamp && cur.text == ev.msg.text) {
             m_history.removeAt(i);
             emit historyChanged(m_history);
             return;
@@ -2108,20 +2438,14 @@ void AACMessageHistory::deleteEvent(const AACMessageHistoryEvent& ev)
 }
 void AACMessageHistory::replayEvent(const AACMessageHistoryEvent& ev)
 {
-    if (!m_manager)
+    if (!m_mgr)
         return;
 
-    auto* speech = m_manager->speechEngine();
+    auto* speech = m_mgr->speechEngine();
     if (!speech)
         return;
 
-    speech->speak(ev.text);
-}
-void AACMessageHistoryViewer::refreshScanning()
-{
-    // Rebuild scanning groups using AACScreenBase API
-    rebuildInteractiveGroup(interactiveWidgets());
-    rebuildPrimaryGroup(primaryWidgets());
+    speech->speak(ev.msg.text);
 }
 #include "AACFramework.h"
 #include "AACKeyboardScreen.h"
@@ -2135,6 +2459,10 @@ AACFramework::AACFramework(QObject* parent)
     // The app has one keyboard screen. The main window shows this one.
     m_keyboardScreen = new AACKeyboardScreen(m_accessibility);
 
+// Planned: these four connections are switched off until the functions they use are written:
+// symbolSemantic in the keyboard, and onSymbolChosen, predictionsUpdated, onPredictionChosen
+// and onCharacterTyped in the prediction engine.
+#if 0
     // Symbol tapped → semantic feedback
     connect(m_keyboardScreen,
             &AACKeyboardScreen::symbolSemantic,
@@ -2158,6 +2486,7 @@ AACFramework::AACFramework(QObject* parent)
             &AACKeyboardScreen::characterTyped,
             m_accessibility->predictionEngine(),
             &AACPredictionEngine::onCharacterTyped);
+#endif
 
 // --------------------------------------------------------
 // Modes → keyboard (core symbols / curated strip dwell)

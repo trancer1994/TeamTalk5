@@ -14,6 +14,9 @@ enum class AACEvent {
     FocusInitialised,
     FocusWrapped,
     Click,
+    Backspace,
+    Enter,
+    Action,
     Activate,
     Confirm,
     Adjust,
@@ -65,7 +68,8 @@ public:
     void focusWrapped()      { play(AACEvent::FocusWrapped); }
 
     // Pressing and choosing. A press clicks once, even if what it does also calls activate().
-    void click();
+    // Backspace, Enter and keys that do something have their own sound instead of the click.
+    void click(AACEvent key = AACEvent::Click);
     void activate();
     void confirm()           { play(AACEvent::Confirm); }
 
@@ -102,7 +106,7 @@ public:
 
 private:
     bool play(AACEvent ev); // true if it was heard now
-    qint64 waitFor(AACPriority p) const; // 0 when it can play now
+    qint64 waitFor(AACPriority p, bool news = false) const; // 0 when it can play now
     void playWaiting();
     void sound(AACEvent ev);
 

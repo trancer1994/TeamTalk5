@@ -1705,10 +1705,11 @@ bool AACMainWindow::finishSending(bool sent, const AACMessage& msg)
             : tr("Not sent. Your message is still in the message box."), true);
         return false;
     }
-    if (m_earcons) m_earcons->messageSent();
     // Back to where the person chose to write
     if (m_backend->currentChannelId() > 0)
         showScreen(Screen_InChannel);
+    // After the screen, so the two sounds are heard one after the other
+    if (m_earcons) m_earcons->messageSent();
     m_aacMainScreen->messageSent();
     return true;
 }

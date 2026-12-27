@@ -13,6 +13,8 @@ struct Rule {
 
 constexpr int kSameImportanceMs = 120;
 constexpr int kLessImportantMs = 200;
+constexpr int kKeyMs = 50;   // long enough for the sound of a key to finish
+constexpr int kNewsMs = 200; // long enough for the sound before it to finish
 constexpr int kOnePressMs = 1000;
 
 } // namespace
@@ -30,11 +32,14 @@ struct AACEarconRules
         case AACEvent::FocusInitialised:       return {P::Tick,     80, false, false, &F::playFocus};
         case AACEvent::FocusWrapped:           return {P::Tick,     80, false, false, &F::playFocus};
         case AACEvent::Click:                  return {P::Tick,      0, false, true,  &F::playClick};
+        case AACEvent::Backspace:              return {P::Tick,      0, false, true,  &F::playBackspace};
+        case AACEvent::Enter:                  return {P::Tick,      0, false, true,  &F::playEnter};
+        case AACEvent::Action:                 return {P::Tick,      0, false, true,  &F::playAction};
         case AACEvent::Activate:               return {P::Low,      60, false, false, &F::playClick};
         case AACEvent::Confirm:                return {P::Medium,  120, false, false, &F::playDwellComplete};
         case AACEvent::Adjust:                 return {P::Low,      60, false, false, &F::playAdjust};
         case AACEvent::ModeChange:             return {P::Low,     120, false, false, &F::playModeChange};
-        case AACEvent::SafetyChange:           return {P::Medium,  120, true,  false, &F::playConnectionLost};
+        case AACEvent::SafetyChange:           return {P::Medium,  120, true,  false, &F::playSafetyChange};
         case AACEvent::Error:                  return {P::High,    300, true,  false, &F::playError};
         case AACEvent::MessageReceived:        return {P::VeryLow, 150, true,  true,  &F::playIncomingMessage};
         case AACEvent::PrivateMessageReceived: return {P::VeryLow, 150, true,  true,  &F::playPrivateMessage};
@@ -49,7 +54,7 @@ struct AACEarconRules
         case AACEvent::ReconnectAttempt:       return {P::Nav,     500, true,  true,  &F::playConnectionLost};
         case AACEvent::ReconnectFailed:        return {P::Nav,     500, true,  true,  &F::playServerError};
         case AACEvent::ReconnectSuccess:       return {P::Nav,     500, true,  true,  &F::playConnectionRestored};
-        case AACEvent::Help:                   return {P::Help,    150, false, false, &F::playModeChange};
+        case AACEvent::Help:                   return {P::Help,    150, false, false, &F::playHelp};
         case AACEvent::None:                   break;
         }
         return {P::Tick, 0, false, false, nullptr};
@@ -76,9 +81,9 @@ AACEarconRouter::AACEarconRouter(AACAccessibilityManager* aac, QObject* parent)
     connect(&m_waitTimer, &QTimer::timeout, this, &AACEarconRouter::playWaiting);
 }
 
-void AACEarconRouter::click()
+void AACEarconRouter::click(AACEvent key)
 {
-    if (play(AACEvent::Click))
+    if (play(key))
         m_sinceClick.start();
     else
         m_sinceClick.invalidate();
@@ -104,7 +109,7 @@ bool AACEarconRouter::play(AACEvent ev)
     if (heard != m_lastHeard.constEnd() && m_clock.elapsed() - *heard < rule.gapMs)
         return false;
 
-    const qint64 wait = ev == AACEvent::Help ? 0 : waitFor(rule.priority);
+    const qint64 wait = ev == AACEvent::Help ? 0 : waitFor(rule.priority, rule.news);
     if (wait == 0) {
         m_waiting.removeAll(ev);
         sound(ev);
@@ -118,11 +123,17 @@ bool AACEarconRouter::play(AACEvent ev)
     return false;
 }
 
-qint64 AACEarconRouter::waitFor(AACPriority p) const
+qint64 AACEarconRouter::waitFor(AACPriority p, bool news) const
 {
-    if (!m_heardAny || p < m_lastPriority)
+    if (!m_heardAny)
         return 0;
-    const int hold = p == m_lastPriority ? kSameImportanceMs : kLessImportantMs;
+    if (p < m_lastPriority) {
+        // News never covers the key press that caused it, or the other way round
+        if (news && m_lastPriority == AACPriority::Tick)
+            return qMax<qint64>(0, kKeyMs - (m_clock.elapsed() - m_lastTime));
+        return 0;
+    }
+    const int hold = news ? kNewsMs : p == m_lastPriority ? kSameImportanceMs : kLessImportantMs;
     // Quick typing clicks every time
     if (p == AACPriority::Tick && p == m_lastPriority)
         return 0;
@@ -139,14 +150,14 @@ void AACEarconRouter::playWaiting()
         if (AACEarconRules::of(m_waiting[i]).priority < AACEarconRules::of(m_waiting[next]).priority)
             next = i;
 
-    const qint64 wait = waitFor(AACEarconRules::of(m_waiting[next]).priority);
+    const qint64 wait = waitFor(AACEarconRules::of(m_waiting[next]).priority, true);
     if (wait > 0) {
         m_waitTimer.start(int(wait));
         return;
     }
     sound(m_waiting.takeAt(next));
     if (!m_waiting.isEmpty())
-        m_waitTimer.start(kSameImportanceMs);
+        m_waitTimer.start(kNewsMs);
 }
 
 void AACEarconRouter::sound(AACEvent ev)

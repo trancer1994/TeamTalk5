@@ -9,6 +9,7 @@
 
 class AACAccessibilityManager;
 class QStyleOptionButton;
+enum class AACEvent;
 
 // Every button in the app. It sits on a plain widget and owns its press, so AACFocus,
 // switches, dwell, sip and puff, screen readers, the mouse and touch all press it the same way.
@@ -37,6 +38,9 @@ public:
     bool isHighlighted() const { return m_highlighted; }
 
     void setVariants(const QStringList& v) { m_variants = v; }
+
+    // The earcon for pressing this key, when it isn't the usual click
+    void setPressEarcon(AACEvent earcon) { m_pressEarcon = earcon; }
 
 void setSemanticPulse(bool on) { m_semanticPulse = on; update(); }
     // The look comes from aac-highcontrast.qss, which the main window loads
@@ -122,6 +126,7 @@ bool m_semanticPulse = false;
     void activate();
     bool tooSoon() const;
 
+    AACEvent m_pressEarcon;
     bool m_deepWell = false;
 
     float m_dwellProgress = 0.0f;

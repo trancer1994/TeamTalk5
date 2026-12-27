@@ -11,5 +11,6 @@ public:
     QString semanticTag;       // For semantic highlighting
     QString role;              // AAC role (button, label, status, etc.)
     QString description;       // Longer AAC description
+    int urgency = 0;           // 0 = normal, higher = more urgent
     bool suppressInFatigue = false;
 };

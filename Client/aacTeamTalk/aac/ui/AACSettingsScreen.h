@@ -108,6 +108,8 @@ private:
     //
     AACToggle* m_feedbackEnabled = nullptr;
     AACToggle* m_auditory       = nullptr;
+    AACComboBox* m_earconVolume = nullptr;
+    AACComboBox* m_earconPitch  = nullptr;
     AACToggle* m_haptics        = nullptr;
     AACComboBox* m_highlightStyle = nullptr;
 

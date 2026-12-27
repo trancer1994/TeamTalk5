@@ -5,6 +5,7 @@
 #include "AACToggle.h"
 #include "AACSlider.h"
 #include "AACComboBox.h"
+#include "AACEarconRouter.h"
 #include "AACFocusManager.h"
 #include <QWheelEvent>
 #include "backend/BackendAdapter.h"
@@ -600,6 +601,32 @@ feedbackBlock->addWidget(m_feedbackEnabled);
     m_auditory = makeToggle(tr("Auditory feedback"));
     m_haptics  = makeToggle(tr("Haptic feedback"));
     feedbackBlock->addWidget(m_auditory);
+
+    // How loud and how high the earcons are
+    auto addEarconList = [&](const QString& name, const QString& help, const QStringList& choices) {
+        auto* row = settingRow(32);
+        row->addWidget(new QLabel(name, this));
+        auto* list = new AACComboBox(m_aac, this);
+        list->setAccessibleName(name);
+        list->setAccessibleDescription(help);
+        list->addItems(choices);
+        if (m_aac && m_aac->registry()) {
+            AACElementMetadata md = m_aac->registry()->metadata(list);
+            md.helpText = help;
+            m_aac->registry()->setMetadata(list, md);
+        }
+        row->addWidget(list);
+        feedbackBlock->addSpacing(4);
+        feedbackBlock->addLayout(row);
+        return list;
+    };
+    m_earconVolume = addEarconList(tr("Sound volume"),
+        tr("How loud the app's own sounds are. You hear each choice if Auditory feedback is on."),
+        { tr("Very quiet"), tr("Quiet"), tr("Normal"), tr("Loud"), tr("Very loud") });
+    m_earconPitch = addEarconList(tr("Sound pitch"),
+        tr("How high the app's own sounds are. Choose lower if high sounds are hard to hear."),
+        { tr("Very low"), tr("Low"), tr("Normal"), tr("High"), tr("Very high") });
+    feedbackBlock->addSpacing(4);
     feedbackBlock->addWidget(m_haptics);
 
     feedbackBlock->addSpacing(4);
@@ -819,7 +846,7 @@ presetBlock->addWidget(m_presetSipPuff);
                   << m_sipPuffHold << m_sipPuffCalibrate << m_sipPuffSettingsButton
                   << m_dualSwitchAssign << m_touchHoldDelay
                   << m_oneHand << m_oneHandSide << m_ultraMinimal
-                  << m_feedbackEnabled << m_auditory << m_haptics << m_highlightStyle
+                  << m_feedbackEnabled << m_auditory << m_earconVolume << m_earconPitch << m_haptics << m_highlightStyle
                   << m_predictive << m_coreSymbolsFirst << m_curatedStripDwell
                   << m_gridSize
                   << m_sipPuffTransport << m_autoReconnect << m_speakIncoming << m_speakIntoChannel << m_transmitMode;
@@ -863,6 +890,15 @@ connect(m_reduceScanSound, &AACToggle::toggled,
 connect(m_feedbackEnabled, &AACToggle::toggled,
         this, &AACSettingsScreen::applyToManager);
     connect(m_auditory,       &AACToggle::toggled, this, &AACSettingsScreen::applyToManager);
+    for (AACComboBox* list : {m_earconVolume, m_earconPitch}) {
+        connect(list, &AACComboBox::currentIndexChanged, this, [this]() {
+            if (!m_aac || m_syncing)
+                return;
+            applyToManager();
+            if (m_aac->earcons())
+                m_aac->earcons()->adjust(); // so the person hears their choice
+        });
+    }
     connect(m_haptics,        &AACToggle::toggled, this, &AACSettingsScreen::applyToManager);
     connect(m_ultraMinimal,   &AACToggle::toggled, this, &AACSettingsScreen::applyToManager);
     connect(m_oneHand,        &AACToggle::toggled, this, &AACSettingsScreen::applyToManager);
@@ -969,6 +1005,8 @@ void AACSettingsScreen::onModesChanged(const AACModeFlags& modes)
     m_reduceScanSound->setChecked(modes.reduceScanningSoundIntensity);
     m_feedbackEnabled->setChecked(modes.feedbackEnabled);
     m_auditory->setChecked(modes.auditoryFeedback);
+    m_earconVolume->setCurrentIndex(modes.earconVolume);
+    m_earconPitch->setCurrentIndex(modes.earconPitch);
     m_haptics->setChecked(modes.hapticFeedback);
     m_ultraMinimal->setChecked(modes.ultraMinimal);
     m_oneHand->setChecked(modes.oneHandLayout);
@@ -1012,6 +1050,8 @@ modes.stepScanning = m_stepScanning->isChecked();
 modes.reduceScanningSoundIntensity = m_reduceScanSound->isChecked();
 modes.feedbackEnabled = m_feedbackEnabled->isChecked();
     modes.auditoryFeedback  = m_auditory->isChecked();
+    modes.earconVolume      = m_earconVolume->currentIndex();
+    modes.earconPitch       = m_earconPitch->currentIndex();
     modes.hapticFeedback    = m_haptics->isChecked();
     modes.ultraMinimal      = m_ultraMinimal->isChecked();
     modes.oneHandLayout     = m_oneHand->isChecked();
@@ -1058,6 +1098,10 @@ void AACSettingsScreen::applyPreset(const AACModeFlags& modes)
     // high contrast that they need to see them.
     AACModeFlags chosen = modes;
     chosen.highContrast = m_aac->modes().highContrast;
+    // Nor turn the sounds on or off, or make them too quiet or too high to hear
+    chosen.auditoryFeedback = m_aac->modes().auditoryFeedback;
+    chosen.earconVolume = m_aac->modes().earconVolume;
+    chosen.earconPitch = m_aac->modes().earconPitch;
     // Nor decide who hears them
     chosen.speakIntoChannel = m_aac->modes().speakIntoChannel;
 

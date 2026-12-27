@@ -9,7 +9,6 @@
 #include <QMap>
 #include <QElapsedTimer>
 #include <QRect>
-#include <QSoundEffect>
 #include <QTimer>
 #include <QStringList>
 #include <QQueue>
@@ -28,6 +27,11 @@
 using AAC::Core::AACProfile;
 using AAC::Core::AACProfileConfig;
 using AAC::Core::profileConfig;
+
+// Large targets: big enough for a finger, eye gaze or a shaky hand
+constexpr int AAC_MIN_TARGET = 60;
+constexpr int AAC_MIN_SPACING = 16;
+constexpr qreal AAC_FONT_SCALE = 1.5;
 
 class AACEarconRouter;
 struct AACEarconRules;
@@ -70,6 +74,7 @@ class AACScreenAdapter;
 class AACConversationRecorder;
 class AACAudioEngine;
 class AACElementRegistry;
+struct AACMessageHistoryEvent;
 
 class AACScreenAdapter {
 public:
@@ -104,6 +109,8 @@ struct AACSpeechConfig {
     double rate  = 0.0;
     double pitch = 1.0;
     double volume = 1.0;
+    double intonationRange = 1.0;    // how much the voice rises and falls
+    double sibilanceSmoothing = 0.0; // how much "s" sounds are softened
     enum SpeakAsYouTypeMode { SpeakNone, SpeakLetters, SpeakWords, SpeakPhrases };
     SpeakAsYouTypeMode speakAsYouTypeMode = SpeakNone;
     bool echoOnSend       = true;
@@ -120,7 +127,7 @@ struct AACModeFlags
     bool scanning          = false;
     bool stepScanning = false;
     bool reduceScanningSoundIntensity = false;
-    bool auditoryFeedback  = false;
+    bool auditoryFeedback  = true;   // on from the start, or a blind person may never find it
     bool hapticFeedback    = false;
     bool deepWells         = false;
 bool feedbackEnabled = true;
@@ -161,6 +168,12 @@ bool helpMode = false;
     int scanningSpeedMs    = 1100;
     int touchHoldDelayMs   = 0;
 
+    // How loud and how high the earcons are, for people with hearing loss
+    static constexpr int EarconSteps  = 5; // very quiet or low, up to very loud or high
+    static constexpr int EarconNormal = 2;
+    int earconVolume = EarconNormal;
+    int earconPitch  = EarconNormal;
+
 // --- NEW ADVANCED ACCESS FIELDS ---
 int autoScanSpeed = 5;          // 1–10
 int stepScanSpeed = 5;          // 1–10
@@ -186,6 +199,7 @@ class AACAccessibilityManager : public QObject
 
 public:
     AACAccessibilityManager(QObject* parent = nullptr);
+    ~AACAccessibilityManager() override;
 
     // Singleton-style accessor for JNI bridge
     static AACAccessibilityManager* instance() { return s_instance; }
@@ -300,6 +314,7 @@ signals:
 
 private:
     void applySetup();
+    void updateModesFromPlatform();
 
     QMap<QString,int> m_userVolumes;
     int m_globalListeningVolume = NormalVolume;
@@ -367,6 +382,8 @@ public:
     void applyOneHandLayout(AACScreenAdapter* screen);
     void applyUltraMinimal(AACScreenAdapter* screen);
     void applyPredictiveStrip(AACScreenAdapter* screen);
+    void applyProfile(const AACProfileConfig& cfg);
+    QString gridId() const { return m_gridId; }
 
 AACScreenAdapter* currentScreen() const { return m_currentScreen; }
     void forgetScreen(AACScreenAdapter* screen); // when it closes
@@ -379,6 +396,27 @@ private:
 
     AACAccessibilityManager* m_mgr = nullptr;
 AACScreenAdapter* m_currentScreen = nullptr;
+    QString m_gridId; // the grid the profile asks for
+};
+
+// A sound the app makes itself. There are no sound files.
+struct AACTone
+{
+    QByteArray samples; // 16-bit, one channel
+};
+
+// Plays the tones from memory. Several can sound at the same time.
+class AACTonePlayer
+{
+public:
+    AACTonePlayer();
+    ~AACTonePlayer();
+
+    void play(const AACTone& tone, float volume);
+
+private:
+    struct Output;
+    std::unique_ptr<Output> m_output;
 };
 
 class AACFeedbackEngine : public QObject
@@ -392,6 +430,7 @@ public:
     void hapticSoft();
     void hapticStrong();
     void hapticError();
+    void playDeepWellHaptic(bool fatigue); // a key was held, or a dangerous one chosen
 
 signals:
     void visualPulseRequested(int strength);
@@ -417,41 +456,51 @@ void playMessageSent();
 void playAdjust();
 void playPredictiveUpdate();
 void playModeChange();
+void playSafetyChange();
+void playHelp();
 void playPanelToggle();
 void playConnectionLost();
 void playConnectionRestored();
 void playServerError();
+void playBackspace();
+void playEnter();
+void playAction();
 
     void initSounds();
-    void playEffectWithFatigue(QSoundEffect& eff,
+    void playEffectWithFatigue(const AACTone& tone,
                                float normalVol = 0.9f,
                                float fatigueVol = 0.55f);
-    void doHaptic(int strength, HapticSemantic semantic = HapticSemantic::Confirm);
-    bool isScanningSound(const QSoundEffect& eff) const;
+    void doHaptic(int strength, HapticSemantic semantic);
+    void doHaptic(int strength);
+    bool isScanningSound(const AACTone& tone) const;
     AACAccessibilityManager* m_mgr = nullptr;
+    AACTonePlayer m_tonePlayer;
+    int m_pitch = -1; // the pitch the tones were made for
 
-    QSoundEffect m_clickSound;
-    QSoundEffect m_focusSound;
-    QSoundEffect m_errorSound;
-    QSoundEffect m_dwellSound;
-QSoundEffect m_incomingMessageSound;
-QSoundEffect m_privateMessageSound;
-QSoundEffect m_transmitOnSound;
-QSoundEffect m_transmitOffSound;
-QSoundEffect m_userJoinSound;
-QSoundEffect m_userLeaveSound;
-QSoundEffect m_screenChangeSound;
-QSoundEffect m_messageSentSound;
-QSoundEffect m_adjustSound;
-QSoundEffect m_predictiveUpdateSound;
-QSoundEffect m_modeChangeSound;
-QSoundEffect m_panelToggleSound;
-QSoundEffect m_connectionLostSound;
-QSoundEffect m_connectionRestoredSound;
-QSoundEffect m_serverErrorSound;
-QSoundEffect m_backspaceSound;
-QSoundEffect m_enterSound;
-QSoundEffect m_actionSound;
+    AACTone m_clickSound;
+    AACTone m_focusSound;
+    AACTone m_errorSound;
+    AACTone m_dwellSound;
+AACTone m_incomingMessageSound;
+AACTone m_privateMessageSound;
+AACTone m_transmitOnSound;
+AACTone m_transmitOffSound;
+AACTone m_userJoinSound;
+AACTone m_userLeaveSound;
+AACTone m_screenChangeSound;
+AACTone m_messageSentSound;
+AACTone m_adjustSound;
+AACTone m_predictiveUpdateSound;
+AACTone m_modeChangeSound;
+AACTone m_panelToggleSound;
+AACTone m_safetyChangeSound;
+AACTone m_helpSound;
+AACTone m_connectionLostSound;
+AACTone m_connectionRestoredSound;
+AACTone m_serverErrorSound;
+AACTone m_backspaceSound;
+AACTone m_enterSound;
+AACTone m_actionSound;
 };
 
 class AACSpeechEngine : public QObject
@@ -546,6 +595,9 @@ public:
 
     void replayMessage(int index);
     void replayLast();
+
+    void deleteEvent(const AACMessageHistoryEvent& ev);
+    void replayEvent(const AACMessageHistoryEvent& ev);
 
 signals:
     void historyChanged(const QList<AACMessageEvent>& history);

@@ -22,6 +22,7 @@ AACKeyButton::AACKeyButton(const QString& text,
     : QWidget(parent)
     , m_aac(aac)
     , m_text(text)
+    , m_pressEarcon(AACEvent::Click)
 {
     setFocusPolicy(Qt::NoFocus);
     setAttribute(Qt::WA_Hover); // for ":hover" in stylesheets
@@ -225,7 +226,7 @@ bool AACKeyButton::hasLongPress() const
 void AACKeyButton::beginPress()
 {
     if (m_aac && m_aac->earcons())
-        m_aac->earcons()->click(); // silent in fatigue mode
+        m_aac->earcons()->click(m_pressEarcon); // silent in fatigue mode
 
     m_isLongPressActive = false;
     m_held = true;

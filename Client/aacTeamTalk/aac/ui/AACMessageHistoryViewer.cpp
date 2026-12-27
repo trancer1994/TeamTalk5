@@ -1,5 +1,6 @@
 #include "AACMessageHistoryViewer.h"
 #include "AACMessageHistoryItem.h"
+#include "AACFocusManager.h"
 
 AACMessageHistoryViewer::AACMessageHistoryViewer(AACMessageHistory* history,
                                                  QWidget* parent)
@@ -87,6 +88,11 @@ QString AACMessageHistoryViewer::contextualHelp() const
         "Press Enter to activate an action.\n"
         "Press Escape to return to the Compose tab."
     );
+}
+void AACMessageHistoryViewer::refreshScanning()
+{
+    if (m_aac && m_aac->focusManager())
+        m_aac->focusManager()->controlsChanged();
 }
 void AACMessageHistoryViewer::keyPressEvent(QKeyEvent* e)
 {

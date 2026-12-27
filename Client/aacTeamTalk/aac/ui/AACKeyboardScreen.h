@@ -49,6 +49,9 @@ public slots:
     void setMode(KeyboardMode mode);
     void onFreezeStateChanged(bool frozen);
     void onHighContrastChanged(bool enabled);
+    // Kept for scanning the strip of core symbols
+    void setCoreSymbolsFirst(bool enabled);
+    void setCuratedStripDwellEnabled(bool enabled);
     void setHighContrastEnabled(bool enabled);
 
 signals:
@@ -200,6 +203,8 @@ private:
     bool m_capsLock = false;
     bool m_frozen = false;
     bool m_highContrast = false;
+    bool m_coreSymbolsFirst = false;
+    bool m_curatedStripDwell = false;
 
     // Backspace repeat
     QTimer* m_backspaceRepeatTimer = nullptr;

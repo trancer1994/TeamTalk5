@@ -3,6 +3,7 @@
 #include "AACKeyButton.h"
 #include "AACFramework.h"
 #include "AACInputController.h"
+#include "AACEarconRouter.h"
 #include <QKeyEvent>
 #include <QScreen>
 #include <QGridLayout>
@@ -476,6 +477,7 @@ void AACKeyboardScreen::buildCuratedSymbolStrip()
 
         const QString tag = semanticTagForSymbol(sym);
 btn->setObjectName("curatedSymbol_" + tag);
+        btn->setPressEarcon(AACEvent::Action);
 
 connect(btn, &AACKeyButton::keyActivated,
         this, [this, btn]() {
@@ -511,10 +513,12 @@ void AACKeyboardScreen::buildControlRow()
 {
     m_backspaceButton = new AACKeyButton(tr("⌫"), m_accessibility, m_controlRowWidget);
 m_backspaceButton->setObjectName("backspaceButton");
+    m_backspaceButton->setPressEarcon(AACEvent::Backspace);
     m_spaceButton     = new AACKeyButton(tr("Space"), m_accessibility, m_controlRowWidget);
 m_spaceButton->setObjectName("spaceButton");
     m_enterButton     = new AACKeyButton(tr("⏎"), m_accessibility, m_controlRowWidget);
 m_enterButton->setObjectName("enterButton");
+    m_enterButton->setPressEarcon(AACEvent::Enter);
 m_enterButton->setAccessibleName(tr("Enter"));
 m_enterButton->setAccessibleDescription(tr("Send or speak your message"));
     m_newLineButton   = new AACKeyButton(tr("New line"), m_accessibility, m_controlRowWidget);
@@ -868,6 +872,7 @@ void AACKeyboardScreen::buildGridLayout()
     for (const QString& item : m_gridItems) {
         auto* btn = new AACKeyButton(item, m_accessibility, this);
 btn->setObjectName("item_" + item);
+        btn->setPressEarcon(AACEvent::Action);
 
     if (item == tr("Clear") || item == tr("Delete word") || item == tr("Clear sentence")) {
         btn->setDeepWell(true);
@@ -945,6 +950,16 @@ void AACKeyboardScreen::onHighContrastChanged(bool enabled)
 {
     m_highContrast = enabled;
     applyVisualSettings();
+}
+
+void AACKeyboardScreen::setCoreSymbolsFirst(bool enabled)
+{
+    m_coreSymbolsFirst = enabled;
+}
+
+void AACKeyboardScreen::setCuratedStripDwellEnabled(bool enabled)
+{
+    m_curatedStripDwell = enabled;
 }
 
 void AACKeyboardScreen::setHighContrastEnabled(bool enabled)

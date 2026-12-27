@@ -7,8 +7,7 @@
 #include <QVBoxLayout>
 #include <QHBoxLayout>
 #include <QLabel>
-#include <QSpinBox>
-#include <QComboBox>
+#include "AACComboBox.h"
 
 #include "AACKeyButton.h"
 
@@ -98,15 +97,15 @@ connect(helpInfo, &AACKeyButton::keyActivated, this, [this]() {
     layout->addSpacing(8);
 
     // Theme
-    m_theme = new QComboBox(this);
+    m_theme = new AACComboBox(m_aac, this);
     m_theme->addItem(tr("System default"));
     m_theme->addItem(tr("Light"));
     m_theme->addItem(tr("Dark"));
     m_theme->setMinimumHeight(48);
     m_theme->setMaxVisibleItems(10);
 m_theme->setStyleSheet(
-    "QComboBox { combobox-popup: 0; }"
-    "QComboBox QAbstractItemView { animation: none; }"
+    "AACComboBox { combobox-popup: 0; }"
+    "AACComboBox QAbstractItemView { animation: none; }"
 );
     addRow(tr("Theme:"), m_theme);
 
@@ -118,13 +117,13 @@ m_theme->setStyleSheet(
     layout->addWidget(new QLabel(tr("Language"), this));
     layout->addSpacing(8);
 
-    m_language = new QComboBox(this);
+    m_language = new AACComboBox(m_aac, this);
     m_language->addItem(tr("System default"));
     m_language->setMinimumHeight(48);
     m_language->setMaxVisibleItems(10);
 m_language->setStyleSheet(
-    "QComboBox { combobox-popup: 0; }"
-    "QComboBox QAbstractItemView { animation: none; }"
+    "AACComboBox { combobox-popup: 0; }"
+    "AACComboBox QAbstractItemView { animation: none; }"
 );
     addRow(tr("Language:"), m_language);
 

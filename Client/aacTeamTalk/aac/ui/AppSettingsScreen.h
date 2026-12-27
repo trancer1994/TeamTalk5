@@ -3,8 +3,7 @@
 #include "AACScreenBase.h"
 
 class AACTextField;
-class QSpinBox;
-class QComboBox;
+class AACComboBox;
 
 class AACKeyButton;
 class AACToggle;
@@ -33,8 +32,8 @@ private:
     AACToggle*  m_autoReconnect = nullptr;
 AACToggle* m_helpMode = nullptr;
 
-    QComboBox*  m_theme         = nullptr;
-    QComboBox*  m_language      = nullptr;
+    AACComboBox* m_theme         = nullptr;
+    AACComboBox* m_language      = nullptr;
 
     // --- Action buttons ---
     AACKeyButton*  m_saveButton    = nullptr;

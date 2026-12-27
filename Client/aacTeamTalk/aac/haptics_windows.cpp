@@ -1,10 +1,11 @@
+#include <windows.h>
 #include <Xinput.h>
 #pragma comment(lib, "Xinput9_1_0.lib")
 
 #include <winrt/Windows.Foundation.h>
+#include <winrt/Windows.Foundation.Collections.h>
+#include <winrt/Windows.Devices.Haptics.h>
 #include <winrt/Windows.Gaming.Input.h>
-using namespace winrt;
-using namespace Windows::Gaming::Input;
 
 namespace HapticBackend_Windows {
 
@@ -35,17 +36,23 @@ void perform(int strength)
 // ---------------------------
 bool performWinRT(int strength)
 {
-    init_apartment();
+    using namespace winrt;
+    using namespace winrt::Windows::Gaming::Input;
 
-    auto controllers = RawGameController::RawGameControllers();
-    if (controllers.Size() == 0)
-        return false;
+    // Qt has normally done this already, and then it is an error to do it differently
+    static const bool ready = []() {
+        try {
+            init_apartment(apartment_type::single_threaded);
+        } catch (const hresult_error&) {
+        }
+        return true;
+    }();
+    Q_UNUSED(ready);
 
-    for (auto const& c : controllers) {
-        auto simple = c.SimpleHapticsController();
-        if (!simple)
-            continue;
-
+    // Something that cannot vibrate must never stop the app
+    try {
+    for (auto const& c : RawGameController::RawGameControllers())
+    for (auto const& simple : c.SimpleHapticsControllers()) {
         auto feedbacks = simple.SupportedFeedback();
         if (feedbacks.Size() == 0)
             continue;
@@ -57,8 +64,10 @@ bool performWinRT(int strength)
         if (strength == 2) amp = 0.6;
         if (strength == 3) amp = 1.0;
 
-        simple.SendHapticFeedback(fb, amp, std::chrono::milliseconds(30));
+        simple.SendHapticFeedbackForDuration(fb, amp, std::chrono::milliseconds(30));
         return true;
+    }
+    } catch (const hresult_error&) {
     }
 
     return false;

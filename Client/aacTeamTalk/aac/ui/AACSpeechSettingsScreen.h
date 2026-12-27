@@ -11,7 +11,7 @@
 class AACComboBox;
 class AACSlider;
 class QLabel;
-class QTableWidget;
+class QVBoxLayout;
 class AACTextField;
 
 class AACKeyButton;
@@ -126,7 +126,7 @@ signals:
 
 private:
     AACAccessibilityManager *m_aac = nullptr;
-    QComboBox *m_presetCombo = nullptr;
+    AACComboBox *m_presetCombo = nullptr;
     QLabel    *m_presetDescription = nullptr;
 
 private slots:
@@ -155,7 +155,7 @@ signals:
 
 private:
     AACAccessibilityManager *m_aac = nullptr;
-    QComboBox  *m_voiceCombo = nullptr;
+    AACComboBox  *m_voiceCombo = nullptr;
     QLabel     *m_stabilityLabel = nullptr;
     QLabel     *m_safeModeLabel = nullptr;
     AACKeyButton  *m_recheckButton = nullptr;
@@ -186,9 +186,9 @@ signals:
 
 private:
     AACAccessibilityManager *m_aac = nullptr;
-    QSlider *m_rateSlider = nullptr;
-    QSlider *m_pitchSlider = nullptr;
-    QSlider *m_volumeSlider = nullptr;
+    AACSlider *m_rateSlider = nullptr;
+    AACSlider *m_pitchSlider = nullptr;
+    AACSlider *m_volumeSlider = nullptr;
 
     AACKeyButton *m_previewButton = nullptr;
     AACKeyButton *m_previewSlowButton = nullptr;
@@ -219,7 +219,7 @@ signals:
 
 private:
     AACAccessibilityManager *m_aac = nullptr;
-    QComboBox *m_modeCombo = nullptr;
+    AACComboBox *m_modeCombo = nullptr;
     AACToggle *m_fatigueToggle = nullptr;
 
 private slots:
@@ -237,8 +237,17 @@ public:
     QList<QPair<QString, QString>> entries() const;
 
 private:
+    // Two text boxes. There is always one empty pair at the end, so the table never runs out.
+    struct Entry {
+        AACTextField *word = nullptr;
+        AACTextField *sound = nullptr;
+    };
+    void addEntry(const QString &word = QString(), const QString &sound = QString());
+    void keepOneEmpty();
+
     AACAccessibilityManager *m_aac = nullptr;
-    QTableWidget *m_table = nullptr;
+    QVBoxLayout *m_table = nullptr;
+    QVector<Entry> m_entries;
 };
 
 class AACSpeechPhrasesBlock : public QWidget
@@ -286,9 +295,9 @@ signals:
 
 private:
     AACAccessibilityManager *m_aac = nullptr;
-    QComboBox  *m_historyCombo = nullptr;
+    AACComboBox  *m_historyCombo = nullptr;
     AACToggle  *m_lockToggle = nullptr;
-    QComboBox  *m_lockTimerCombo = nullptr;
+    AACComboBox  *m_lockTimerCombo = nullptr;
     AACKeyButton  *m_recoverButton = nullptr;
 
 private slots:
@@ -393,6 +402,7 @@ public:
 
 signals:
     void fatigueModeChanged(bool on);
+    void backRequested();
 
 private slots:
     void onPresetChanged(int index);
@@ -446,6 +456,7 @@ private:
     QList<QWidget*> interactiveWidgets() const override;
     QList<QWidget*> primaryWidgets() const override;
     QLayout* rootLayout() const override;
+    QString contextualHelp() const override;
 
 private:
     QVBoxLayout *m_rootLayout = nullptr;
@@ -487,5 +498,5 @@ private:
     AACSpeechResetBlock           *m_resetBlock = nullptr;
     AACSpeechStatusBlock          *m_statusBlock = nullptr;
 
-    QVector<QWidget*> m_interactive;
+    AACKeyButton                  *m_back = nullptr;
 };

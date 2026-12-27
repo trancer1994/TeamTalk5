@@ -33,6 +33,10 @@ public:
     // NEW: Provide all vocabulary words for prediction
     QStringList allWords() const;
 
+    // The set of pictures the profile asks for
+    void setSymbolPack(const QString& pack) { m_symbolPack = pack; }
+    QString symbolPack() const { return m_symbolPack; }
+
 signals:
     void categoriesChanged();
     void vocabularyChanged();
@@ -43,4 +47,5 @@ private:
 
     QSqlDatabase* m_db = nullptr;
     QString m_dbPath;
+    QString m_symbolPack;
 };

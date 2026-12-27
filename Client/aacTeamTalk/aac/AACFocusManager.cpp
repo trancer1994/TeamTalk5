@@ -3,9 +3,7 @@
 #include "AACTextField.h"
 
 #include <QAccessible>
-#include <QAbstractSlider>
 #include <QApplication>
-#include <QComboBox>
 #include <QInputMethod>
 #include <QInputMethodEvent>
 #include <QKeyEvent>
@@ -179,8 +177,8 @@ QList<QWidget*> AACFocusManager::controlsIn(QWidget* root)
         auto* widget = qobject_cast<QWidget*>(child);
         if (!widget || widget->isWindow())
             continue;
-        if (qobject_cast<AACKeyButton*>(widget) || qobject_cast<QComboBox*>(widget)
-            || widget->inherits("QSlider") || widget->inherits("AACMessageLog") || textBox(widget))
+        if (qobject_cast<AACKeyButton*>(widget) || widget->inherits("AACComboBox")
+            || widget->inherits("AACSlider") || widget->inherits("AACMessageLog") || textBox(widget))
             controls << widget;
         else
             controls += controlsIn(widget);
@@ -407,7 +405,7 @@ bool AACFocusManager::passToControl(QKeyEvent* event)
     const bool inLog = control->inherits("AACMessageLog")
         && (key == Qt::Key_Up || key == Qt::Key_Down || key == Qt::Key_Home || key == Qt::Key_End);
     const bool changesValue = arrow
-        && (qobject_cast<QAbstractSlider*>(control) || qobject_cast<QComboBox*>(control));
+        && (control->inherits("AACSlider") || control->inherits("AACComboBox"));
     if (event->modifiers() || !(inLog || changesValue))
         return false;
 
