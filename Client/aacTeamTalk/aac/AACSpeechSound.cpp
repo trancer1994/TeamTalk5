@@ -6,6 +6,7 @@
 #include <QThread>
 #include <QVoice>
 #include <QtEndian>
+#include <cmath>
 #include <memory>
 
 #if defined(Q_OS_WIN)
@@ -14,6 +15,26 @@
 #include <winrt/Windows.Media.SpeechSynthesis.h>
 #include <winrt/Windows.Storage.Streams.h>
 #endif
+
+double aacSpeechSpeed(double rate)
+{
+    rate = qBound(-1.0, rate, 1.0);
+    const double step = std::log(2.0);
+    if (rate <= 0)
+        return std::exp(step * rate);
+    return std::exp(step * rate + (std::log(3.5) - step) * rate * rate);
+}
+
+double aacQtSpeechRate(double rate, const QString& engine)
+{
+    const double speed = aacSpeechSpeed(rate);
+    if (engine == QLatin1String("winrt")) // 0.5 slower for each 1 down, and 5 faster for each 1 up
+        return speed < 1 ? (speed - 1) / 0.5 : (speed - 1) / 5;
+    if (engine == QLatin1String("sapi"))  // from a third to three times as fast
+        return qBound(-1.0, std::log(speed) / std::log(3.0), 1.0);
+    // Engines that have not been measured yet: the middle half of what they can do
+    return qBound(-1.0, rate, 1.0) * 0.5;
+}
 
 namespace {
 
@@ -38,7 +59,7 @@ void makeWithQt(const QString& text, const QString& voiceName, double rate, doub
     for (const QVoice& voice : voices)
         if (voice.name() == voiceName)
             tts->setVoice(voice);
-    tts->setRate(rate);
+    tts->setRate(aacQtSpeechRate(rate, tts->engine()));
     tts->setPitch(pitch);
 
     auto sound = std::make_shared<Sound>();
@@ -75,8 +96,8 @@ Sound makeWithWindows(const QString& text, const QString& voiceName, double rate
             for (const auto& voice : SpeechSynthesizer::AllVoices())
                 if (QString::fromWCharArray(voice.DisplayName().c_str()) == voiceName)
                     synthesizer.Voice(voice);
-            // The same steps as Qt uses when it plays a message with these voices
-            synthesizer.Options().SpeakingRate(qBound(0.5, rate < 0 ? 1 + rate * 0.5 : 1 + rate * 5, 6.0));
+            // As fast and as high as when Qt plays a message with these voices
+            synthesizer.Options().SpeakingRate(aacSpeechSpeed(rate));
             synthesizer.Options().AudioPitch(qBound(0.0, 1 + pitch, 2.0));
 
             const std::wstring words = text.toStdWString();

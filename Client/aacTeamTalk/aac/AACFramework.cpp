@@ -12,6 +12,7 @@
 #include "AACPredictionEngine.h"
 #include "AACConversationRecorder.h"
 
+#include <QRegularExpression>
 #include <QSettings>
 #include <QTextToSpeech>
 #include <QAccessible>
@@ -1954,8 +1955,8 @@ void AACSpeechEngine::speak(const QString& text)
     // 1. Fatigue‑aware shaping preset
     // ============================================================
     if (fatigue) {
-        cfg.rate   *= 0.85;
-        cfg.pitch  *= 0.90;
+        cfg.rate   -= 0.15;
+        cfg.pitch  -= 0.10;
         cfg.volume *= 0.80;
         cfg.intonationRange *= 0.85;
         cfg.sibilanceSmoothing += 0.10f;
@@ -1966,22 +1967,22 @@ void AACSpeechEngine::speak(const QString& text)
     // ============================================================
     bool longText = text.length() > 40;
     if (fatigue && longText) {
-        cfg.rate   *= 0.80;
-        cfg.pitch  *= 0.90;
+        cfg.rate   -= 0.20;
+        cfg.pitch  -= 0.10;
         cfg.volume *= 0.85;
         cfg.intonationRange *= 0.80;
     }
 
     // Apply shaping
-    m_tts->setRate(cfg.rate);
-    m_tts->setPitch(cfg.pitch);
+    setRate(cfg.rate);
+    m_tts->setPitch(qBound(-1.0, cfg.pitch, 1.0));
 
     // ============================================================
     // Fade‑in (two‑step, AAC‑safe)
     // ============================================================
     if (fatigue) {
         m_tts->setVolume(cfg.volume * 0.3);
-        m_tts->say(text);
+        m_tts->say(spokenText(text));
 
         QTimer::singleShot(90, [this, cfg]() {
             if (m_tts)
@@ -1995,7 +1996,7 @@ void AACSpeechEngine::speak(const QString& text)
 
     } else {
         m_tts->setVolume(cfg.volume);
-        m_tts->say(text);
+        m_tts->say(spokenText(text));
     }
 }
 
@@ -2022,8 +2023,8 @@ void AACSpeechEngine::speakNotification(const QString& text)
 
     // 1. Fatigue‑aware shaping preset
     if (fatigue) {
-        cfg.rate   *= 0.85;
-        cfg.pitch  *= 0.90;
+        cfg.rate   -= 0.15;
+        cfg.pitch  -= 0.10;
         cfg.volume *= 0.80;
         cfg.intonationRange *= 0.85;
         cfg.sibilanceSmoothing += 0.10f;
@@ -2031,18 +2032,18 @@ void AACSpeechEngine::speakNotification(const QString& text)
 
     // 2. Notification‑specific softening
     if (fatigue) {
-        cfg.rate   *= 0.90;
-        cfg.pitch  *= 0.85;
+        cfg.rate   -= 0.10;
+        cfg.pitch  -= 0.15;
         cfg.volume *= 0.75;
     }
 
-    m_tts->setRate(cfg.rate);
-    m_tts->setPitch(cfg.pitch);
+    setRate(cfg.rate);
+    m_tts->setPitch(qBound(-1.0, cfg.pitch, 1.0));
 
     // 3. Fade‑in
     if (fatigue) {
         m_tts->setVolume(cfg.volume * 0.3);
-        m_tts->say(text);
+        m_tts->say(spokenText(text));
 
         QTimer::singleShot(90, [this, cfg]() {
             if (m_tts)
@@ -2056,7 +2057,7 @@ void AACSpeechEngine::speakNotification(const QString& text)
 
     } else {
         m_tts->setVolume(cfg.volume);
-        m_tts->say(text);
+        m_tts->say(spokenText(text));
     }
 }
 void AACSpeechEngine::speakNotification(const QString& text, SpeechPriority p)
@@ -2105,11 +2106,11 @@ void AACSpeechEngine::speakScanningRow(const QString& label)
     cfg.volume *= 0.8;
     lowIntensityShaping(cfg);
 
-    m_tts->setRate(cfg.rate);
-    m_tts->setPitch(cfg.pitch);
+    setRate(cfg.rate);
+    m_tts->setPitch(qBound(-1.0, cfg.pitch, 1.0));
     m_tts->setVolume(cfg.volume);
 
-    m_tts->say(label);
+    m_tts->say(label.size() == 1 ? label : spokenText(label)); // a key can be one letter
 }
 
 void AACSpeechEngine::speakScanningItem(const QString& label)
@@ -2125,11 +2126,11 @@ void AACSpeechEngine::speakScanningItem(const QString& label)
     cfg.volume *= 0.9;
     lowIntensityShaping(cfg);
 
-    m_tts->setRate(cfg.rate);
-    m_tts->setPitch(cfg.pitch);
+    setRate(cfg.rate);
+    m_tts->setPitch(qBound(-1.0, cfg.pitch, 1.0));
     m_tts->setVolume(cfg.volume);
 
-    m_tts->say(label);
+    m_tts->say(label.size() == 1 ? label : spokenText(label)); // a key can be one letter
 }
 
 bool AACSpeechEngine::shouldSpeakFocus() const
@@ -2154,6 +2155,7 @@ void AACSpeechEngine::speakFocusName(const QString& name)
         return;
     m_waiting = m_focusName;
     m_nameIsWaiting = true;
+    m_letterIsWaiting = false;
     speakWaiting();
 }
 
@@ -2171,12 +2173,13 @@ bool AACSpeechEngine::screenReaderSaysTyping() const
     return QAccessible::isActive() || m_mgr->modes().talkBackMode || m_mgr->modes().voiceOverMode;
 }
 
-void AACSpeechEngine::speakTyped(const QString& text)
+void AACSpeechEngine::speakTyped(const QString& text, bool isLetter)
 {
     if (!m_tts || text.trimmed().isEmpty() || screenReaderSaysTyping())
         return;
     m_waiting = text;
     m_nameIsWaiting = false;
+    m_letterIsWaiting = isLetter;
     speakWaiting();
 }
 
@@ -2201,8 +2204,9 @@ void AACSpeechEngine::speakWaiting()
     const QString words = m_waiting;
     m_waiting.clear();
     m_sayingWaiting = true;
+    m_sayingLetter = m_letterIsWaiting;
     speakNotification(words);
-    m_sayingWaiting = false;
+    m_sayingWaiting = m_sayingLetter = false;
 }
 
 void AACSpeechEngine::speakQueued()
@@ -2221,32 +2225,86 @@ void AACSpeechEngine::stop()
     m_tts->stop();
 }
 
-void AACSpeechEngine::setVoice(const QString& voiceName)
+QString AACSpeechEngine::spokenText(const QString& text) const
 {
-    if (!m_tts)
+    if (m_sayingLetter || text.isEmpty() || m_cfg.pronunciations.isEmpty())
+        return text;
+
+    // Capitals and extra spaces make no difference. The newest line for a word counts, and a
+    // word without a sound yet is said as usual.
+    QMap<QString, QString> sounds;
+    for (const auto& entry : m_cfg.pronunciations) {
+        const QString word = entry.first.normalized(QString::NormalizationForm_C).simplified().toCaseFolded();
+        if (!word.isEmpty() && !entry.second.trimmed().isEmpty())
+            sounds.insert(word, entry.second.trimmed());
+    }
+    if (sounds.isEmpty())
+        return text;
+
+    // Longest first, so that "New York City" is found before "New York"
+    QStringList words = sounds.keys();
+    std::stable_sort(words.begin(), words.end(),
+                     [](const QString& a, const QString& b) { return a.size() > b.size(); });
+    for (QString& word : words) {
+        QStringList parts = word.split(QLatin1Char(' '));
+        for (QString& part : parts)
+            part = QRegularExpression::escape(part);
+        word = parts.join(QStringLiteral("\\s+"));
+    }
+
+    // Whole words only, in every alphabet: "Al" must not change "Also"
+    const QRegularExpression whole(
+        QStringLiteral("(?<![\\p{L}\\p{M}\\p{N}_])(?:%1)(?![\\p{L}\\p{M}\\p{N}_])").arg(words.join(QLatin1Char('|'))),
+        QRegularExpression::CaseInsensitiveOption | QRegularExpression::UseUnicodePropertiesOption);
+
+    // One pass, so that a sound is never changed again by another word
+    const QString written = text.normalized(QString::NormalizationForm_C);
+    QString spoken;
+    qsizetype done = 0;
+    for (auto it = whole.globalMatch(written); it.hasNext();) {
+        const QRegularExpressionMatch match = it.next();
+        const QString word = match.captured();
+        spoken += QStringView(written).mid(done, match.capturedStart() - done);
+        spoken += sounds.value(word.simplified().toCaseFolded(), word);
+        done = match.capturedEnd();
+    }
+    return spoken + written.mid(done);
+}
+
+void AACSpeechEngine::setVoice(const QString& voiceName, const QString& language)
+{
+    if (!m_tts || voiceName.isEmpty())
         return;
 
-    const auto voices = m_tts->availableVoices();
+    // In every language, because the person may not speak the language of the computer
+    const QList<QVoice> voices = m_tts->findVoices();
+    const QVoice* found = nullptr;
     for (const QVoice& v : voices) {
-        if (v.name() == voiceName) {
-            m_tts->setVoice(v);
+        if (v.name() != voiceName)
+            continue;
+        if (v.locale().name() == language) {
+            found = &v;
             break;
         }
+        if (!found)
+            found = &v;
     }
+    if (found && *found != m_tts->voice())
+        m_tts->setVoice(*found);
 }
 
 // At its normal loudness and speed, also in fatigue mode: that is softer for the person here,
 // and would only make them harder to understand for everybody else.
 void AACSpeechEngine::makeSoundOf(const QString& text, const AACSpeechSoundReady& ready)
 {
-    makeAACSpeechSound(text, m_tts ? m_tts->voice().name() : QString(), m_cfg.rate, m_cfg.pitch, this, ready);
+    makeAACSpeechSound(spokenText(text), m_tts ? m_tts->voice().name() : QString(), m_cfg.rate, m_cfg.pitch, this, ready);
 }
 
 void AACSpeechEngine::setRate(double rate)
 {
     if (!m_tts)
         return;
-    m_tts->setRate(rate);
+    m_tts->setRate(aacQtSpeechRate(rate, m_tts->engine()));
 }
 
 void AACSpeechEngine::setPitch(double pitch)
@@ -2259,7 +2317,7 @@ void AACSpeechEngine::setPitch(double pitch)
 void AACSpeechEngine::speakLetter(const QString& letter)
 {
     if (m_mgr->speakAsYouType() == AACSpeechConfig::SpeakLetters)
-        speakTyped(AACFocusManager::spokenText(letter));
+        speakTyped(AACFocusManager::spokenText(letter), true);
 }
 
 void AACSpeechEngine::intelligibilityShaping(AACSpeechConfig& cfg)
@@ -2267,10 +2325,10 @@ void AACSpeechEngine::intelligibilityShaping(AACSpeechConfig& cfg)
     if (!cfg.highIntelligible)
         return;
 
-    if (cfg.rate > 1.0)
-        cfg.rate = 1.0 + (cfg.rate - 1.0) * 0.5;
-    if (cfg.pitch < 1.0)
-        cfg.pitch = cfg.pitch + (1.0 - cfg.pitch) * 0.3;
+    if (cfg.rate > 0.0)
+        cfg.rate *= 0.5;
+    if (cfg.pitch < 0.0)
+        cfg.pitch *= 0.7;
     if (cfg.volume < 0.7)
         cfg.volume = 0.7;
 }
@@ -2283,8 +2341,8 @@ void AACSpeechEngine::lowIntensityShaping(AACSpeechConfig& cfg)
         cfg.volume = 0.6;
     if (cfg.volume < 0.3)
         cfg.volume = 0.3;
-    cfg.pitch = cfg.pitch * 0.9;
-    cfg.rate = cfg.rate * 0.9;
+    cfg.pitch -= 0.1;
+    cfg.rate -= 0.1;
 }
 
 void AACSpeechEngine::applyPresetShaping(AACSpeechConfig& cfg)
@@ -2303,34 +2361,14 @@ void AACSpeechEngine::applyConfig(const AACSpeechConfig& cfg)
     intelligibilityShaping(effective);
     lowIntensityShaping(effective);
 
-    if (effective.rate < 0.1)
-        effective.rate = 0.1;
-    if (effective.rate > 2.0)
-        effective.rate = 2.0;
-
-    if (effective.pitch < 0.1)
-        effective.pitch = 0.1;
-    if (effective.pitch > 2.0)
-        effective.pitch = 2.0;
-
-    if (effective.volume < 0.0)
-        effective.volume = 0.0;
-    if (effective.volume > 1.0)
-        effective.volume = 1.0;
+    effective.rate   = qBound(-1.0, effective.rate, 1.0);
+    effective.pitch  = qBound(-1.0, effective.pitch, 1.0);
+    effective.volume = qBound(0.0, effective.volume, 1.0);
 
     m_cfg = effective;
 
-    if (!m_cfg.voiceName.isEmpty()) {
-        const auto voices = m_tts->availableVoices();
-        for (const QVoice& v : voices) {
-            if (v.name() == m_cfg.voiceName) {
-                m_tts->setVoice(v);
-                break;
-            }
-        }
-    }
-
-    m_tts->setRate(m_cfg.rate);
+    setVoice(m_cfg.voiceName, m_cfg.language);
+    setRate(m_cfg.rate);
     m_tts->setPitch(m_cfg.pitch);
     m_tts->setVolume(m_cfg.volume);
 }

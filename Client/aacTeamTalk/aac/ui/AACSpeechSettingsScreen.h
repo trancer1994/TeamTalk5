@@ -34,6 +34,7 @@ public:
     bool hasVoices() const { return !m_voiceInfos.isEmpty(); }
 
     int findByNameFragment(const QString &fragment) const;
+    int findByName(const QString &name, const QString &locale = QString()) const;
     int findClosestByLocaleHint(QLocale::Language lang,
                                 QLocale::Country country = QLocale::AnyCountry) const;
 
@@ -236,6 +237,9 @@ public:
     void setEntries(const QList<QPair<QString, QString>> &entries);
     QList<QPair<QString, QString>> entries() const;
 
+signals:
+    void entriesEdited();
+
 private:
     // Two text boxes. There is always one empty pair at the end, so the table never runs out.
     struct Entry {
@@ -436,8 +440,12 @@ private:
     void updateHistoryBlock();
 
     void applyPreset(int index);
+    void shapeTts();
     void applyCurrentShapingToTts();
     void applyVoiceByIndex(int index);
+    void chooseVoice(int index);
+    void restoreVoice();
+    void useForSpeaking();
     int  resolveVoiceIndexForPreset(const AACPresetEngine::Preset &preset) const;
     void rememberCurrentVoiceIndex();
 
@@ -461,7 +469,7 @@ private:
 private:
     QVBoxLayout *m_rootLayout = nullptr;
 
-    QTextToSpeech *m_tts = nullptr;
+    QTextToSpeech *m_tts = nullptr; // only for the previews here
 
     AACVoiceResolver m_voiceResolver;
     AACPresetEngine  m_presetEngine;
@@ -469,6 +477,9 @@ private:
 
     bool        m_hasVoices = false;
     int         m_lastVoiceIndex = -1;
+    QString     m_voiceName;   // the voice the person chose, even while it is not on the device
+    QString     m_voiceLocale;
+    QVoice      m_defaultVoice;
     QString     m_profileId = QStringLiteral("default");
     QDateTime   m_lastVoiceChange;
 

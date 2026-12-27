@@ -228,7 +228,16 @@ This is the first screen to plan in full. The order is:
 
 The channel screen fits every display by moving a screenful at a time, like the settings and recorder screens. Up and Down keys appear only when something does not fit, and AAC focus brings its own control into view. Every key is at least 60 pixels high, and none is made smaller to fit. In a narrow row, keys go below each other. When everything fits, the message log gets the spare room (project owner, 26 December 2026).
 
-Speech Settings moves by screenfuls too, and Back is always last. Its pronunciation table is made of pairs of `AACTextField`: a word, and how it should sound. There is always an empty pair at the end, so it never runs out. The words are saved with the person's speech profile, but the voice does not use them yet.
+Speech Settings moves by screenfuls too, and Back is always last. Its pronunciation table is made of pairs of `AACTextField`: a word, and how it should sound. There is always an empty pair at the end, so it never runs out. The words are saved with the person's speech profile.
+
+Speech Settings decides the voice of everything the app says: voice, rate, pitch, volume and pronunciations count at once, and again after a restart (project owner, 27 December 2026).
+
+- Rate goes from half as fast to three and a half times as fast. Small steps are the same size in both directions, and they grow towards the fast end for people who listen very fast (project owner, 27 December 2026). `aacSpeechSpeed` is the scale, and `aacQtSpeechRate` turns it into what each speech engine needs. Only the two Windows engines are measured so far.
+- Rate and pitch go from -1 to 1, and 0 is the voice's own. Fatigue mode and the other softer modes take a little away from them, so they also work for a slow or low voice.
+- The voice starts at full volume, and full volume is normal for presets, reset and importing too. Only the two presets that are meant to be soft, "Calm / soft" and "Fatigue: Low effort", have less (project owner, 27 December 2026).
+- Pronunciations change only what is heard, here and in the channel. Messages, the log and the transcript keep the words as they were written. Whole words only, and a letter being typed stays a letter.
+- The voice is who somebody is. Presets, importing, "Recheck voices" and starting the app never swap it for another one, except a regional preset when their voice is from somewhere else. A locked voice always stays.
+- If the chosen voice is not on the device, the computer's own is used, and the choice is remembered.
 
 - People using switches, dwell or eye gaze go through the people list with next, choose and cancel, so nobody needs arrow keys.
 - Volume buttons always say whose volume they change.

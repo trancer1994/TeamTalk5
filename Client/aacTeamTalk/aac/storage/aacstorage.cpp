@@ -88,10 +88,11 @@ void AACStorage::hydrate(AACAccessibilityManager& mgr)
         AACSpeechConfig c = mgr.speechConfig(); // speak as you type is kept with the profile
         const QJsonObject o = root["speechConfig"].toObject();
         c.voiceName          = o["voiceName"].toString();
-        c.rate               = o["rate"].toDouble();
-        c.pitch              = o["pitch"].toDouble();
-        c.volume             = o["volume"].toDouble();
-        c.echoOnSend         = o["echoOnSend"].toBool();
+        // What is missing stays as it is, so that nobody is left without a voice
+        c.rate               = o["rate"].toDouble(c.rate);
+        c.pitch              = o["pitch"].toDouble(c.pitch);
+        c.volume             = o["volume"].toDouble(c.volume);
+        c.echoOnSend         = o["echoOnSend"].toBool(c.echoOnSend);
         c.highIntelligible   = o["highIntelligible"].toBool();
         c.lowIntensity       = o["lowIntensity"].toBool();
         mgr.setSpeechConfig(c);

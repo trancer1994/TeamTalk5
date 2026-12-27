@@ -106,9 +106,10 @@ struct AACSpeechConfig {
     QString voiceName;
     QString language;
     QString accent;
-    double rate  = 0.0;
-    double pitch = 1.0;
-    double volume = 1.0;
+    double rate  = 0.0;    // from -1 to 1, and 0 is the voice's own speed. See aacSpeechSpeed.
+    double pitch = 0.0;    // from -1 to 1, and 0 is the voice's own pitch
+    double volume = 1.0;   // from 0 to 1
+    QList<QPair<QString, QString>> pronunciations; // a word, and how it should sound
     double intonationRange = 1.0;    // how much the voice rises and falls
     double sibilanceSmoothing = 0.0; // how much "s" sounds are softened
     enum SpeakAsYouTypeMode { SpeakNone, SpeakLetters, SpeakWords, SpeakPhrases };
@@ -527,7 +528,9 @@ void speakNotification(const QString& text, SpeechPriority p);
     void speakHelp(const QString& help, bool withName);
     void stop();
 
-    void setVoice(const QString& voiceName);
+    // Keeps the voice it has if this one is not on the device. Two voices can share a name,
+    // so the language ("en_GB") decides between them.
+    void setVoice(const QString& voiceName, const QString& language = QString());
     void setRate(double rate);
     void setPitch(double pitch);
 
@@ -540,6 +543,9 @@ void speakNotification(const QString& text, SpeechPriority p);
     void echoOnSend(const QString& unsaid, const QString& notice);
     // A message in the person's own voice, as sound for the channel. It plays nothing here.
     void makeSoundOf(const QString& text, const AACSpeechSoundReady& ready);
+    // The text with the person's own pronunciations in it. Only for the voice: what is shown,
+    // sent or recorded as text keeps the words as they were written.
+    QString spokenText(const QString& text) const;
 
 public slots:
     void applyConfig(const AACSpeechConfig& cfg);
@@ -555,7 +561,7 @@ private:
     void speakQueued();
     bool shouldSpeakFocus() const;
     void speakWaiting();
-    void speakTyped(const QString& text);
+    void speakTyped(const QString& text, bool isLetter = false);
     bool screenReaderSaysTyping() const;
 
     AACAccessibilityManager* m_mgr = nullptr;
@@ -563,6 +569,8 @@ private:
     QString m_focusName;
     QString m_waiting; // a control's name, or something typed
     bool m_nameIsWaiting = false;
+    bool m_letterIsWaiting = false;
+    bool m_sayingLetter = false; // a letter is not a word, even if a word is written like it
     QTimer m_waitingTimer;
     QElapsedTimer m_sinceSpeech;
     bool m_sayingWaiting = false;

@@ -476,6 +476,7 @@ void AACSpeechPronunciationBlock::keepOneEmpty()
     const Entry &last = m_entries.last();
     if (!last.word->text().isEmpty() || !last.sound->text().isEmpty())
         addEntry();
+    emit entriesEdited();
 }
 
 void AACSpeechPronunciationBlock::setEntries(const QList<QPair<QString, QString>> &entries)
@@ -856,6 +857,20 @@ int AACVoiceResolver::findByNameFragment(const QString &fragment) const
     return -1;
 }
 
+int AACVoiceResolver::findByName(const QString &name, const QString &locale) const
+{
+    int found = -1;
+    for (int i = 0; i < m_voiceInfos.size(); ++i) {
+        if (m_voiceInfos[i].voice.name() != name)
+            continue;
+        if (m_voiceInfos[i].voice.locale().name() == locale)
+            return i;
+        if (found < 0)
+            found = i;
+    }
+    return found;
+}
+
 int AACVoiceResolver::findClosestByLocaleHint(QLocale::Language lang,
                                               QLocale::Country country) const
 {
@@ -873,21 +888,22 @@ int AACVoiceResolver::findClosestByLocaleHint(QLocale::Language lang,
 }
 
 namespace {
+// Full volume is normal. Only a preset that is meant to be softer has less.
 static const AACPresetEngine::Preset kPresets[] = {
-    { "identity_neutral", "Neutral identity", "", 0, 0, 80, "identity",
+    { "identity_neutral", "Neutral identity", "", 0, 0, 100, "identity",
       "Balanced rate and pitch for everyday use." },
     { "identity_calm", "Calm / soft", "", -10, -5, 70, "identity",
       "Softer, slightly slower voice for low-fatigue use." },
-    { "identity_bright", "Bright / clear", "", 10, 5, 85, "identity",
+    { "identity_bright", "Bright / clear", "", 10, 5, 100, "identity",
       "Slightly faster and brighter for clearer articulation." },
-    { "regional_uk", "Regional: UK English", "UK", 0, 0, 80, "regional",
+    { "regional_uk", "Regional: UK English", "UK", 0, 0, 100, "regional",
       "Prefers UK English voices when available." },
-    { "regional_us", "Regional: US English", "US", 0, 0, 80, "regional",
+    { "regional_us", "Regional: US English", "US", 0, 0, 100, "regional",
       "Prefers US English voices when available." },
-    { "style_reading", "Style: Reading", "", -5, -2, 80, "style",
+    { "style_reading", "Style: Reading", "", -5, -2, 100, "style",
       "Slightly slower for reading longer text." },
-    { "style_announcement", "Style: Announcement", "", 15, 5, 90, "style",
-      "Faster and louder for short announcements." },
+    { "style_announcement", "Style: Announcement", "", 15, 5, 100, "style",
+      "Faster and at full volume for short announcements." },
     { "fatigue_low", "Fatigue: Low effort", "", -15, -5, 75, "fatigue",
       "Lower rate and pitch to reduce listening effort." }
 };
@@ -910,7 +926,7 @@ int AACPresetEngine::indexForId(const QString &id) const
 
 double AACPresetEngine::mapRateToTts(int rate)
 {
-    return (rate / 40.0) * 0.5; // 0 is the voice's normal speed
+    return rate / 40.0; // 0 is the voice's normal speed. See aacSpeechSpeed.
 }
 
 double AACPresetEngine::mapPitchToTts(int pitch)
@@ -966,6 +982,7 @@ AACSpeechSettingsScreen::AACSpeechSettingsScreen(AACAccessibilityManager *aac, Q
     reloadVoices();
     loadSettings();
     connectSignals();
+    useForSpeaking();
     updateIdentityBlock();
     updateStatusBlock();
     updateAnalyticsBlock();
@@ -985,6 +1002,8 @@ void AACSpeechSettingsScreen::setProfileId(const QString &profileId)
     saveSettings();
     m_profileId = profileId;
     loadSettings();
+    useForSpeaking();
+    updateIdentityBlock();
     updateAnalyticsBlock();
     updateHistoryBlock();
 }
@@ -1059,6 +1078,7 @@ void AACSpeechSettingsScreen::setupUi()
 void AACSpeechSettingsScreen::initTts()
 {
     m_tts = new QTextToSpeech(this);
+    m_defaultVoice = m_tts->voice();
     connect(m_tts, &QTextToSpeech::stateChanged,
             this, &AACSpeechSettingsScreen::onTtsStateChanged);
 }
@@ -1076,11 +1096,19 @@ void AACSpeechSettingsScreen::connectSignals()
     connect(m_voiceBlock, &AACSpeechVoiceBlock::voiceChanged,
             this, &AACSpeechSettingsScreen::onVoiceChanged);
     connect(m_voiceBlock, &AACSpeechVoiceBlock::recheckRequested,
-            this, &AACSpeechSettingsScreen::reloadVoices);
+            this, [this]() {
+        reloadVoices();
+        restoreVoice();
+        useForSpeaking();
+        updateIdentityBlock();
+        updateStatusBlock();
+    });
     connect(m_shapingBlock, &AACSpeechShapingBlock::shapingChanged,
             this, &AACSpeechSettingsScreen::onShapingChanged);
     connect(m_shapingBlock, &AACSpeechShapingBlock::previewRequested,
             this, &AACSpeechSettingsScreen::onPreviewRequested);
+    connect(m_pronunciationBlock, &AACSpeechPronunciationBlock::entriesEdited,
+            this, &AACSpeechSettingsScreen::useForSpeaking);
     connect(m_typingBlock, &AACSpeechTypingBlock::typingModeChanged,
             this, &AACSpeechSettingsScreen::onTypingModeChanged);
     connect(m_typingBlock, &AACSpeechTypingBlock::fatigueModeChanged,
@@ -1111,7 +1139,13 @@ connect(m_typingBlock, &AACSpeechTypingBlock::fatigueModeChanged,
 
 void AACSpeechSettingsScreen::reloadVoices()
 {
-    const QVector<QVoice> voices = m_tts->availableVoices();
+    // The computer's own language first, and then every other one the person may speak
+    QVector<QVoice> voices = m_tts->availableVoices();
+    const QList<QVoice> all = m_tts->findVoices();
+    for (const QVoice &voice : all)
+        if (!voices.contains(voice))
+            voices.append(voice);
+    const QSignalBlocker quiet(m_voiceBlock); // filling the list is not choosing a voice
     m_voiceResolver.setVoices(voices);
     m_hasVoices = m_voiceResolver.hasVoices();
     m_voiceBlock->setVoices(m_voiceResolver.voiceInfos());
@@ -1191,9 +1225,11 @@ void AACSpeechSettingsScreen::updateAnalyticsBlock()
 
 void AACSpeechSettingsScreen::updateHistoryBlock()
 {
+    const QSignalBlocker quiet(m_historyBlock); // showing the voices used before must not go back to one
     m_historyBlock->setHistory(m_voiceHistory);
     m_historyBlock->setLockEnabled(m_lockEnabled);
     m_historyBlock->setLockTimerMinutes(m_lockMinutes);
+    m_voiceBlock->setLocked(m_lockEnabled);
 }
 
 // ------------------------------------------------------------
@@ -1206,11 +1242,8 @@ void AACSpeechSettingsScreen::applyPreset(int index)
         return;
 
     const auto &preset = m_presetEngine.presetAt(index);
-    int voiceIndex = resolveVoiceIndexForPreset(preset);
-    if (voiceIndex >= 0) {
-        applyVoiceByIndex(voiceIndex);
-        m_voiceBlock->setCurrentVoiceIndex(voiceIndex);
-    }
+    const int voiceIndex = resolveVoiceIndexForPreset(preset);
+    chooseVoice(voiceIndex);
 
     m_shapingBlock->setRate(preset.rate);
     m_shapingBlock->setPitch(preset.pitch);
@@ -1222,19 +1255,33 @@ void AACSpeechSettingsScreen::applyPreset(int index)
                                      : QString());
 }
 
+// Everything the app says uses what is chosen here
+void AACSpeechSettingsScreen::useForSpeaking()
+{
+    AACSpeechConfig cfg = m_aac->speechConfig(); // the rest of it is chosen elsewhere
+    cfg.voiceName = m_tts->voice().name();
+    cfg.language  = m_tts->voice().locale().name();
+    cfg.rate      = AACPresetEngine::mapRateToTts(m_shapingBlock->rate());
+    cfg.pitch     = AACPresetEngine::mapPitchToTts(m_shapingBlock->pitch());
+    cfg.volume    = AACPresetEngine::mapVolumeToTts(m_shapingBlock->volume());
+    cfg.pronunciations = m_pronunciationBlock->entries();
+    m_aac->setSpeechConfig(cfg);
+}
+
+void AACSpeechSettingsScreen::shapeTts()
+{
+    m_tts->setRate(aacQtSpeechRate(AACPresetEngine::mapRateToTts(m_shapingBlock->rate()), m_tts->engine()));
+    m_tts->setPitch(AACPresetEngine::mapPitchToTts(m_shapingBlock->pitch()));
+    m_tts->setVolume(AACPresetEngine::mapVolumeToTts(m_shapingBlock->volume()));
+}
+
 void AACSpeechSettingsScreen::applyCurrentShapingToTts()
 {
     if (!m_tts)
         return;
 
-    const double rate   = AACPresetEngine::mapRateToTts(m_shapingBlock->rate());
-    const double pitch  = AACPresetEngine::mapPitchToTts(m_shapingBlock->pitch());
-    const double volume = AACPresetEngine::mapVolumeToTts(m_shapingBlock->volume());
-
-    m_tts->setRate(rate);
-    m_tts->setPitch(pitch);
-    m_tts->setVolume(volume);
-
+    shapeTts();
+    useForSpeaking();
     recordShapingSample(m_shapingBlock->rate(),
                         m_shapingBlock->pitch(),
                         m_shapingBlock->volume());
@@ -1248,17 +1295,61 @@ void AACSpeechSettingsScreen::applyVoiceByIndex(int index)
     const auto &info = m_voiceResolver.voiceInfos().at(index);
     m_tts->setVoice(info.voice);
     m_lastVoiceIndex = index;
+    m_voiceName = info.voice.name();
+    m_voiceLocale = info.voice.locale().name();
     m_lastVoiceChange = QDateTime::currentDateTime();
     rememberCurrentVoiceIndex();
     updateIdentityBlock();
     updateVoiceBlock();
+    useForSpeaking();
+}
+
+// From a preset, the voices used before or a file. A locked voice stays.
+void AACSpeechSettingsScreen::chooseVoice(int index)
+{
+    if (index < 0 || m_lockEnabled)
+        return;
+    const QSignalBlocker quiet(m_voiceBlock);
+    m_voiceBlock->setCurrentVoiceIndex(index);
+    applyVoiceByIndex(index);
+}
+
+// The chosen voice, or the computer's own while there is none or it is not on this device
+void AACSpeechSettingsScreen::restoreVoice()
+{
+    const int chosen = m_voiceName.isEmpty() ? -1 : m_voiceResolver.findByName(m_voiceName, m_voiceLocale);
+    const int index = chosen >= 0 ? chosen
+        : m_voiceResolver.findByName(m_defaultVoice.name(), m_defaultVoice.locale().name());
+
+    m_lastVoiceIndex = index;
+    if (index >= 0 && m_tts->voice() != m_voiceResolver.voiceInfos().at(index).voice)
+        m_tts->setVoice(m_voiceResolver.voiceInfos().at(index).voice);
+
+    const QSignalBlocker quiet(m_voiceBlock);
+    m_voiceBlock->setCurrentVoiceIndex(index);
+    if (m_hasVoices)
+        m_voiceBlock->setSafeMode(!m_voiceName.isEmpty() && chosen < 0,
+                                  tr("%1 is not on this device, so another voice is used.").arg(m_voiceName));
 }
 
 int AACSpeechSettingsScreen::resolveVoiceIndexForPreset(const AACPresetEngine::Preset &preset) const
 {
-    if (!preset.preferredVoiceName || !*preset.preferredVoiceName)
-        return m_voiceResolver.fallbackIndex();
-    return m_voiceResolver.findByNameFragment(QString::fromLatin1(preset.preferredVoiceName));
+    // The voice is who somebody is, so it stays unless the preset asks for a country, there is
+    // a voice from there, and theirs is from somewhere else
+    const QString country = QString::fromLatin1(preset.preferredVoiceName);
+    if (country.isEmpty())
+        return -1;
+    const QLocale::Country wanted = country == QLatin1String("UK") ? QLocale::UnitedKingdom : QLocale::UnitedStates;
+    const auto fits = [this, wanted](int index) {
+        if (index < 0 || index >= m_voiceResolver.voiceInfos().size())
+            return false;
+        const QLocale locale = m_voiceResolver.voiceInfos().at(index).voice.locale();
+        return locale.language() == QLocale::English && locale.country() == wanted;
+    };
+    if (fits(m_lastVoiceIndex))
+        return -1;
+    const int closest = m_voiceResolver.findClosestByLocaleHint(QLocale::English, wanted);
+    return fits(closest) ? closest : -1;
 }
 
 void AACSpeechSettingsScreen::rememberCurrentVoiceIndex()
@@ -1278,21 +1369,29 @@ void AACSpeechSettingsScreen::loadSettings()
 {
     QSettings s(settingsPathForProfile(m_profileId), QSettings::IniFormat);
 
+    const QSignalBlocker quiet(m_presetsBlock); // showing the preset must not use it again
+    const QSignalBlocker alsoQuiet(m_shapingBlock);
     const int presetIndex = s.value("presetIndex", 0).toInt();
     m_presetsBlock->setCurrentPresetIndex(presetIndex);
 
     const int rate   = s.value("rate", 0).toInt();
     const int pitch  = s.value("pitch", 0).toInt();
-    const int volume = s.value("volume", 80).toInt();
+    const int volume = s.value("volume", 100).toInt();
     m_shapingBlock->setRate(rate);
     m_shapingBlock->setPitch(pitch);
     m_shapingBlock->setVolume(volume);
 
+    // Older settings only have the voice's place in the list, which changes with the voices
+    m_voiceName = s.value("voiceName").toString();
+    m_voiceLocale = s.value("voiceLocale").toString();
     const int voiceIndex = s.value("voiceIndex", -1).toInt();
-    if (voiceIndex >= 0) {
-        m_voiceBlock->setCurrentVoiceIndex(voiceIndex);
-        applyVoiceByIndex(voiceIndex);
+    if (!s.contains("voiceName") && voiceIndex >= 0 && voiceIndex < m_voiceResolver.voiceInfos().size()) {
+        const QVoice voice = m_voiceResolver.voiceInfos().at(voiceIndex).voice;
+        m_voiceName = voice.name();
+        m_voiceLocale = voice.locale().name();
     }
+    restoreVoice();
+    shapeTts();
 
     const bool fatigue = s.value("fatigueMode", false).toBool();
     m_typingBlock->setFatigueMode(fatigue);
@@ -1326,7 +1425,8 @@ void AACSpeechSettingsScreen::saveSettings() const
     s.setValue("rate",   m_shapingBlock->rate());
     s.setValue("pitch",  m_shapingBlock->pitch());
     s.setValue("volume", m_shapingBlock->volume());
-    s.setValue("voiceIndex", m_lastVoiceIndex);
+    s.setValue("voiceName", m_voiceName);
+    s.setValue("voiceLocale", m_voiceLocale);
     s.setValue("fatigueMode", m_typingBlock->fatigueMode());
 
     s.remove("pronunciations");
@@ -1390,6 +1490,8 @@ QByteArray AACSpeechSettingsScreen::exportProfileJson() const
     root["rate"]   = m_shapingBlock->rate();
     root["pitch"]  = m_shapingBlock->pitch();
     root["volume"] = m_shapingBlock->volume();
+    root["voiceName"] = m_voiceName;
+    root["voiceLocale"] = m_voiceLocale;
     root["typingMode"] = int(m_typingBlock->mode());
     root["fatigueMode"] = m_typingBlock->fatigueMode();
 
@@ -1413,10 +1515,11 @@ bool AACSpeechSettingsScreen::importProfileJson(const QByteArray &data)
         return false;
     const QJsonObject root = doc.object();
 
+    const QSignalBlocker quiet(m_presetsBlock); // the file has the person's own numbers, which count
     m_presetsBlock->setCurrentPresetIndex(root.value("presetIndex").toInt(0));
     m_shapingBlock->setRate(root.value("rate").toInt(0));
     m_shapingBlock->setPitch(root.value("pitch").toInt(0));
-    m_shapingBlock->setVolume(root.value("volume").toInt(80));
+    m_shapingBlock->setVolume(root.value("volume").toInt(100));
 
     const int mode = root.value("typingMode").toInt(int(AACSpeechConfig::SpeakNone));
     const bool fatigue = root.value("fatigueMode").toBool(false);
@@ -1436,6 +1539,11 @@ bool AACSpeechSettingsScreen::importProfileJson(const QByteArray &data)
     const QJsonArray history = root.value("voiceHistory").toArray();
     for (const QJsonValue &v : history)
         m_voiceHistory.append(v.toString());
+
+    // A file without a voice, or with one that is not on this device, leaves the voice alone
+    chooseVoice(m_voiceResolver.findByName(root.value("voiceName").toString(),
+                                           root.value("voiceLocale").toString()));
+    applyCurrentShapingToTts();
 
     updateHistoryBlock();
     updateAnalyticsBlock();
@@ -1467,10 +1575,10 @@ void AACSpeechSettingsScreen::onPreviewRequested(double rate, double pitch, doub
 {
     if (!m_tts)
         return;
-    m_tts->setRate(qBound(-1.0, rate + speedPreset * 0.3, 1.0));
+    m_tts->setRate(aacQtSpeechRate(rate + speedPreset * 0.3, m_tts->engine()));
     m_tts->setPitch(pitch);
     m_tts->setVolume(volume);
-    m_tts->say(tr("This is my voice."));
+    m_tts->say(m_aac->speechEngine()->spokenText(tr("This is my voice.")));
 }
 
 void AACSpeechSettingsScreen::onTypingModeChanged(AACSpeechConfig::SpeakAsYouTypeMode mode)
@@ -1487,19 +1595,15 @@ void AACSpeechSettingsScreen::onPhrasePreviewRequested(const QString &text)
 {
     if (!m_tts)
         return;
-    m_tts->say(text);
+    shapeTts(); // not as fast or slow as the last preview
+    m_tts->say(m_aac->speechEngine()->spokenText(text));
 }
 
 void AACSpeechSettingsScreen::onHistoryItemSelected(int index)
 {
     if (index < 0 || index >= m_voiceHistory.size())
         return;
-    const QString name = m_voiceHistory.at(index);
-    const int voiceIndex = m_voiceResolver.findByNameFragment(name);
-    if (voiceIndex >= 0) {
-        m_voiceBlock->setCurrentVoiceIndex(voiceIndex);
-        applyVoiceByIndex(voiceIndex);
-    }
+    chooseVoice(m_voiceResolver.findByName(m_voiceHistory.at(index)));
 }
 
 void AACSpeechSettingsScreen::onLockChanged(bool locked)
@@ -1515,14 +1619,8 @@ void AACSpeechSettingsScreen::onLockTimerChanged(int minutes)
 
 void AACSpeechSettingsScreen::onRecoveryRequested()
 {
-    if (!m_voiceHistory.isEmpty()) {
-        const QString name = m_voiceHistory.first();
-        const int voiceIndex = m_voiceResolver.findByNameFragment(name);
-        if (voiceIndex >= 0) {
-            m_voiceBlock->setCurrentVoiceIndex(voiceIndex);
-            applyVoiceByIndex(voiceIndex);
-        }
-    }
+    if (!m_voiceHistory.isEmpty())
+        chooseVoice(m_voiceResolver.findByName(m_voiceHistory.first()));
 }
 
 void AACSpeechSettingsScreen::onExportRequested()
@@ -1538,11 +1636,7 @@ void AACSpeechSettingsScreen::onImportRequested()
     QFile f(exportPathForProfile(m_profileId));
     if (!f.open(QIODevice::ReadOnly))
         return;
-    const QByteArray data = f.readAll();
-    if (importProfileJson(data)) {
-        applyPreset(m_presetsBlock->currentPresetIndex());
-        applyCurrentShapingToTts();
-    }
+    importProfileJson(f.readAll());
 }
 
 void AACSpeechSettingsScreen::onSnapshotRequested()
@@ -1562,7 +1656,7 @@ void AACSpeechSettingsScreen::onResetRequested()
     m_presetsBlock->setCurrentPresetIndex(0);
     m_shapingBlock->setRate(0);
     m_shapingBlock->setPitch(0);
-    m_shapingBlock->setVolume(80);
+    m_shapingBlock->setVolume(100);
     m_typingBlock->setMode(AACSpeechConfig::SpeakNone);
     m_typingBlock->setFatigueMode(false);
     m_voiceHistory.clear();
