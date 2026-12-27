@@ -14,6 +14,7 @@ public:
     QString contextualHelp() const override;
     bool goBack() override { emit backRequested(); return true; }
     void setChannels(const QList<ChannelInfo>& channels);
+    void refresh(); // the Refresh key, and F5 from the main window
 
 signals:
     void channelChosen(const QString& id);

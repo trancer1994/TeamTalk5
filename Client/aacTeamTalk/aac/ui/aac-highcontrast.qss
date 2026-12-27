@@ -51,9 +51,11 @@ AACKeyButton[aacSharesRow="true"] {
     padding: 16px 4px;
 }
 
-/* The connection hub: 140 pixels high with padding and border, as it is without high contrast.
+/* The connection hub, QR scanner and channel password: 140 pixels high with padding and border, as it is without high contrast.
    Up and Down are not deep well, and keep the usual height */
-ConnectionHubScreen AACKeyButton[aacDeepWell="true"] {
+ConnectionHubScreen AACKeyButton[aacDeepWell="true"],
+QRScannerScreen AACKeyButton[aacDeepWell="true"],
+ChannelPasswordScreen AACKeyButton[aacDeepWell="true"] {
     min-height: 94px;
 }
 

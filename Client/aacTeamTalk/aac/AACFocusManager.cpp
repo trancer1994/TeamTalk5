@@ -231,6 +231,8 @@ void AACFocusManager::forgetScreen(QWidget* screen)
             it->last().root->hide();
         it->removeLast();
     }
+    if (it->last().current)
+        showFocus(it->last().current, false);
     it->last().current = nullptr;
     it->last().index = 0;
 }
@@ -276,6 +278,8 @@ void AACFocusManager::repair()
         layer->index = int(controls.indexOf(layer->current));
         return;
     }
+    if (layer->current) // hidden for now, and must not still be lit when it comes back
+        showFocus(layer->current, false);
     layer->current = nullptr;
     if (!controls.isEmpty())
         moveTo(controls.at(qBound(0, layer->index, int(controls.size()) - 1)));

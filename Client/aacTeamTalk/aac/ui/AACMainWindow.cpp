@@ -1274,6 +1274,10 @@ connect(m_settingsScreen, &AACSettingsScreen::sipPuffSettingsRequested,
         });
 connect(m_settingsScreen, &AACSettingsScreen::backRequested,
         this, &AACMainWindow::backFromSettings);
+connect(m_settingsScreen, &AACSettingsScreen::speechSettingsRequested,
+        this, [this]() {
+    showScreen(Screen_SpeechSettings);
+});
 
 connect(m_speechSettingsScreen, &AACSpeechSettingsScreen::backRequested,
         this, &AACMainWindow::backFromSettings);
@@ -1610,6 +1614,13 @@ if (auto* scr = qobject_cast<InChannelScreen*>(m_stack->currentWidget())) {
             if (!e->isAutoRepeat()) {
                 hapticActivate();
                 reconnect();
+            }
+            return;
+        }
+        if (m_stack->currentWidget() == m_channelListScreen) {
+            if (!e->isAutoRepeat()) {
+                hapticActivate();
+                m_channelListScreen->refresh();
             }
             return;
         }

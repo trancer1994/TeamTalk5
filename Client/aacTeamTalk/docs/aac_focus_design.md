@@ -277,9 +277,11 @@ Control+Tab and Control+Shift+Tab on `ConnectScreen` go through its ways of conn
 
 Escape does the same as Back on these screens, and on AAC Settings, Speech Settings, App Settings, the QR scanner, the channel list and the channel password. The main window gets every key press, and asks the screen with `goBack()`. In a channel Escape only closes a panel, so nobody leaves by accident. Holding it goes back once.
 
+The channel list and channel password screens have big keys too, and move by screenfuls when something does not fit. Refresh comes before Back, which is last. F5 refreshes the channel list.
+
 Settings can be opened from anywhere with F1, F2 and F3. Back and Escape return to the screen they were opened from, such as the channel, and one settings screen opened from another returns to that one.
 
-F5 on the QR scanner scans. Back from it goes to the screen that opened it.
+The QR scanner's keys are 140 pixels high too. F5 on it scans. Back from it goes to the screen that opened it.
 
 `ConnectionHubScreen` is only for the first run. It does not replace either of these. Choosing a list there opens it straight away on `AACServerDiscoveryScreen`, and Back returns to the hub. Reconnect, Connect manually and join code go straight to `ConnectScreen`, and Back from there returns to the hub too. Its keys are 140 pixels high, two beside each other where there is room.
 

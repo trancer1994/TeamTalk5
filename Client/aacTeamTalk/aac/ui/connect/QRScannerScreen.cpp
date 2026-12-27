@@ -1,9 +1,9 @@
 #include "QRScannerScreen.h"
 #include "AACFramework.h"
 #include "AACKeyButton.h"
+#include "AACPagedArea.h"
 
 #include <QVBoxLayout>
-#include <QHBoxLayout>
 #include <QLabel>
 
 QRScannerScreen::QRScannerScreen(AACAccessibilityManager* aac, QWidget* parent)
@@ -11,38 +11,36 @@ QRScannerScreen::QRScannerScreen(AACAccessibilityManager* aac, QWidget* parent)
 {
     setScreenTitle(tr("Scan QR Code"));
 
-    auto* main = new QVBoxLayout(this);
+    // What does not fit is on the next screenful, so the keys stay big on every display
+    auto* outer = new QVBoxLayout(this);
+    outer->setContentsMargins(0, 0, 0, 0);
+    auto* area = new AACPagedArea(aac, this);
+    outer->addWidget(area);
+    area->column()->setSpacing(16);
 
     // Camera preview placeholder
     m_previewLabel = new QLabel(tr("Camera preview would appear here"), this);
     m_previewLabel->setAlignment(Qt::AlignCenter);
-    m_previewLabel->setStyleSheet("background: #222; color: #ccc; padding: 40px;");
-    main->addWidget(m_previewLabel);
-
-    // Buttons
-    auto* row = new QHBoxLayout();
-    m_backBtn = new AACKeyButton(tr("Back"), aac, this);
-    m_backBtn->setDeepWell(true);
-
-    m_scanBtn = new AACKeyButton(tr("Scan now"), aac, this);
-    m_scanBtn->setDeepWell(true);
-
-    row->addWidget(m_backBtn);
-    row->addWidget(m_scanBtn);
-    row->setSpacing(12);
-
-    main->addLayout(row);
-
-    // Back
-    connect(m_backBtn, &AACKeyButton::keyActivated, this, [this]() {
-        emit backRequested();
-    });
+    m_previewLabel->setWordWrap(true);
+    m_previewLabel->setStyleSheet("background: #222; color: #ccc; padding: 16px;");
+    area->column()->addWidget(m_previewLabel);
 
     // Scan (placeholder)
+    m_scanBtn = new AACKeyButton(tr("Scan now"), aac, this);
     connect(m_scanBtn, &AACKeyButton::keyActivated,
             this, &QRScannerScreen::onFakeScan);
 
-    setLayout(main);
+    // Back is last, as on every screen
+    m_backBtn = new AACKeyButton(tr("Back"), aac, this);
+    connect(m_backBtn, &AACKeyButton::keyActivated,
+            this, &QRScannerScreen::goBack);
+
+    for (AACKeyButton* key : {m_scanBtn, m_backBtn}) {
+        key->setMinimumHeight(140); // as big as the connection hub's
+        key->setDeepWell(true);
+        area->column()->addWidget(key);
+    }
+    area->column()->addStretch();
 }
 
 void QRScannerScreen::onFakeScan()

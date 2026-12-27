@@ -2,32 +2,38 @@
 #include "AACFocusManager.h"
 #include "AACFramework.h"
 #include "AACKeyButton.h"
+#include "AACPagedArea.h"
 #include <QAccessible>
 #include <QVBoxLayout>
-#include <QHBoxLayout>
 #include <QLabel>
 
 ChannelListScreen::ChannelListScreen(AACAccessibilityManager* aac, QWidget* parent)
     : AACScreenBase(aac, parent)
 {
-    auto* main = new QVBoxLayout(this);
+    // What does not fit is on the next screenful, so the keys stay big on every display
+    auto* outer = new QVBoxLayout(this);
+    outer->setContentsMargins(0, 0, 0, 0);
+    auto* area = new AACPagedArea(aac, this);
+    outer->addWidget(area);
+    QVBoxLayout* column = area->column();
+
     auto* title = new QLabel(tr("Channels"), this);
-    main->addWidget(title);
+    title->setWordWrap(true);
+    column->addWidget(title);
 
     // AACFocus keeps the arrow keys, Home and End inside this list
     auto* list = new QWidget(this);
     list->setProperty("aacList", true);
     m_list = new QVBoxLayout(list);
     m_list->setContentsMargins(0, 0, 0, 0);
-    main->addWidget(list);
+    m_list->setSpacing(column->spacing());
+    column->addWidget(list);
 
-    // Back + Refresh row
-    auto* row = new QHBoxLayout();
-    auto* backBtn = new AACKeyButton(tr("Back"), m_aac, this);
+    // Refresh + Back row. Back is last on every screen.
     auto* refreshBtn = new AACKeyButton(tr("Refresh"), m_aac, this);
-    row->addWidget(backBtn);
-    row->addWidget(refreshBtn);
-    main->addLayout(row);
+    auto* backBtn = new AACKeyButton(tr("Back"), m_aac, this);
+    area->addRow({refreshBtn, backBtn});
+    column->addStretch();
 
     connect(backBtn, &AACKeyButton::keyActivated, this, [this]() {
         if (m_aac->speechEngine())
@@ -35,12 +41,16 @@ ChannelListScreen::ChannelListScreen(AACAccessibilityManager* aac, QWidget* pare
         emit backRequested();
     });
 
-    connect(refreshBtn, &AACKeyButton::keyActivated, this, [this]() {
-        if (m_aac->speechEngine())
-            m_aac->speechEngine()->speak(tr("Refreshing"));
-        emit refreshRequested();
-    });
+    connect(refreshBtn, &AACKeyButton::keyActivated, this, &ChannelListScreen::refresh);
 }
+
+void ChannelListScreen::refresh()
+{
+    if (m_aac->speechEngine())
+        m_aac->speechEngine()->speak(tr("Refreshing"));
+    emit refreshRequested();
+}
+
 QString ChannelListScreen::contextualHelp() const
 {
     return tr("ChannelList. "

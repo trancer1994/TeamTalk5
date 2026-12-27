@@ -1,28 +1,36 @@
 #include "ChannelPasswordScreen.h"
 #include "AACKeyButton.h"
+#include "AACPagedArea.h"
 #include "AACTextField.h"
 #include <QVBoxLayout>
-#include <QHBoxLayout>
 #include <QLabel>
 
 ChannelPasswordScreen::ChannelPasswordScreen(AACAccessibilityManager* aac, QWidget* parent)
     : AACScreenBase(aac, parent)
 {
-    auto* main = new QVBoxLayout(this);
+    // What does not fit is on the next screenful, so the keys stay big on every display
+    auto* outer = new QVBoxLayout(this);
+    outer->setContentsMargins(0, 0, 0, 0);
+    auto* area = new AACPagedArea(aac, this);
+    outer->addWidget(area);
+
     auto* label = new QLabel(tr("Channel password"), this);
-    main->addWidget(label);
+    label->setWordWrap(true);
+    area->column()->addWidget(label);
 
     m_edit = new AACTextField(aac, this);
     m_edit->setAccessibleName(label->text());
     m_edit->setHidesText(true);
-    main->addWidget(m_edit);
+    area->column()->addWidget(m_edit);
 
-    auto* row = new QHBoxLayout();
     m_joinBtn = new AACKeyButton(tr("Join"), aac, this);
     m_cancelBtn = new AACKeyButton(tr("Cancel"), aac, this);
-    row->addWidget(m_joinBtn);
-    row->addWidget(m_cancelBtn);
-    main->addLayout(row);
+    for (AACKeyButton* key : {m_joinBtn, m_cancelBtn}) {
+        key->setMinimumHeight(140); // as big as the connection hub's
+        key->setDeepWell(true);
+    }
+    area->addRow({m_joinBtn, m_cancelBtn});
+    area->column()->addStretch();
 
     auto finish = [this]() {
         // Empty for the next try, because a wrong password can't be read back
@@ -33,8 +41,6 @@ ChannelPasswordScreen::ChannelPasswordScreen(AACAccessibilityManager* aac, QWidg
     connect(m_joinBtn, &AACKeyButton::keyActivated, this, finish);
     connect(m_edit, &AACTextField::enterPressed, this, finish);
     connect(m_cancelBtn, &AACKeyButton::keyActivated, this, &ChannelPasswordScreen::goBack);
-
-    setLayout(main);
 }
 
 bool ChannelPasswordScreen::goBack()
