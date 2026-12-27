@@ -3,6 +3,7 @@
 #include <QSlider>
 
 class AACAccessibilityManager;
+class QStyleOptionSlider;
 
 class AACSlider : public QSlider {
     Q_OBJECT
@@ -18,6 +19,7 @@ signals:
 protected:
     void enterEvent(QEnterEvent* event) override;
     void paintEvent(QPaintEvent* event) override;
+    void initStyleOption(QStyleOptionSlider* option) const override;
     void mousePressEvent(QMouseEvent* event) override;
     void mouseMoveEvent(QMouseEvent* event) override;
     void mouseReleaseEvent(QMouseEvent* event) override;

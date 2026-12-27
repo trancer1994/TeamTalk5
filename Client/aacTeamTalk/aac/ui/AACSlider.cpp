@@ -3,12 +3,14 @@
 #include "AACFocusManager.h"
 #include "AACFramework.h"
 #include "AACInputController.h"
+#include "AACKeyButton.h"
 #include "AACFramework.h"
 
 #include <QEnterEvent>
 #include <QMouseEvent>
 #include <QPainter>
 #include <QStyle>
+#include <QStyleOptionSlider>
 #include <QTimer>
 
 static const int LARGE_HANDLE = 44;
@@ -104,8 +106,27 @@ void AACSlider::mouseReleaseEvent(QMouseEvent* event)
         setSliderDown(false);
 }
 
+// Some systems put the handle at the top of a tall slider, on top of the highlight.
+// This puts it in the middle, and the mouse and touch find it there too.
+void AACSlider::initStyleOption(QStyleOptionSlider* option) const
+{
+    QSlider::initStyleOption(option);
+    if (orientation() != Qt::Horizontal || tickPosition() != NoTicks || (m_aac && m_aac->highContrastEnabled()))
+        return; // aac-highcontrast.qss places it in high contrast
+    const int thick = style()->pixelMetric(QStyle::PM_SliderThickness, option, this);
+    if (thick > 0 && height() > thick)
+        option->rect = QRect(0, (height() - thick) / 2, width(), thick);
+}
+
 void AACSlider::paintEvent(QPaintEvent* event)
 {
+    // Under the handle, so that it is never hidden at either end
+    const bool highContrast = m_aac && m_aac->highContrastEnabled();
+    if (m_highlighted && !highContrast) {
+        QPainter p(this);
+        AACKeyButton::drawHighlight(p, rect());
+    }
+
     if (drawsItself()) {
         // The text colour always stands out, in high contrast too
         const QColor colour = palette().color(isEnabled() ? QPalette::Active : QPalette::Disabled, QPalette::WindowText);
@@ -125,7 +146,7 @@ void AACSlider::paintEvent(QPaintEvent* event)
         QSlider::paintEvent(event);
     }
 
-    if (!m_highlighted)
+    if (!m_highlighted || !highContrast)
         return;
 
     // --- Scanning highlight ring ---

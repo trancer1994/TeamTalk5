@@ -32,6 +32,9 @@ public:
     void setWordWrap(bool on);
     bool hasHeightForWidth() const override { return m_wordWrap; }
     int heightForWidth(int width) const override;
+    // The AACFocus highlight in the normal look, the same on every control. The amber has a
+    // dark edge, because amber alone is hard to see on a light display.
+    static void drawHighlight(QPainter& p, const QRect& control, int amber = 3);
     static QString wrapWords(const QString& text, const QFontMetrics& font, int width);
 
     Q_INVOKABLE virtual void setHighlighted(bool on);

@@ -142,12 +142,18 @@ void AACComboBox::paintEvent(QPaintEvent* event)
 {
     if (!m_wordWrap || linesFor(width()) == 1) {
         QComboBox::paintEvent(event);
-        return;
+    } else {
+        QStylePainter p(this);
+        QStyleOptionComboBox look;
+        initStyleOption(&look);
+        p.drawComplexControl(QStyle::CC_ComboBox, look);
+        look.currentText = AACKeyButton::wrapWords(look.currentText, fontMetrics(), roomForWords(width()));
+        p.drawControl(QStyle::CE_ComboBoxLabel, look);
     }
-    QStylePainter p(this);
-    QStyleOptionComboBox look;
-    initStyleOption(&look);
-    p.drawComplexControl(QStyle::CC_ComboBox, look);
-    look.currentText = AACKeyButton::wrapWords(look.currentText, fontMetrics(), roomForWords(width()));
-    p.drawControl(QStyle::CE_ComboBoxLabel, look);
+
+    // aac-highcontrast.qss draws it in high contrast
+    if (property("aacFocus").toBool() && !(m_aac && m_aac->highContrastEnabled())) {
+        QPainter p(this);
+        AACKeyButton::drawHighlight(p, rect());
+    }
 }

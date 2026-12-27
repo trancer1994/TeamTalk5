@@ -387,6 +387,31 @@ void AACKeyButton::paintWords(QPainter& p, const QStyleOptionButton& look)
     style()->drawControl(QStyle::CE_PushButtonLabel, &words, &p, this);
 }
 
+// Too little room above and below the words for the usual highlight
+static bool isShort(const QRect& control)
+{
+    return control.height() < 40;
+}
+
+void AACKeyButton::drawHighlight(QPainter& p, const QRect& control, int amber)
+{
+    int edge = 2; // on each side of the amber
+    if (isShort(control)) { // thinner, so it never covers the words
+        edge = 1;
+        amber = 2;
+    }
+    const int in = (amber + 2 * edge + 1) / 2;
+    const QRect ring = control.adjusted(in, in, -in, -in);
+    p.save();
+    p.setRenderHint(QPainter::Antialiasing, true);
+    p.setBrush(Qt::NoBrush);
+    p.setPen(QPen(QColor(34, 34, 34), amber + 2 * edge));
+    p.drawRoundedRect(ring, 6, 6);
+    p.setPen(QPen(QColor(255, 193, 7), amber));
+    p.drawRoundedRect(ring, 6, 6);
+    p.restore();
+}
+
 void AACKeyButton::paintEvent(QPaintEvent*)
 {
     QPainter p(this);
@@ -404,11 +429,20 @@ void AACKeyButton::paintEvent(QPaintEvent*)
     const bool highContrast = m_aac && m_aac->highContrastEnabled();
     const QRect r = highContrast ? rect().adjusted(2, 6, -2, -6) : rect().adjusted(2, 2, -2, -2);
 
+    // High contrast is dark already, so only the normal look needs the dark edge
+    const bool darkEdge = m_highlighted && !highContrast;
+    const int amber = highContrast || m_deepWell ? 5 : 3; // wider beside the red
+    // Everything else drawn inside the key keeps clear of the highlight
+    const int clear = !darkEdge ? 0 : isShort(rect()) ? 1 : amber + 1;
+    const QRect inside = r.adjusted(clear, clear, -clear, -clear);
+
     // --- 1. Scanning highlight (amber) ---
-    if (m_highlighted) {
+    if (darkEdge) {
+        drawHighlight(p, rect(), amber);
+    } else if (m_highlighted) {
         p.save();
         QPen pen(QColor(255, 193, 7)); // amber
-        pen.setWidth(highContrast || m_deepWell ? 5 : 3);
+        pen.setWidth(amber);
         p.setPen(pen);
         p.setBrush(Qt::NoBrush);
         p.drawRoundedRect(r, 6, 6);
@@ -419,14 +453,14 @@ void AACKeyButton::paintEvent(QPaintEvent*)
 if (m_semanticHighlighted) {
     p.save();
 
-    int inset = m_highlighted ? 6 : 3;
+    int inset = m_highlighted && !darkEdge ? 6 : 3;
 
     QPen pen(m_semanticColor);   // ⭐ use stored colour
     pen.setWidth(3);
     p.setPen(pen);
     p.setBrush(Qt::NoBrush);
 
-    p.drawRoundedRect(r.adjusted(inset, inset, -inset, -inset), 6, 6);
+    p.drawRoundedRect(inside.adjusted(inset, inset, -inset, -inset), 6, 6);
     p.restore();
 }
 // --- Semantic pulse (urgent items) ---
@@ -434,14 +468,14 @@ if (m_semanticPulse) {
     p.save();
 
     // Pulse is a thick inner ring
-    int inset = m_highlighted ? 9 : 6;
+    int inset = m_highlighted && !darkEdge ? 9 : 6;
 
     QPen pen(QColor(255, 0, 0)); // red pulse
     pen.setWidth(4);
     p.setPen(pen);
     p.setBrush(Qt::NoBrush);
 
-    p.drawRoundedRect(r.adjusted(inset, inset, -inset, -inset), 6, 6);
+    p.drawRoundedRect(inside.adjusted(inset, inset, -inset, -inset), 6, 6);
     p.restore();
 }
     // --- 3. Dwell progress arc ---
@@ -458,7 +492,7 @@ if (m_semanticPulse) {
 
         const int startAngle = 90 * 16;
         const int spanAngle  = -static_cast<int>(360 * 16 * m_dwellProgress);
-        QRect arcRect = r.adjusted(3, 3, -3, -3);
+        QRect arcRect = inside.adjusted(3, 3, -3, -3);
         p.drawArc(arcRect, startAngle, spanAngle);
         p.restore();
     }
@@ -470,8 +504,8 @@ if (m_semanticPulse) {
         pen.setWidth(4);
         p.setPen(pen);
         p.setBrush(Qt::NoBrush);
-        const int inset = highContrast || m_highlighted ? 5 : 1; // never over the AACFocus ring
-        p.drawRoundedRect(r.adjusted(inset, inset, -inset, -inset), 6, 6);
+        const int inset = highContrast ? 5 : darkEdge ? 4 : 1; // never over the AACFocus ring
+        p.drawRoundedRect(inside.adjusted(inset, inset, -inset, -inset), 6, 6);
         p.restore();
     }
 }
