@@ -14,7 +14,6 @@
 
 #include <QRegularExpression>
 #include <QSettings>
-#include <QTextToSpeech>
 #include <QAccessible>
 #include <QtGlobal>
 #include <QPainter>
@@ -53,11 +52,15 @@
 #if defined(Q_OS_WIN)
 #include <mmdeviceapi.h>
 #include <audioclient.h>
+#include <propsys.h>
+#include <functiondiscoverykeys_devpkey.h>
 #include <wrl/client.h>
 #else
 #include <QAudioFormat>
 #include <QAudioSink>
 #include <QBuffer>
+#include <QTextToSpeech>
+#include <QVoice>
 #endif
 
 AACAccessibilityManager* AACAccessibilityManager::s_instance = nullptr;
@@ -96,6 +99,10 @@ m_audioEngine = new AACAudioEngine(this);
         const AACElementMetadata md = m_registry->metadata(control);
         const bool quiet = m_modes.fatigueMode && md.suppressInFatigue;
         QString name = md.label;
+        // A slider or list says what it is set to
+        const QString value = control->property("aacValue").toString();
+        if (!name.isEmpty() && !value.isEmpty())
+            name = tr("%1, %2").arg(name, value);
         // A switch keeps its name, so it also has to say whether it is on
         if (!name.isEmpty() && control->property("aacToggle").toBool())
             name = control->property("aacOn").toBool() ? tr("%1, on").arg(name) : tr("%1, off").arg(name);
@@ -1128,34 +1135,43 @@ static QByteArray cachedTone(std::initializer_list<AACNote> notes, double pitch)
 }
 
 // -----------------------------
-// AACTonePlayer
+// AACSoundOutput
 // -----------------------------
 
 #if defined(Q_OS_WIN)
 
-// Sends the tones straight to the Windows sound system. Everything here runs
-// on its own thread, so a busy screen can't hold up a sound, and a slow sound
-// device can't hold up the screen.
-struct AACTonePlayer::Output
+// Sends sound straight to the Windows sound system. Everything here runs on
+// its own thread, so a busy screen can't hold up a sound, and a slow sound
+// device can't hold up the screen. The earcons have one, and speech has another.
+struct AACSoundOutput
 {
-    struct Voice {
-        QByteArray samples;
+    struct Sound {
+        QByteArray samples; // 16-bit, one channel
         float volume = 1.0f;
-        int position = 0;
+        qsizetype position = 0;
+        float loudness = -1.0f; // now, on its way to the volume. Not started yet below 0.
+        int number = 0;         // only speech has one
+        bool goesOn = false;    // the rest of it is still being made
     };
+
+    // How far speech has come: the sample that is heard now, or -1 at its end
+    using Progress = std::function<void(int number, qsizetype sample)>;
 
     // The speakers stay ready for this long after a sound, so the next one
     // starts at once. After that they may rest, to save a tablet's battery.
     static constexpr int ReadySeconds = 10;
 
-    Output()
+    explicit AACSoundOutput(int sampleRate, Progress progress = {})
+        : rate(sampleRate)
+        , wantedRate(sampleRate)
+        , progress(std::move(progress))
     {
         wake = CreateEventW(nullptr, FALSE, FALSE, nullptr);
         needsSound = CreateEventW(nullptr, FALSE, FALSE, nullptr);
         thread = std::thread([this]() { run(); });
     }
 
-    ~Output()
+    ~AACSoundOutput()
     {
         quit = true;
         SetEvent(wake);
@@ -1168,7 +1184,54 @@ struct AACTonePlayer::Output
     {
         {
             std::lock_guard<std::mutex> lock(mutex);
-            requests.push_back({ samples, volume, 0 });
+            requests.push_back({ samples, volume });
+        }
+        SetEvent(wake);
+    }
+
+    // Stops everything that is playing. Only speech with this number is played after that.
+    void expectSpeech(int number)
+    {
+        {
+            std::lock_guard<std::mutex> lock(mutex);
+            clear = true;
+            requests.clear();
+            wantedNumber = number;
+        }
+        SetEvent(wake);
+    }
+
+    // The next piece of it
+    void addSpeech(int number, const QByteArray& samples, int sampleRate, bool last)
+    {
+        {
+            std::lock_guard<std::mutex> lock(mutex);
+            if (number != wantedNumber)
+                return; // something newer has been said, or it was stopped
+            if (sampleRate)
+                wantedRate = sampleRate;
+            Sound piece;
+            piece.samples = samples;
+            piece.number = number;
+            piece.goesOn = !last;
+            requests.push_back(piece);
+        }
+        SetEvent(wake);
+    }
+
+    void setSpeechVolume(float volume)
+    {
+        speechVolume = volume;
+        SetEvent(wake);
+    }
+
+    // Empty means wherever the computer plays sound. Speech that is being said moves too.
+    void setDevice(const QString& id)
+    {
+        {
+            std::lock_guard<std::mutex> lock(mutex);
+            chosenDevice = id;
+            deviceChanged = true;
         }
         SetEvent(wake);
     }
@@ -1179,6 +1242,7 @@ private:
         const HRESULT com = CoInitializeEx(nullptr, COINIT_MULTITHREADED);
         SetThreadPriority(GetCurrentThread(), THREAD_PRIORITY_TIME_CRITICAL);
 
+        takeRequests();
         open(); // ready before the first sound
         while (!quit) {
             HANDLE events[] = { wake, needsSound };
@@ -1187,18 +1251,19 @@ private:
                 break;
 
             takeRequests();
-            if (!running && voices.empty())
+            if (!running && sounds.empty())
                 continue;
-            followDefaultDevice();
+            followDevice();
             if (play())
                 continue;
 
             // The device has gone, for example unplugged headphones.
-            // Try once more with the one Windows uses now.
+            // Try once more with the one to use now.
             close();
             if (!open() || !play()) {
                 close();
-                voices.clear(); // a late sound would only confuse
+                sounds.clear(); // a late sound would only confuse
+                tellProgress(0);
             }
         }
 
@@ -1211,50 +1276,124 @@ private:
     void takeRequests()
     {
         std::lock_guard<std::mutex> lock(mutex);
-        for (Voice& request : requests) {
+        if (clear) {
+            for (Sound& sound : sounds) {
+                sound.volume = 0.0f; // fades out quickly, because a sudden end clicks
+                sound.number = 0;
+                sound.goesOn = false;
+            }
+            number = wantedNumber;
+            begun = false;
+            written = 0;
+            clear = false;
+        }
+        if (rate != wantedRate) {
+            rate = wantedRate;
+            sounds.clear();
+            close();
+        }
+        if (deviceChanged) {
+            device = chosenDevice;
+            deviceChanged = false;
+            refused.clear();
+            lastCheck = 0;
+        }
+        for (Sound& request : requests) {
+            if (request.number) {
+                addPiece(request);
+                continue;
+            }
             // The same sound again starts from its beginning
-            auto same = std::find_if(voices.begin(), voices.end(), [&](const Voice& voice) {
-                return voice.samples.constData() == request.samples.constData();
+            auto same = std::find_if(sounds.begin(), sounds.end(), [&](const Sound& sound) {
+                return sound.samples.constData() == request.samples.constData();
             });
-            if (same != voices.end())
+            if (same != sounds.end())
                 *same = request;
             else
-                voices.push_back(request);
+                sounds.push_back(request);
         }
         requests.clear();
+        for (Sound& sound : sounds)
+            if (sound.number)
+                sound.volume = speechVolume;
     }
 
-    QString defaultDevice(Microsoft::WRL::ComPtr<IMMDevice>& device)
+    void addPiece(const Sound& piece)
     {
-        if (!devices
-            && FAILED(CoCreateInstance(__uuidof(MMDeviceEnumerator), nullptr, CLSCTX_ALL,
-                                       IID_PPV_ARGS(&devices))))
-            return QString();
+        if (piece.number != number)
+            return;
+        for (Sound& sound : sounds) {
+            if (sound.number == number) {
+                sound.samples += piece.samples;
+                sound.goesOn = piece.goesOn;
+                return;
+            }
+        }
+        if (!piece.samples.isEmpty()) {
+            begun = true;
+            sounds.push_back(piece);
+        } else if (!piece.goesOn) {
+            begun = true; // there was nothing to hear
+            tellProgress(0);
+        }
+    }
+
+    static QString idOf(IMMDevice* found)
+    {
         LPWSTR id = nullptr;
-        if (FAILED(devices->GetDefaultAudioEndpoint(eRender, eConsole, &device))
-            || FAILED(device->GetId(&id)))
+        if (!found || FAILED(found->GetId(&id)))
             return QString();
         const QString name = QString::fromWCharArray(id);
         CoTaskMemFree(id);
         return name;
     }
 
+    // The chosen one. While it isn't there, or doesn't work, the one the computer uses:
+    // in another place is better than not at all.
+    QString deviceToUse(Microsoft::WRL::ComPtr<IMMDevice>& found)
+    {
+        if (!devices
+            && FAILED(CoCreateInstance(__uuidof(MMDeviceEnumerator), nullptr, CLSCTX_ALL,
+                                       IID_PPV_ARGS(&devices))))
+            return QString();
+        if (!device.isEmpty() && (refused != device || GetTickCount64() - refusedAt > 10000)) {
+            DWORD state = 0;
+            if (SUCCEEDED(devices->GetDevice(reinterpret_cast<LPCWSTR>(device.utf16()), &found))
+                && SUCCEEDED(found->GetState(&state)) && state == DEVICE_STATE_ACTIVE)
+                return idOf(found.Get());
+        }
+        if (FAILED(devices->GetDefaultAudioEndpoint(eRender, eConsole, &found)))
+            return QString();
+        return idOf(found.Get());
+    }
+
     // Somebody may have plugged in headphones or chosen other speakers
-    void followDefaultDevice()
+    void followDevice()
     {
         const ULONGLONG now = GetTickCount64();
         if (!client || now - lastCheck < 1000)
             return;
         lastCheck = now;
-        Microsoft::WRL::ComPtr<IMMDevice> device;
-        if (defaultDevice(device) != deviceId)
+        Microsoft::WRL::ComPtr<IMMDevice> found;
+        if (deviceToUse(found) != deviceId)
             close();
     }
 
     bool open()
     {
-        Microsoft::WRL::ComPtr<IMMDevice> device;
-        deviceId = defaultDevice(device);
+        if (openDevice())
+            return true;
+        if (device.isEmpty() || deviceId != device)
+            return false;
+        refused = device; // for example because another program keeps it for itself
+        refusedAt = GetTickCount64();
+        return openDevice();
+    }
+
+    bool openDevice()
+    {
+        Microsoft::WRL::ComPtr<IMMDevice> found;
+        deviceId = deviceToUse(found);
         lastCheck = GetTickCount64();
         if (deviceId.isEmpty())
             return false;
@@ -1262,10 +1401,10 @@ private:
         WAVEFORMATEX format = {};
         format.wFormatTag = WAVE_FORMAT_PCM;
         format.nChannels = 2;
-        format.nSamplesPerSec = AAC_TONE_RATE;
+        format.nSamplesPerSec = rate;
         format.wBitsPerSample = 16;
         format.nBlockAlign = 4;
-        format.nAvgBytesPerSec = AAC_TONE_RATE * 4;
+        format.nAvgBytesPerSec = rate * 4;
 
         UINT32 bufferFrames = 0;
         REFERENCE_TIME period = 0; // how often Windows asks for more, in 100 ns
@@ -1273,7 +1412,7 @@ private:
         // Windows changes the sound to whatever the speakers need
         const DWORD flags = AUDCLNT_STREAMFLAGS_EVENTCALLBACK
             | AUDCLNT_STREAMFLAGS_AUTOCONVERTPCM | AUDCLNT_STREAMFLAGS_SRC_DEFAULT_QUALITY;
-        if (FAILED(device->Activate(__uuidof(IAudioClient), CLSCTX_ALL, nullptr, &client))
+        if (FAILED(found->Activate(__uuidof(IAudioClient), CLSCTX_ALL, nullptr, &client))
             || FAILED(client->Initialize(AUDCLNT_SHAREMODE_SHARED, flags, 0, 0, &format, nullptr))
             || FAILED(client->SetEventHandle(needsSound))
             || FAILED(client->GetBufferSize(&bufferFrames))
@@ -1284,7 +1423,7 @@ private:
         }
 
         // Two periods are enough for a sound to never break up
-        queuedFrames = qMin(bufferFrames, UINT32(2 * period * AAC_TONE_RATE / 10000000));
+        queuedFrames = qMin(bufferFrames, UINT32(2 * period * rate / 10000000));
         return true;
     }
 
@@ -1304,7 +1443,13 @@ private:
             return false;
 
         // Nothing is sent between sounds, so a new one never waits behind silence
-        if (voices.empty()) {
+        if (sounds.empty()) {
+            if (number && begun) { // the end of speech is still on its way to the speakers
+                UINT32 left = 0;
+                if (FAILED(client->GetCurrentPadding(&left)))
+                    return false;
+                tellProgress(left);
+            }
             if (GetTickCount64() - lastSound < ReadySeconds * 1000)
                 return true;
             running = false;
@@ -1324,6 +1469,7 @@ private:
             if (FAILED(render->ReleaseBuffer(frames, 0)))
                 return false;
         }
+        tellProgress(waiting + frames);
 
         if (!running) {
             if (FAILED(client->Start()))
@@ -1333,41 +1479,89 @@ private:
         return true;
     }
 
+    void tellProgress(UINT32 notHeardYet)
+    {
+        if (!number || !begun)
+            return;
+        const int now = number;
+        const bool atEnd = sounds.empty() && notHeardYet == 0;
+        if (atEnd)
+            number = 0;
+        if (progress)
+            progress(now, atEnd ? -1 : qMax(qsizetype(0), written - qsizetype(notHeardYet)));
+    }
+
     void mix(qint16* out, int frames)
     {
+        const float step = 1.0f / (rate * 0.005f); // from silence to full in 5 ms
         for (int i = 0; i < frames; ++i) {
             float sum = 0.0f;
-            for (Voice& voice : voices) {
-                if (voice.position < voice.samples.size() / 2) {
-                    const auto* samples = reinterpret_cast<const qint16*>(voice.samples.constData());
-                    sum += samples[voice.position++] * voice.volume;
+            for (Sound& sound : sounds) {
+                if (sound.position < sound.samples.size() / 2) {
+                    written += sound.number ? 1 : 0;
+                    if (sound.loudness < 0.0f)
+                        sound.loudness = sound.volume;
+                    else
+                        sound.loudness += qBound(-step, sound.volume - sound.loudness, step);
+                    const auto* samples = reinterpret_cast<const qint16*>(sound.samples.constData());
+                    sum += samples[sound.position++] * sound.loudness;
                 }
             }
             const qint16 sample = qint16(qBound(-32767.0f, sum, 32767.0f));
             *out++ = sample; // left
             *out++ = sample; // right
         }
-        voices.erase(std::remove_if(voices.begin(), voices.end(), [](const Voice& voice) {
-            return voice.position >= voice.samples.size() / 2;
-        }), voices.end());
+        sounds.erase(std::remove_if(sounds.begin(), sounds.end(), [](const Sound& sound) {
+            return (sound.position >= sound.samples.size() / 2 && !sound.goesOn)
+                || (sound.volume <= 0.0f && sound.loudness <= 0.0f && !sound.number);
+        }), sounds.end());
     }
 
     HANDLE wake = nullptr;
     HANDLE needsSound = nullptr;
     std::atomic<bool> quit { false };
     std::mutex mutex;
-    std::vector<Voice> requests; // the only part both threads use
 
-    std::vector<Voice> voices;
+    // Both threads use these, under the mutex
+    std::vector<Sound> requests;
+    bool clear = false;
+    bool deviceChanged = false;
+    QString chosenDevice;
+    int wantedNumber = 0;
+
+    std::vector<Sound> sounds;
+    int rate;
+    int wantedRate; // under the mutex too
+    int number = 0; // of the speech that is playing or about to
+    bool begun = false; // its first piece is here
+    qsizetype written = 0; // how much of it has gone to the speakers
+    Progress progress;
+    std::atomic<float> speechVolume { 1.0f };
     Microsoft::WRL::ComPtr<IMMDeviceEnumerator> devices;
     Microsoft::WRL::ComPtr<IAudioClient> client;
     Microsoft::WRL::ComPtr<IAudioRenderClient> render;
-    QString deviceId;
+    QString device;  // the one to use, if it is there
+    QString refused; // the same, after it didn't work
+    ULONGLONG refusedAt = 0;
+    QString deviceId; // the one in use
     ULONGLONG lastCheck = 0;
     ULONGLONG lastSound = 0;
     UINT32 queuedFrames = 0;
     bool running = false;
     std::thread thread;
+};
+
+#endif
+
+// -----------------------------
+// AACTonePlayer
+// -----------------------------
+
+#if defined(Q_OS_WIN)
+
+struct AACTonePlayer::Output : AACSoundOutput
+{
+    Output() : AACSoundOutput(AAC_TONE_RATE) {}
 };
 
 #else
@@ -1898,21 +2092,286 @@ void AACFeedbackEngine::playServerError()
         hapticError();
 }
 
+// -----------------------------
+// AACSpeechOutput
+// -----------------------------
+
+#if defined(Q_OS_WIN)
+
+struct AACSpeechOutput::Player
+{
+    explicit Player(AACSpeechOutput* o)
+        : owner(o)
+        , sound(22050, [this](int number, qsizetype sample) { heard(number, sample); })
+        , maker([this](int number, const AACSpeechPiece& piece) { play(number, piece); })
+    {
+    }
+
+    // On the thread that makes the speech
+    void play(int number, const AACSpeechPiece& piece)
+    {
+        bool first = false;
+        {
+            std::lock_guard<std::mutex> lock(mutex);
+            first = wordsOf != number;
+            if (first) {
+                words.clear();
+                wordsOf = number;
+                nextWord = 0;
+            }
+            words += piece.words;
+        }
+        if (first || piece.failed) {
+            const State state = piece.failed ? Error : Speaking;
+            QMetaObject::invokeMethod(owner, [this, number, state]() {
+                if (number == owner->m_number)
+                    owner->setState(state);
+            }, Qt::QueuedConnection);
+        }
+        if (!piece.failed)
+            sound.addSpeech(number, piece.pcm, piece.sampleRate, piece.last);
+    }
+
+    // On the thread of the speakers. Only news goes to the screen's thread.
+    void heard(int number, qsizetype sample)
+    {
+        QList<AACSpeechPiece::Word> begun;
+        {
+            std::lock_guard<std::mutex> lock(mutex);
+            while (wordsOf == number && nextWord < words.size()
+                   && (sample < 0 || words.at(nextWord).frame <= sample))
+                begun.append(words.at(nextWord++));
+        }
+        if (begun.isEmpty() && sample >= 0)
+            return;
+        QMetaObject::invokeMethod(owner, [this, number, sample, begun]() {
+            for (const auto& word : begun)
+                if (number == owner->m_number)
+                    emit owner->sayingWord(owner->m_text.mid(word.start, word.length), word.start, word.length);
+            if (sample < 0 && number == owner->m_number)
+                owner->setState(Ready);
+        }, Qt::QueuedConnection);
+    }
+
+    AACSpeechOutput* owner;
+    std::mutex mutex;
+    QList<AACSpeechPiece::Word> words;
+    int wordsOf = 0;
+    int nextWord = 0;
+    AACSoundOutput sound;
+    AACSpeechMaker maker; // goes first, as it uses the rest
+};
+
+AACSpeechOutput::AACSpeechOutput(QObject* parent)
+    : QObject(parent)
+    , m_player(std::make_unique<Player>(this))
+{
+    voices();
+    if (!m_voices.isEmpty())
+        m_voice = m_voices.first();
+}
+
+QList<AACVoice> AACSpeechOutput::voices()
+{
+    return m_voices = aacWindowsVoices();
+}
+
+void AACSpeechOutput::say(const QString& text)
+{
+    if (text.trimmed().isEmpty()) {
+        stop();
+        return;
+    }
+    m_text = text;
+    emit aboutToSpeak();
+    m_player->sound.expectSpeech(++m_number);
+    m_player->maker.make(m_number, text, m_voice, m_rate, m_pitch);
+    setState(Synthesizing);
+}
+
+void AACSpeechOutput::stop()
+{
+    ++m_number;
+    m_player->maker.cancel();
+    m_player->sound.expectSpeech(0);
+    setState(Ready);
+}
+
+void AACSpeechOutput::setVoice(const AACVoice& voice) { m_voice = voice; }
+void AACSpeechOutput::setRate(double rate) { m_rate = rate; }
+void AACSpeechOutput::setPitch(double pitch) { m_pitch = pitch; }
+
+void AACSpeechOutput::setVolume(double volume)
+{
+    m_volume = volume;
+    m_player->sound.setSpeechVolume(float(volume));
+}
+
+void AACSpeechOutput::setDevice(const QString& id)
+{
+    if (id == m_device)
+        return;
+    m_device = id;
+    m_player->sound.setDevice(id);
+}
+
+QList<AACOutputDevice> AACSpeechOutput::devices()
+{
+    using Microsoft::WRL::ComPtr;
+    QList<AACOutputDevice> found;
+    const HRESULT com = CoInitializeEx(nullptr, COINIT_APARTMENTTHREADED);
+    {
+        ComPtr<IMMDeviceEnumerator> all;
+        ComPtr<IMMDeviceCollection> ready;
+        UINT count = 0;
+        if (SUCCEEDED(CoCreateInstance(__uuidof(MMDeviceEnumerator), nullptr, CLSCTX_ALL, IID_PPV_ARGS(&all)))
+            && SUCCEEDED(all->EnumAudioEndpoints(eRender, DEVICE_STATE_ACTIVE, &ready)))
+            ready->GetCount(&count);
+        for (UINT i = 0; i < count; ++i) {
+            ComPtr<IMMDevice> device;
+            ComPtr<IPropertyStore> properties;
+            LPWSTR id = nullptr;
+            if (FAILED(ready->Item(i, &device)) || FAILED(device->GetId(&id)))
+                continue;
+            AACOutputDevice one { QString::fromWCharArray(id), QString() };
+            CoTaskMemFree(id);
+            PROPVARIANT name;
+            PropVariantInit(&name);
+            if (SUCCEEDED(device->OpenPropertyStore(STGM_READ, &properties))
+                && SUCCEEDED(properties->GetValue(PKEY_Device_FriendlyName, &name)) && name.vt == VT_LPWSTR)
+                one.name = QString::fromWCharArray(name.pwszVal);
+            PropVariantClear(&name);
+            if (!one.name.isEmpty())
+                found.append(one);
+        }
+    }
+    if (SUCCEEDED(com))
+        CoUninitialize();
+    return found;
+}
+
+#else
+
+// Planned: each system's own speech and sound, as on Windows. Until then Qt speaks, and always
+// where the computer plays sound.
+struct AACSpeechOutput::Player
+{
+    QTextToSpeech tts;
+};
+
+static AACVoice voiceFromQt(const QVoice& voice)
+{
+    AACVoice one { voice.name() + voice.locale().name(), voice.name(), voice.locale(), QString(), QStringLiteral("Qt") };
+    if (voice.gender() != QVoice::Unknown)
+        one.details = QVoice::genderName(voice.gender());
+    return one;
+}
+
+AACSpeechOutput::AACSpeechOutput(QObject* parent)
+    : QObject(parent)
+    , m_player(std::make_unique<Player>())
+{
+    QTextToSpeech* tts = &m_player->tts;
+    connect(tts, &QTextToSpeech::stateChanged, this, [this](QTextToSpeech::State state) {
+        setState(state == QTextToSpeech::Error ? Error
+                 : state == QTextToSpeech::Synthesizing ? Synthesizing
+                 : state == QTextToSpeech::Speaking ? Speaking : Ready);
+    });
+    connect(tts, &QTextToSpeech::sayingWord, this,
+            [this](const QString& word, qsizetype, qsizetype start, qsizetype length) {
+        emit sayingWord(word, start, length);
+    });
+    m_voice = voiceFromQt(tts->voice());
+    voices();
+}
+
+QList<AACVoice> AACSpeechOutput::voices()
+{
+    m_voices = { m_voice };
+    QList<QVoice> all = m_player->tts.availableVoices(); // the computer's own language first
+    all += m_player->tts.findVoices();
+    for (const QVoice& voice : std::as_const(all)) {
+        const AACVoice one = voiceFromQt(voice);
+        if (std::none_of(m_voices.cbegin(), m_voices.cend(), [&](const AACVoice& v) { return v.id == one.id; }))
+            m_voices.append(one);
+    }
+    return m_voices;
+}
+
+void AACSpeechOutput::say(const QString& text)
+{
+    m_text = text;
+    emit aboutToSpeak();
+    m_player->tts.say(text);
+}
+
+void AACSpeechOutput::stop() { m_player->tts.stop(); }
+
+void AACSpeechOutput::setVoice(const AACVoice& voice)
+{
+    m_voice = voice;
+    const QList<QVoice> all = m_player->tts.findVoices();
+    for (const QVoice& one : all)
+        if (voiceFromQt(one).id == voice.id && one != m_player->tts.voice())
+            m_player->tts.setVoice(one);
+}
+
+void AACSpeechOutput::setRate(double rate)
+{
+    m_rate = rate;
+    m_player->tts.setRate(aacQtSpeechRate(rate));
+}
+
+void AACSpeechOutput::setPitch(double pitch)
+{
+    m_pitch = pitch;
+    m_player->tts.setPitch(pitch);
+}
+
+void AACSpeechOutput::setVolume(double volume)
+{
+    m_volume = volume;
+    m_player->tts.setVolume(volume);
+}
+
+void AACSpeechOutput::setDevice(const QString& id) { m_device = id; }
+QList<AACOutputDevice> AACSpeechOutput::devices() { return {}; }
+
+#endif
+
+AACSpeechOutput::~AACSpeechOutput() = default;
+
+void AACSpeechOutput::setState(State state)
+{
+    if (state == m_state)
+        return;
+    m_state = state;
+    emit stateChanged(state);
+}
+
 AACSpeechEngine::AACSpeechEngine(AACAccessibilityManager* mgr, QObject* parent)
     : QObject(parent)
     , m_mgr(mgr)
 {
-    m_tts = new QTextToSpeech(this);
-    connect(m_tts, &QTextToSpeech::stateChanged,
-            this, [this](QTextToSpeech::State st) {
-                if (st == QTextToSpeech::Speaking)
+    m_tts = new AACSpeechOutput(this);
+    m_defaultVoice = m_tts->voice();
+    connect(m_tts, &AACSpeechOutput::stateChanged, this, &AACSpeechEngine::stateChanged);
+    connect(m_tts, &AACSpeechOutput::stateChanged,
+            this, [this](AACSpeechOutput::State st) {
+                if (st == AACSpeechOutput::Speaking)
                     emit speechStarted(QString());
-                else if (st == QTextToSpeech::Ready)
+                else if (st == AACSpeechOutput::Ready)
                     emit speechFinished(QString());
             });
-    connect(m_tts, &QTextToSpeech::aboutToSynthesize, this, [this]() {
+    connect(m_tts, &AACSpeechOutput::aboutToSpeak, this, [this]() {
         m_otherSpeech = !m_sayingWaiting;
         m_sinceSpeech.restart();
+    });
+    // Once the last word begins, the name before it has been heard
+    connect(m_tts, &AACSpeechOutput::sayingWord, this,
+            [this](const QString&, qsizetype start, qsizetype length) {
+        if (!m_otherSpeech && start + length >= m_nameLength)
+            m_nameSaidLast = false;
     });
     m_waitingTimer.setSingleShot(true);
     connect(&m_waitingTimer, &QTimer::timeout, this, &AACSpeechEngine::speakWaiting);
@@ -1949,6 +2408,7 @@ void AACSpeechEngine::speak(const QString& text)
         return;
 
     AACSpeechConfig cfg = m_cfg;
+    cfg.rate += m_faster;
     bool fatigue = m_mgr->modes().fatigueMode;
 
     // ============================================================
@@ -2009,8 +2469,8 @@ void AACSpeechEngine::speak(const QString& text, SpeechPriority priority)
 
 bool AACSpeechEngine::isSpeaking() const
 {
-    return m_tts && (m_tts->state() == QTextToSpeech::Speaking
-                     || m_tts->state() == QTextToSpeech::Synthesizing);
+    return m_tts && (m_tts->state() == AACSpeechOutput::Speaking
+                     || m_tts->state() == AACSpeechOutput::Synthesizing);
 }
 
 void AACSpeechEngine::speakNotification(const QString& text)
@@ -2084,9 +2544,9 @@ void AACSpeechEngine::speakNotification(const QString& text, SpeechPriority p)
     speakNotification(text);
 
     // When TTS finishes, continue queue
-    connect(m_tts, &QTextToSpeech::stateChanged, this,
-            [this, text](QTextToSpeech::State state) {
-        if (state == QTextToSpeech::Ready) {
+    connect(m_tts, &AACSpeechOutput::stateChanged, this,
+            [this, text](AACSpeechOutput::State state) {
+        if (state == AACSpeechOutput::Ready) {
             m_speaking = false;
             emit speechFinished(text);
             speakQueued();
@@ -2151,11 +2611,34 @@ void AACSpeechEngine::speakFocusName(const QString& name)
 {
     m_focusName = m_mgr && m_tts && shouldSpeakFocus() ? name : QString();
     // Moving to a key without a name must not lose the word just typed
-    if (m_focusName.isEmpty() && !m_nameIsWaiting)
+    if (m_focusName.isEmpty() && m_waitingKind != Waiting::Name)
         return;
-    m_waiting = m_focusName;
-    m_nameIsWaiting = true;
-    m_letterIsWaiting = false;
+    m_nameSaidLast = true;
+    sayWhenFree(m_focusName, Waiting::Name);
+}
+
+void AACSpeechEngine::speakValue(const QString& value, const QString& name)
+{
+    if (!m_tts || value.isEmpty() || !shouldSpeakFocus())
+        return;
+    // A quick change would cut the name off, and a number alone does not say what it is for
+    m_nameSaidLast = m_nameSaidLast && !name.isEmpty()
+        && (!m_waiting.isEmpty() || isSpeaking() || m_sinceSpeech.elapsed() < 400);
+    sayWhenFree(m_nameSaidLast ? tr("%1, %2").arg(name, value) : value, Waiting::Name);
+}
+
+void AACSpeechEngine::speakPreview(const QString& text, double faster)
+{
+    if (!m_tts)
+        return;
+    m_waitingFaster = faster;
+    sayWhenFree(text, Waiting::Preview);
+}
+
+void AACSpeechEngine::sayWhenFree(const QString& text, Waiting kind)
+{
+    m_waiting = text;
+    m_waitingKind = kind;
     speakWaiting();
 }
 
@@ -2163,7 +2646,7 @@ QString AACSpeechEngine::takeFocusName()
 {
     const QString name = m_focusName;
     m_focusName.clear();
-    if (m_nameIsWaiting)
+    if (m_waitingKind == Waiting::Name)
         m_waiting.clear();
     return name;
 }
@@ -2177,10 +2660,7 @@ void AACSpeechEngine::speakTyped(const QString& text, bool isLetter)
 {
     if (!m_tts || text.trimmed().isEmpty() || screenReaderSaysTyping())
         return;
-    m_waiting = text;
-    m_nameIsWaiting = false;
-    m_letterIsWaiting = isLetter;
-    speakWaiting();
+    sayWhenFree(text, isLetter ? Waiting::Letter : Waiting::Word);
 }
 
 void AACSpeechEngine::speakHelp(const QString& help, bool withName)
@@ -2189,7 +2669,7 @@ void AACSpeechEngine::speakHelp(const QString& help, bool withName)
     speakNotification(name.isEmpty() ? help : name + QStringLiteral(". ") + help);
 }
 
-// Names and typing never cut off a message. They wait, and only the newest is said.
+// Names, values, typing and previews never cut off a message. They wait, and only the newest is said.
 void AACSpeechEngine::speakWaiting()
 {
     if (m_waiting.isEmpty())
@@ -2204,8 +2684,15 @@ void AACSpeechEngine::speakWaiting()
     const QString words = m_waiting;
     m_waiting.clear();
     m_sayingWaiting = true;
-    m_sayingLetter = m_letterIsWaiting;
-    speakNotification(words);
+    m_sayingLetter = m_waitingKind == Waiting::Letter;
+    m_nameLength = spokenText(words).size();
+    if (m_waitingKind == Waiting::Preview) {
+        m_faster = m_waitingFaster;
+        speak(words); // the same as a message, so that it is what other people will hear
+        m_faster = 0.0;
+    } else {
+        speakNotification(words);
+    }
     m_sayingWaiting = m_sayingLetter = false;
 }
 
@@ -2276,20 +2763,19 @@ void AACSpeechEngine::setVoice(const QString& voiceName, const QString& language
     if (!m_tts || voiceName.isEmpty())
         return;
 
-    // In every language, because the person may not speak the language of the computer
-    const QList<QVoice> voices = m_tts->findVoices();
-    const QVoice* found = nullptr;
-    for (const QVoice& v : voices) {
-        if (v.name() != voiceName)
+    const QList<AACVoice> voices = m_tts->knownVoices();
+    const AACVoice* found = nullptr;
+    for (const AACVoice& v : voices) {
+        if (v.name != voiceName)
             continue;
-        if (v.locale().name() == language) {
+        if (v.locale.name() == language) {
             found = &v;
             break;
         }
         if (!found)
             found = &v;
     }
-    if (found && *found != m_tts->voice())
+    if (found && found->id != m_tts->voice().id)
         m_tts->setVoice(*found);
 }
 
@@ -2297,14 +2783,14 @@ void AACSpeechEngine::setVoice(const QString& voiceName, const QString& language
 // and would only make them harder to understand for everybody else.
 void AACSpeechEngine::makeSoundOf(const QString& text, const AACSpeechSoundReady& ready)
 {
-    makeAACSpeechSound(spokenText(text), m_tts ? m_tts->voice().name() : QString(), m_cfg.rate, m_cfg.pitch, this, ready);
+    makeAACSpeechSound(spokenText(text), m_tts ? m_tts->voice() : AACVoice(), m_cfg.rate, m_cfg.pitch, this, ready);
 }
 
 void AACSpeechEngine::setRate(double rate)
 {
     if (!m_tts)
         return;
-    m_tts->setRate(aacQtSpeechRate(rate, m_tts->engine()));
+    m_tts->setRate(qBound(-1.0, rate, 1.0));
 }
 
 void AACSpeechEngine::setPitch(double pitch)
@@ -2367,6 +2853,7 @@ void AACSpeechEngine::applyConfig(const AACSpeechConfig& cfg)
 
     m_cfg = effective;
 
+    m_tts->setDevice(m_cfg.outputDevice);
     setVoice(m_cfg.voiceName, m_cfg.language);
     setRate(m_cfg.rate);
     m_tts->setPitch(m_cfg.pitch);
@@ -2391,7 +2878,7 @@ void AACSpeechEngine::echoOnSend(const QString& unsaid, const QString& notice)
         return;
 
     QString words = unsaid.trimmed();
-    if (!m_nameIsWaiting) {
+    if (m_waitingKind == Waiting::Word || m_waitingKind == Waiting::Letter) {
         // A word still waiting to be said would otherwise come after the notice
         if (words.isEmpty())
             words = m_waiting.trimmed();
@@ -2411,10 +2898,6 @@ QByteArray AACSpeechEngine::synthesizeToPcm(const QString& text,
                                             int& sampleRate,
                                             int& channels)
 {
-    // Use QTextToSpeech to synthesize into a buffer instead of the speaker.
-    // Qt supports this via QAudioSink/QAudioSource in Qt6.
-    // For Qt5, you use a QAudioOutput with a QBuffer sink.
-
     // For now, placeholder — you will wire this to your actual TTS backend.
     sampleRate = 48000;
     channels   = 1;

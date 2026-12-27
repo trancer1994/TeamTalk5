@@ -13,6 +13,11 @@ cmake_minimum_required(VERSION 3.16)
 # That needs the TeamTalk 5 library (TeamTalk5.dll/.lib or equivalent) in
 # Library/TeamTalk_DLL, or its path given as -DTEAMTALK5_LIBRARY=<file>.
 
+# So that AACVoiceHelper doesn't wait for the app
+if (POLICY CMP0112)
+  cmake_policy (SET CMP0112 NEW)
+endif()
+
 project (AACTeamTalk VERSION 0.1.0 LANGUAGES CXX)
 
 set (CMAKE_CXX_STANDARD 17)
@@ -21,7 +26,12 @@ set (CMAKE_AUTOMOC ON)
 set (CMAKE_AUTORCC ON)
 
 find_package (Qt6 COMPONENTS
-  Widgets Xml Network Multimedia TextToSpeech Sql SerialPort Bluetooth)
+  Widgets Xml Network Multimedia Sql SerialPort Bluetooth)
+
+# On Windows the app makes its own speech. Elsewhere Qt does it, for now.
+if (NOT WIN32)
+  find_package (Qt6 REQUIRED COMPONENTS TextToSpeech)
+endif()
 
 # Sip/puff devices that connect over USB
 find_package (hidapi)
@@ -224,6 +234,16 @@ set (AAC_SOURCES
   aac/ui/session/ChannelPasswordScreen.h
 )
 
+if (WIN32)
+  # The older voices of Windows, and the link to AACVoiceHelper
+  list (APPEND AAC_SOURCES
+    aac/AACSapiVoices.cpp
+    aac/AACSapiVoices.h
+    aac/AACVoiceHelperLink.cpp
+    aac/AACVoiceHelperLink.h
+    voicehelper/AACVoiceHelperPipe.h)
+endif()
+
 if (MSVC OR APPLE)
   set (AAC_TARGET TeamTalk5)
 else()
@@ -259,7 +279,7 @@ else()
 endif()
 
 target_link_libraries (${AAC_TARGET} PRIVATE
-  Qt6::Widgets Qt6::Xml Qt6::Network Qt6::Multimedia Qt6::TextToSpeech
+  Qt6::Widgets Qt6::Xml Qt6::Network Qt6::Multimedia
   Qt6::Sql Qt6::SerialPort Qt6::Bluetooth
   hidapi::hidapi)
 
@@ -268,6 +288,8 @@ if (WIN32)
   target_compile_definitions (${AAC_TARGET} PRIVATE NOMINMAX)
   # Gamepad haptics (Windows.Gaming.Input)
   target_link_libraries (${AAC_TARGET} PRIVATE windowsapp)
+  # The older SAPI voices
+  target_link_libraries (${AAC_TARGET} PRIVATE sapi)
 elseif (APPLE)
   target_link_libraries (${AAC_TARGET} PRIVATE "-framework AppKit")
   set_target_properties (${AAC_TARGET} PROPERTIES MACOSX_BUNDLE TRUE)
@@ -275,9 +297,46 @@ elseif (ANDROID)
   set_target_properties (${AAC_TARGET} PROPERTIES
     QT_ANDROID_PACKAGE_SOURCE_DIR ${CMAKE_CURRENT_SOURCE_DIR}/android)
 endif()
+if (NOT WIN32)
+  target_link_libraries (${AAC_TARGET} PRIVATE Qt6::TextToSpeech)
+endif()
 
 if (MSVC)
   target_compile_options (${AAC_TARGET} PRIVATE -DUNICODE -D_UNICODE -D_CRT_SECURE_NO_WARNINGS /utf-8)
 endif()
 
 install (TARGETS ${AAC_TARGET} DESTINATION Client/aacTeamTalk)
+
+# AACVoiceHelper is a small 32-bit program for voices that only work in 32-bit programs. It is
+# 32-bit also when the app is 64-bit, so it has a compiler call of its own. Without it the app
+# works too, but without those voices.
+if (MSVC)
+  get_filename_component (AAC_VC_DIR "${CMAKE_CXX_COMPILER}" DIRECTORY)
+  find_program (AAC_VCVARS32 vcvars32.bat NO_DEFAULT_PATH
+    PATHS "${AAC_VC_DIR}/../../../../../../Auxiliary/Build")
+  if (NOT AAC_VCVARS32)
+    message (WARNING "Building without AACVoiceHelper, which needs the 32-bit (x86) C++ tools")
+  else()
+    set (AAC_HELPER_DIR ${CMAKE_CURRENT_BINARY_DIR}/voicehelper)
+    set (AAC_HELPER ${AAC_HELPER_DIR}/AACVoiceHelper.exe)
+    file (MAKE_DIRECTORY ${AAC_HELPER_DIR})
+    configure_file (voicehelper/build.bat.in ${AAC_HELPER_DIR}/build.bat @ONLY)
+    add_custom_command (OUTPUT ${AAC_HELPER}
+      COMMAND cmd /c "${AAC_HELPER_DIR}/build.bat"
+      DEPENDS
+        ${AAC_HELPER_DIR}/build.bat
+        ${CMAKE_CURRENT_SOURCE_DIR}/aac/AACSapiVoices.cpp
+        ${CMAKE_CURRENT_SOURCE_DIR}/aac/AACSapiVoices.h
+        ${CMAKE_CURRENT_SOURCE_DIR}/voicehelper/AACSapi4Voices.cpp
+        ${CMAKE_CURRENT_SOURCE_DIR}/voicehelper/AACSapi4Voices.h
+        ${CMAKE_CURRENT_SOURCE_DIR}/voicehelper/AACVoiceHelperPipe.h
+        ${CMAKE_CURRENT_SOURCE_DIR}/voicehelper/main.cpp
+      COMMENT "Building the 32-bit AACVoiceHelper"
+      VERBATIM)
+    add_custom_target (AACVoiceHelper ALL DEPENDS ${AAC_HELPER}
+      # The app looks for it in its own folder
+      COMMAND ${CMAKE_COMMAND} -E copy_if_different ${AAC_HELPER} $<TARGET_FILE_DIR:${AAC_TARGET}>
+      VERBATIM)
+    install (PROGRAMS ${AAC_HELPER} DESTINATION Client/aacTeamTalk)
+  endif()
+endif()

@@ -12,6 +12,7 @@
 #include <QStyleOptionComboBox>
 #include <QStylePainter>
 #include <QStyledItemDelegate>
+#include <QTimer>
 
 AACComboBox::AACComboBox(AACAccessibilityManager* aac,
                          QWidget* parent)
@@ -19,6 +20,24 @@ AACComboBox::AACComboBox(AACAccessibilityManager* aac,
     , m_aac(aac)
 {
     setFocusPolicy(Qt::NoFocus);
+    connect(this, &QComboBox::currentTextChanged, this, [this](const QString& text) {
+        setProperty("aacValue", text);
+        // Afterwards, so that a list of voices is heard in the voice just chosen
+        if (AACFocusManager::hasFocus(this))
+            QTimer::singleShot(0, this, [this]() { sayValue(currentText()); });
+    });
+    // Going through the open list, before anything is chosen
+    connect(this, &QComboBox::textHighlighted, this, [this](const QString& text) {
+        if (view()->isVisible())
+            sayValue(text);
+    });
+}
+
+// Only when the person changes it here, not when a preset or another screen does
+void AACComboBox::sayValue(const QString& value)
+{
+    if (m_aac && m_aac->speechEngine() && m_aac->registry() && AACFocusManager::hasFocus(this))
+        m_aac->speechEngine()->speakValue(value, m_aac->registry()->metadata(this).label);
 }
 
 void AACComboBox::enterEvent(QEnterEvent* event)

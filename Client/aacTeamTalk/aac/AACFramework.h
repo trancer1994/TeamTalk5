@@ -60,7 +60,6 @@ class QEnterEvent;
 class AACFocusManager;
 class QMouseEvent;
 class QPaintEvent;
-class QTextToSpeech;
 
 class AACInputController;
 class AACLayoutEngine;
@@ -109,6 +108,7 @@ struct AACSpeechConfig {
     double rate  = 0.0;    // from -1 to 1, and 0 is the voice's own speed. See aacSpeechSpeed.
     double pitch = 0.0;    // from -1 to 1, and 0 is the voice's own pitch
     double volume = 1.0;   // from 0 to 1
+    QString outputDevice;  // where speech is played. Empty means wherever the computer plays sound.
     QList<QPair<QString, QString>> pronunciations; // a word, and how it should sound
     double intonationRange = 1.0;    // how much the voice rises and falls
     double sibilanceSmoothing = 0.0; // how much "s" sounds are softened
@@ -504,6 +504,69 @@ AACTone m_enterSound;
 AACTone m_actionSound;
 };
 
+// Something that plays sound, such as speakers or headphones
+struct AACOutputDevice
+{
+    QString id;
+    QString name;
+};
+
+// Speaks aloud, on the device the person chose for it. On Windows nothing of Qt is used for the
+// speech or the sound. AACSpeechEngine is the only one that uses this: it decides what is said.
+class AACSpeechOutput : public QObject
+{
+    Q_OBJECT
+
+public:
+    enum State { Ready, Synthesizing, Speaking, Error };
+
+    explicit AACSpeechOutput(QObject* parent = nullptr);
+    ~AACSpeechOutput() override;
+
+    void say(const QString& text); // cuts off what is being said
+    void stop();
+    State state() const { return m_state; }
+
+    QList<AACVoice> voices(); // looks for them again. The computer's own voice is first.
+    QList<AACVoice> knownVoices() const { return m_voices; }
+    AACVoice voice() const { return m_voice; }
+    void setVoice(const AACVoice& voice);
+
+    // The same numbers as in AACSpeechConfig. Volume also changes what is being said.
+    double rate() const { return m_rate; }
+    double pitch() const { return m_pitch; }
+    double volume() const { return m_volume; }
+    void setRate(double rate);
+    void setPitch(double pitch);
+    void setVolume(double volume);
+
+    // Speech goes on where the computer plays sound while the chosen device isn't there, and
+    // goes back when it is. Devices is empty where this can't be chosen yet.
+    static QList<AACOutputDevice> devices();
+    QString device() const { return m_device; }
+    void setDevice(const QString& id);
+
+signals:
+    void aboutToSpeak();
+    void sayingWord(const QString& word, qsizetype start, qsizetype length);
+    void stateChanged(AACSpeechOutput::State state);
+
+private:
+    struct Player;
+    void setState(State state);
+
+    QString m_text;
+    int m_number = 0; // of the newest thing said
+    State m_state = Ready;
+    QList<AACVoice> m_voices;
+    AACVoice m_voice;
+    double m_rate = 0.0;
+    double m_pitch = 0.0;
+    double m_volume = 1.0;
+    QString m_device;
+    std::unique_ptr<Player> m_player;
+};
+
 class AACSpeechEngine : public QObject
 {
     Q_OBJECT
@@ -522,6 +585,12 @@ void speakNotification(const QString& text, SpeechPriority p);
     // The name of the control AACFocus is on. Never talks over a message or a screen reader:
     // it waits for the message, and only the newest name is kept.
     void speakFocusName(const QString& name);
+    // What a slider or list has been changed to. The same rules as for names, and its name
+    // goes first if that has not been said to the end yet.
+    void speakValue(const QString& value, const QString& name);
+    // The person's own voice, to hear what it is like. "faster" is added to their rate. Like a
+    // name, it waits for a message, and only the newest is said.
+    void speakPreview(const QString& text, double faster = 0.0);
     // The name just given, for speech that says it together with something else.
     QString takeFocusName();
     // A control's help. Its name goes first if AACFocus has moved there too.
@@ -531,6 +600,9 @@ void speakNotification(const QString& text, SpeechPriority p);
     // Keeps the voice it has if this one is not on the device. Two voices can share a name,
     // so the language ("en_GB") decides between them.
     void setVoice(const QString& voiceName, const QString& language = QString());
+    QList<AACVoice> voices() const { return m_tts->voices(); } // the computer's own language first
+    AACVoice defaultVoice() const { return m_defaultVoice; }
+    AACSpeechOutput::State state() const { return m_tts->state(); }
     void setRate(double rate);
     void setPitch(double pitch);
 
@@ -553,6 +625,7 @@ public slots:
 signals:
     void speechStarted(const QString& text);
     void speechFinished(const QString& text);
+    void stateChanged(AACSpeechOutput::State state);
 
 private:
     void intelligibilityShaping(AACSpeechConfig& cfg);
@@ -565,11 +638,17 @@ private:
     bool screenReaderSaysTyping() const;
 
     AACAccessibilityManager* m_mgr = nullptr;
-    QTextToSpeech* m_tts = nullptr;
+    AACSpeechOutput* m_tts = nullptr;
     QString m_focusName;
-    QString m_waiting; // a control's name, or something typed
-    bool m_nameIsWaiting = false;
-    bool m_letterIsWaiting = false;
+    enum class Waiting { Name, Word, Letter, Preview }; // a value counts as a name
+    void sayWhenFree(const QString& text, Waiting kind);
+    QString m_waiting;
+    Waiting m_waitingKind = Waiting::Word;
+    double m_waitingFaster = 0.0;
+    bool m_nameSaidLast = false;
+    qsizetype m_nameLength = 0;
+    double m_faster = 0.0;
+    AACVoice m_defaultVoice;
     bool m_sayingLetter = false; // a letter is not a word, even if a word is written like it
     QTimer m_waitingTimer;
     QElapsedTimer m_sinceSpeech;

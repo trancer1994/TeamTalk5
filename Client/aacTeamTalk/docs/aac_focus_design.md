@@ -232,11 +232,16 @@ Speech Settings moves by screenfuls too, and Back is always last. Its pronunciat
 
 Speech Settings decides the voice of everything the app says: voice, rate, pitch, volume and pronunciations count at once, and again after a restart (project owner, 27 December 2026).
 
-- Rate goes from half as fast to three and a half times as fast. Small steps are the same size in both directions, and they grow towards the fast end for people who listen very fast (project owner, 27 December 2026). `aacSpeechSpeed` is the scale, and `aacQtSpeechRate` turns it into what each speech engine needs. Only the two Windows engines are measured so far.
+- Rate goes from half as fast to three and a half times as fast. Small steps are the same size in both directions, and they grow towards the fast end for people who listen very fast (project owner, 27 December 2026). `aacSpeechSpeed` is the scale. Both kinds of Windows voices are measured. Older SAPI voices can go at most three times as fast.
 - Rate and pitch go from -1 to 1, and 0 is the voice's own. Fatigue mode and the other softer modes take a little away from them, so they also work for a slow or low voice.
 - The voice starts at full volume, and full volume is normal for presets, reset and importing too. Only the two presets that are meant to be soft, "Calm / soft" and "Fatigue: Low effort", have less (project owner, 27 December 2026).
 - Pronunciations change only what is heard, here and in the channel. Messages, the log and the transcript keep the words as they were written. Whole words only, and a letter being typed stays a letter.
 - The voice is who somebody is. Presets, importing, "Recheck voices" and starting the app never swap it for another one, except a regional preset when their voice is from somewhere else. A locked voice always stays.
+- The app has one voice, in `AACSpeechEngine`. Previews use it too, and wait for a message to finish.
+- Speech is played on the device the person chooses under "Speech output", never on one fixed device (project owner, 27 December 2026). It starts as "Same as the computer". The choice also counts for speech that is being said.
+- While the chosen device is not connected, or another program keeps it for itself, speech plays where the computer plays sound, because in another place is better than not at all. It goes back when the device does. The list says that it is not connected.
+- The choice belongs to this device, so exporting leaves it out.
+- Changes are saved within a quarter of a second, not when the app closes, so nobody loses their voice when a battery runs out.
 - If the chosen voice is not on the device, the computer's own is used, and the choice is remembered.
 
 - People using switches, dwell or eye gaze go through the people list with next, choose and cancel, so nobody needs arrow keys.
@@ -286,6 +291,13 @@ Two voices must not talk over each other. There are three kinds of speech:
 When no screen reader is running, the app says the `label` from a control's `AACElementMetadata` as AAC focus reaches it (project owner, 26 December 2026). Controls without a label are not spoken yet.
 
 - A name never cuts off a message. It waits, and only the newest name is said.
+- `AACSlider` and `AACComboBox` say what they are set to: the name and value on arriving, and then each new value, also while going through an open list. They follow the same rules as names, so they are silent with a screen reader. A change made by a preset or another screen says nothing (project owner, 27 December 2026).
+- On Windows the app makes and plays its own speech, without Qt, because Qt could lose sentences, or stop the app, when they came right behind each other (project owner, 27 December 2026). `AACSpeechMaker` makes it, with the newer voices and with the older SAPI ones that many blind people have bought. `AACSoundOutput` plays it, and the earcons too. Other systems still use Qt, inside `AACSpeechOutput`, until each has its own way, and there the output can't be chosen yet.
+- Older voices that are only made for 32-bit programs work too (project owner, 27 December 2026). The 64-bit app can't load them, so a small 32-bit program without a window, `AACVoiceHelper`, makes the sound, and the app plays it. The speech goes where the person chose, like any other.
+- `AACVoiceHelper` also has SAPI 4 voices, from the days of Windows 95 and 98 (project owner, 27 December 2026). They need SAPI 4 to be installed. This has only been tried with a pretend voice.
+- A voice in `AACVoiceHelper` that crashes or gets stuck never stops the app. When a voice has been silent for 3 seconds, the computer's own voice says the message. After two times in a row the voice is left alone for half a minute, and longer each time.
+- `AACVoiceHelper` ends by itself when the app doesn't need it, and is only ended by force when a voice is stuck. Some voices freeze for a few seconds after they were ended by force while speaking.
+- 16-bit programs can't run on 64-bit Windows, so there are no 16-bit voices. Older AAC devices can still be used where they connect as a keyboard, and planned: over a serial cable.
 - During scanning, the scanning speech settings decide.
 - In help mode the name comes first, then the help. Pointing with dwell or eye gaze does the same.
 

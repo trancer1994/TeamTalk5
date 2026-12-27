@@ -2,11 +2,10 @@
 
 #include "AACScreenBase.h"
 #include <QVector>
-#include <QVoice>
-#include <QTextToSpeech>
 #include <QLocale>
 #include <QMap>
 #include <QDateTime>
+#include <QTimer>
 
 class AACComboBox;
 class AACSlider;
@@ -25,11 +24,11 @@ class AACVoiceResolver
 {
 public:
     struct VoiceInfo {
-        QVoice  voice;
+        AACVoice voice;
         QString label;
     };
 
-    void setVoices(const QVector<QVoice> &voices);
+    void setVoices(const QList<AACVoice> &voices);
     const QVector<VoiceInfo> &voiceInfos() const { return m_voiceInfos; }
     bool hasVoices() const { return !m_voiceInfos.isEmpty(); }
 
@@ -76,7 +75,7 @@ private:
 class AACSpeechSafety
 {
 public:
-    QString statusForState(QTextToSpeech::State state,
+    QString statusForState(AACSpeechOutput::State state,
                            bool hasVoices) const;
 
     QString noVoicesDetail() const;
@@ -167,6 +166,39 @@ private slots:
     void onRecheckClicked();
 };
 
+// Where speech is played: on the speakers or headphones the person chooses
+class AACSpeechOutputBlock : public QWidget
+{
+    Q_OBJECT
+public:
+    explicit AACSpeechOutputBlock(AACAccessibilityManager *aac, QWidget *parent = nullptr);
+
+    void setDevice(const QString &id, const QString &name); // empty for the computer's own
+    QString device() const { return m_device; }
+    QString deviceName() const { return m_deviceName; }
+
+signals:
+    void deviceChosen();
+
+protected:
+    void showEvent(QShowEvent *event) override;
+    void hideEvent(QHideEvent *event) override;
+
+private:
+    void showDevices(); // also what is plugged in or out while the screen is open
+
+    AACAccessibilityManager *m_aac = nullptr;
+    AACComboBox *m_combo = nullptr;
+    QLabel *m_missingLabel = nullptr;
+    QTimer m_lookAgain;
+    QList<AACOutputDevice> m_devices; // in the same order as the list
+    QString m_device;
+    QString m_deviceName; // remembered, to say what is missing
+
+private slots:
+    void onDeviceChanged(int index);
+};
+
 class AACSpeechShapingBlock : public QWidget
 {
     Q_OBJECT
@@ -183,7 +215,7 @@ public:
 
 signals:
     void shapingChanged();
-    void previewRequested(double rate, double pitch, double volume, int speedPreset);
+    void previewRequested(int speedPreset);
 
 private:
     AACAccessibilityManager *m_aac = nullptr;
@@ -412,7 +444,7 @@ private slots:
     void onPresetChanged(int index);
     void onVoiceChanged(int index);
     void onShapingChanged();
-    void onPreviewRequested(double rate, double pitch, double volume, int speedPreset);
+    void onPreviewRequested(int speedPreset);
     void onTypingModeChanged(AACSpeechConfig::SpeakAsYouTypeMode mode);
     void onFatigueModeChanged(bool on);
     void onPhrasePreviewRequested(const QString &text);
@@ -425,11 +457,10 @@ private slots:
     void onSnapshotRequested();
     void onQrRequested();
     void onResetRequested();
-    void onTtsStateChanged(QTextToSpeech::State state);
+    void onTtsStateChanged(AACSpeechOutput::State state);
 
 private:
     void setupUi();
-    void initTts();
     void connectSignals();
 
     void reloadVoices();
@@ -440,7 +471,6 @@ private:
     void updateHistoryBlock();
 
     void applyPreset(int index);
-    void shapeTts();
     void applyCurrentShapingToTts();
     void applyVoiceByIndex(int index);
     void chooseVoice(int index);
@@ -451,6 +481,7 @@ private:
 
     void loadSettings();
     void saveSettings() const;
+    void saveSoon();
 
     void recordVoiceUsage(const QString &presetId, const QString &voiceName);
     void recordShapingSample(int rate, int pitch, int volume);
@@ -469,7 +500,7 @@ private:
 private:
     QVBoxLayout *m_rootLayout = nullptr;
 
-    QTextToSpeech *m_tts = nullptr; // only for the previews here
+    QTimer m_saveTimer;
 
     AACVoiceResolver m_voiceResolver;
     AACPresetEngine  m_presetEngine;
@@ -479,7 +510,6 @@ private:
     int         m_lastVoiceIndex = -1;
     QString     m_voiceName;   // the voice the person chose, even while it is not on the device
     QString     m_voiceLocale;
-    QVoice      m_defaultVoice;
     QString     m_profileId = QStringLiteral("default");
     QDateTime   m_lastVoiceChange;
 
@@ -499,6 +529,7 @@ private:
     AACSpeechIdentityBlock        *m_identityBlock = nullptr;
     AACSpeechPresetsBlock         *m_presetsBlock = nullptr;
     AACSpeechVoiceBlock           *m_voiceBlock = nullptr;
+    AACSpeechOutputBlock          *m_outputBlock = nullptr;
     AACSpeechShapingBlock         *m_shapingBlock = nullptr;
     AACSpeechTypingBlock          *m_typingBlock = nullptr;
     AACSpeechPronunciationBlock   *m_pronunciationBlock = nullptr;

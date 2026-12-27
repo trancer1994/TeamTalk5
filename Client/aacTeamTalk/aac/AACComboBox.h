@@ -33,6 +33,7 @@ private:
     AACAccessibilityManager* m_aac = nullptr;
     int roomForWords(int width) const;
     int linesFor(int width) const;
+    void sayValue(const QString& value);
     bool m_wordWrap = false;
     bool m_largeTarget = false;
     QStyledItemDelegate* m_bigChoices = nullptr;

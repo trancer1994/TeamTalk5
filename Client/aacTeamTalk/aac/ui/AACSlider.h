@@ -26,6 +26,8 @@ private:
     AACAccessibilityManager* m_aac = nullptr;
     bool drawsItself() const { return m_largeTarget && orientation() == Qt::Horizontal; }
     void slideTo(int x);
+    void keepValue();
+    void sayValue();
     bool m_highlighted = false;
     bool m_largeTarget = false;
 

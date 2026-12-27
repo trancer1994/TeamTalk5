@@ -1,0 +1,10 @@
+@echo off
+rem Builds the 32-bit AACVoiceHelper.exe, also when everything else is 64-bit
+call "@AAC_VCVARS32@" >nul 2>&1
+cl /nologo /std:c++17 /EHsc /O2 /MT /W3 /utf-8 /DUNICODE /D_UNICODE /DNOMINMAX /D_CRT_SECURE_NO_WARNINGS ^
+  /I "@CMAKE_CURRENT_SOURCE_DIR@/aac" /I "@CMAKE_CURRENT_SOURCE_DIR@/voicehelper" ^
+  "@CMAKE_CURRENT_SOURCE_DIR@/voicehelper/main.cpp" ^
+  "@CMAKE_CURRENT_SOURCE_DIR@/voicehelper/AACSapi4Voices.cpp" ^
+  "@CMAKE_CURRENT_SOURCE_DIR@/aac/AACSapiVoices.cpp" ^
+  /Fo:"@AAC_HELPER_DIR@\\" /Fe:"@AAC_HELPER_DIR@\AACVoiceHelper.exe" ^
+  /link /SUBSYSTEM:WINDOWS /MACHINE:X86 ole32.lib user32.lib sapi.lib

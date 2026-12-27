@@ -1,5 +1,6 @@
 #include "AACSlider.h"
 #include "AACElementRegistry.h"
+#include "AACFocusManager.h"
 #include "AACFramework.h"
 #include "AACInputController.h"
 #include "AACFramework.h"
@@ -8,6 +9,7 @@
 #include <QMouseEvent>
 #include <QPainter>
 #include <QStyle>
+#include <QTimer>
 
 static const int LARGE_HANDLE = 44;
 
@@ -18,6 +20,26 @@ AACSlider::AACSlider(Qt::Orientation ori,
     , m_aac(aac)
 {
     setFocusPolicy(Qt::NoFocus);
+    keepValue();
+    connect(this, &QSlider::valueChanged, this, [this]() {
+        keepValue();
+        // Afterwards, so that a slider for the voice is heard in the voice it has just made
+        if (AACFocusManager::hasFocus(this))
+            QTimer::singleShot(0, this, &AACSlider::sayValue);
+    });
+}
+
+// In words, because some voices leave out a minus sign
+void AACSlider::keepValue()
+{
+    setProperty("aacValue", value() < 0 ? tr("minus %1").arg(-value()) : QString::number(value()));
+}
+
+// Only when the person changes it here, not when a preset or another screen does
+void AACSlider::sayValue()
+{
+    if (m_aac && m_aac->speechEngine() && m_aac->registry() && AACFocusManager::hasFocus(this))
+        m_aac->speechEngine()->speakValue(property("aacValue").toString(), m_aac->registry()->metadata(this).label);
 }
 
 void AACSlider::enterEvent(QEnterEvent* event)
