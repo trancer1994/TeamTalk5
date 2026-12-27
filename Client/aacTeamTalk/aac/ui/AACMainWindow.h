@@ -27,6 +27,7 @@ class AACVocabularyScreen;
 class AACSetupSummaryScreen;
 class ConnectionHubScreen; // forward declare
 class AACServerDiscoveryScreen;
+class QRScannerScreen;
 class ConnectScreen;
 class ChannelListScreen;
 class ChannelPasswordScreen;
@@ -61,6 +62,7 @@ Screen_AACVocabulary,
 Screen_AACSummary,
 Screen_ConnectionHub,
 Screen_AACServerDiscovery,
+Screen_QRScanner,
         Screen_Connect,
         Screen_ChannelList,
         Screen_ChannelPassword,
@@ -151,6 +153,7 @@ AACVocabularyScreen*          m_aacVocabularyScreen = nullptr;
 AACSetupSummaryScreen*        m_aacSummaryScreen = nullptr;
 ConnectionHubScreen* m_connectionHubScreen = nullptr;
     AACServerDiscoveryScreen* m_AACServerDiscoveryScreen = nullptr;
+    QRScannerScreen* m_qrScannerScreen = nullptr;
     ConnectScreen*    m_ConnectScreen = nullptr;
     ScreenId m_backFromConnect = Screen_AACServerDiscovery; // or the hub, if they came from there
 ChannelListScreen* m_channelListScreen = nullptr;
@@ -167,6 +170,10 @@ ChannelPasswordScreen* m_channelPasswordScreen = nullptr;
     void createScreens();
     void wireNavigation();
     void showSetupSummary();
+    // Settings can be opened from anywhere, and Back goes to the screen before, such as the channel
+    void rememberBeforeSettings(ScreenId opening);
+    void backFromSettings();
+    QList<ScreenId> m_beforeSettings;
     void cycleConnectMode(int delta);
     void applyInitialFocus(ScreenId id);
     AACScreenAdapter* currentAACScreen() const;

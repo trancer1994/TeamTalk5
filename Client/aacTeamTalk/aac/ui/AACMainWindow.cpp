@@ -145,6 +145,9 @@ m_stack->addWidget(m_connectionHubScreen);
 m_AACServerDiscoveryScreen = new AACServerDiscoveryScreen(m_aac, this);
 m_stack->addWidget(m_AACServerDiscoveryScreen);
 
+m_qrScannerScreen = new QRScannerScreen(m_aac, this);
+m_stack->addWidget(m_qrScannerScreen);
+
     m_ConnectScreen = new ConnectScreen(m_aac, this);
     m_stack->addWidget(m_ConnectScreen);
 
@@ -423,6 +426,10 @@ void AACMainWindow::initHelpRegistry()
     m_helpRegistry[Screen_AACServerDiscovery].screenHelp =
         tr("Find servers on your network or online.");
 
+    // QR Scanner
+    m_helpRegistry[Screen_QRScanner].screenHelp =
+        tr("Point the camera at a TeamTalk QR code. Press F5 to scan it.");
+
     // Connect Screen
     m_helpRegistry[Screen_Connect].screenHelp =
         tr("Connect to a server you chose, or enter its details, a join code or a link.");
@@ -635,11 +642,6 @@ connect(m_AACServerDiscoveryScreen, &AACServerDiscoveryScreen::joinCodeRequested
         this, [this]() {
     showScreen(Screen_Connect);
     m_ConnectScreen->requestJoinCode();
-});
-
-connect(m_AACServerDiscoveryScreen, &AACServerDiscoveryScreen::qrScanRequested,
-        this, [this]() {
-    showScreen(Screen_QRScanner);
 });
 
 connect(m_AACServerDiscoveryScreen, &AACServerDiscoveryScreen::deepLinkRequested,
@@ -858,7 +860,7 @@ if (m_aac->speechEngine() && !modes.fatigueMode)
 
 connect(m_qrScannerScreen, &QRScannerScreen::backRequested,
         this, [this]() {
-    showScreen(Screen_ConnectionHub);
+    showScreen(m_backFromConnect); // finding servers, or the hub, whichever opened it
 });
 
 connect(m_qrScannerScreen, &QRScannerScreen::qrPayloadDetected,
@@ -1271,21 +1273,12 @@ connect(m_settingsScreen, &AACSettingsScreen::sipPuffSettingsRequested,
             m_stack->push(screen);
         });
 connect(m_settingsScreen, &AACSettingsScreen::backRequested,
-        this, [this] {
-    if (m_earcons) m_earcons->navBack();
-    showScreen(Screen_Connect);
-});
+        this, &AACMainWindow::backFromSettings);
 
 connect(m_speechSettingsScreen, &AACSpeechSettingsScreen::backRequested,
-        this, [this] {
-    if (m_earcons) m_earcons->navBack();
-    showScreen(Screen_Settings);
-});
+        this, &AACMainWindow::backFromSettings);
 connect(m_appSettingsScreen, &AppSettingsScreen::backRequested,
-        this, [this] {
-    if (m_earcons) m_earcons->navBack();
-    showScreen(Screen_Connect);
-});
+        this, &AACMainWindow::backFromSettings);
 connect(m_aacMainScreen, &AACMainScreen::recorderRequested,
         this, [this]() {
             showConversationRecorder();
@@ -1305,8 +1298,33 @@ void AACMainWindow::reconnect()
         m_backend->reconnectLastServer();
 }
 
+void AACMainWindow::rememberBeforeSettings(ScreenId opening)
+{
+    const auto isSettings = [](ScreenId id) {
+        return id == Screen_Settings || id == Screen_SpeechSettings || id == Screen_AppSettings;
+    };
+    QWidget* now = m_onTop.isEmpty() ? m_stack->currentWidget() : m_onTop.first().under;
+    const auto from = static_cast<ScreenId>(m_stack->indexOf(now));
+    if (!isSettings(opening) || from == opening)
+        return;
+
+    if (!isSettings(from))
+        m_beforeSettings = {from};
+    else if (const int seen = int(m_beforeSettings.indexOf(opening)); seen >= 0)
+        m_beforeSettings.resize(seen); // back on one they came through, so never round in circles
+    else
+        m_beforeSettings << from;
+}
+
+void AACMainWindow::backFromSettings()
+{
+    if (m_earcons) m_earcons->navBack();
+    showScreen(m_beforeSettings.isEmpty() ? Screen_Connect : m_beforeSettings.last());
+}
+
 void AACMainWindow::showScreen(ScreenId id)
 {
+    rememberBeforeSettings(id);
     QWidget* screen = m_stack->widget(static_cast<int>(id));
 
     // Somebody who is saving a recording is not taken away from it, such as when they are
@@ -1592,6 +1610,13 @@ if (auto* scr = qobject_cast<InChannelScreen*>(m_stack->currentWidget())) {
             if (!e->isAutoRepeat()) {
                 hapticActivate();
                 reconnect();
+            }
+            return;
+        }
+        if (m_stack->currentWidget() == m_qrScannerScreen) {
+            if (!e->isAutoRepeat()) {
+                hapticActivate();
+                m_qrScannerScreen->onFakeScan();
             }
             return;
         }

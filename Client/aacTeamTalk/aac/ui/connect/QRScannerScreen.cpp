@@ -66,27 +66,5 @@ QString QRScannerScreen::contextualHelp() const
               "Press F1 for AAC Settings. "
               "Press F2 for Speech Settings. "
               "Press F3 for App Settings. "
-              "Press F12 for help.");
-}
-void QRScannerScreen::keyPressEvent(QKeyEvent* e)
-{
-    const AACModeFlags modes = m_aac->modes();
-
-    // Only allow shortcuts for Touch/Click and Keyboard users
-    const bool allowShortcuts = (!modes.scanning && !modes.dwell);
-
-    if (allowShortcuts) {
-
-        if (e->key() == Qt::Key_F5) {
-            onFakeScan();
-            return;
-        }
-
-        if (e->key() == Qt::Key_Escape) {
-            emit backRequested();
-            return;
-        }
-    }
-
-    AACScreenBase::keyPressEvent(e);
+              "Press Shift F12 for help.");
 }

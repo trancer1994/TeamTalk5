@@ -18,7 +18,8 @@ signals:
 protected:
     QString contextualHelp() const override;
 
-private slots:
+public slots:
+    // Scan now, and F5 from the main window
     void onFakeScan(); // placeholder until camera API is added
 
 private:
