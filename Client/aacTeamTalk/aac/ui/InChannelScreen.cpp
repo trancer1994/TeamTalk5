@@ -81,37 +81,35 @@ connect(m_messageBoxButton, &AACKeyButton::keyActivated,
 m_historyContainer = new QWidget(this);
 m_historyContainer->setVisible(false);
 m_historyContainer->setAccessibleName(tr("Conversation history screen"));
-m_historyContainer->setStyleSheet("background-color: #202020;"); // visually distinct
+m_historyContainer->setObjectName("historyScreen");
+m_historyContainer->installEventFilter(this);
 
 QVBoxLayout* histLay = new QVBoxLayout(m_historyContainer);
-histLay->setContentsMargins(12, 12, 12, 12);
-histLay->setSpacing(8);
+histLay->setContentsMargins(0, 0, 0, 0);
 
 // Header
 QLabel* histHeader = new QLabel(tr("Conversation history"), m_historyContainer);
 histHeader->setAccessibleName(tr("Conversation history header"));
 histHeader->setFocusPolicy(Qt::NoFocus);
-histHeader->setStyleSheet("font-size: 22px; font-weight: bold; color: white;");
-histLay->addWidget(histHeader);
-
-// Close button
-m_closeHistoryButton = new AACKeyButton(tr("Close history"), m_aac, m_historyContainer);
-m_closeHistoryButton->setAccessibleName(tr("Close history"));
-m_closeHistoryButton->setDeepWell(true);
-histLay->addWidget(m_closeHistoryButton);
-
-connect(m_closeHistoryButton, &AACKeyButton::keyActivated,
-        this, [this](const QString&) {
-            m_historyContainer->setVisible(false);
-            this->setFocusPolicy(Qt::NoFocus);
-        });
+histHeader->setStyleSheet("font-size: 22px; font-weight: bold;");
+histHeader->setWordWrap(true);
 
 // Actual viewer
 m_historyViewer = new AACMessageHistoryViewer(m_aac->history(), m_historyContainer);
 m_historyViewer->setAccessibleName(tr("Conversation history viewer"));
+m_historyViewer->setHeading(histHeader);
 histLay->addWidget(m_historyViewer);
 
-// Above everything else while it is open
+// Close button, last as on every screen
+m_closeHistoryButton = new AACKeyButton(tr("Close history"), m_aac, m_historyContainer);
+m_closeHistoryButton->setAccessibleName(tr("Close history"));
+m_closeHistoryButton->setDeepWell(true);
+m_historyViewer->setBackKey(m_closeHistoryButton);
+
+connect(m_closeHistoryButton, &AACKeyButton::keyActivated,
+        this, [this](const QString&) { closeHistory(); });
+
+// Instead of everything else while it is open
 outer->addWidget(m_historyContainer);
 outer->addWidget(m_area, 1);
 
@@ -202,19 +200,7 @@ m_historyButton->setDeepWell(true);
 m_historyButton->setObjectName("historyButton");
 
 connect(m_historyButton, &AACKeyButton::keyActivated,
-        this, [this](const QString&) {
-            if (!m_historyContainer || !m_historyViewer)
-                return;
-
-            m_historyContainer->setVisible(true);
-            m_historyContainer->raise();
-            m_historyViewer->setFocusPolicy(Qt::NoFocus);
-
-            if (m_aac && m_aac->speechEngine() && !m_aac->modes().fatigueMode)
-                m_aac->speechEngine()->speakNotification(tr("Conversation history"));
-
-            m_historyViewer->jumpToLastEvent();
-        });
+        this, [this](const QString&) { openHistory(); });
 
     m_recording = makeSwitch(tr("Recording"));
     m_recording->setObjectName("recordingSwitch");
@@ -334,24 +320,12 @@ if (e->key() == Qt::Key_F6 && (e->modifiers() & Qt::ShiftModifier)) {
 }
 // ⭐ F7: Toggle AACMessageHistoryViewer (AAC‑modal screen)
 if (e->key() == Qt::Key_F7) {
-    if (!m_historyContainer || !m_historyViewer)
-        return;
-
-    if (m_historyContainer->isVisible()) {
-        // Close
-        m_historyContainer->setVisible(false);
-
+    if (isHistoryOpen()) {
+        closeHistory();
         if (m_aac && m_aac->speechEngine() && !m_aac->modes().fatigueMode)
             m_aac->speechEngine()->speakNotification(tr("Closed history"));
     } else {
-        // Open
-        m_historyContainer->setVisible(true);
-        m_historyContainer->raise();
-
-        if (m_aac && m_aac->speechEngine() && !m_aac->modes().fatigueMode)
-            m_aac->speechEngine()->speakNotification(tr("Conversation history"));
-
-        m_historyViewer->jumpToLastEvent();
+        openHistory();
     }
     return;
 }
@@ -676,6 +650,43 @@ void InChannelScreen::messagesRead()
 void InChannelScreen::onLeaveClicked()
 {
     emit leaveChannelRequested();
+}
+
+// AACFocus stays inside the history until it closes, and then goes back to where it was
+void InChannelScreen::openHistory()
+{
+    if (isHistoryOpen())
+        return;
+    if (m_aac->speechEngine() && !m_aac->modes().fatigueMode)
+        m_aac->speechEngine()->speakNotification(tr("Conversation history"));
+
+    m_historyContainer->setVisible(true); // the messages are there from now on
+    AACFocusManager* focus = m_aac->focusManager();
+    focus->openPanel(m_historyContainer, {{m_historyViewer->newestMessage()}});
+    focus->setControls(m_historyContainer, [this]() {
+        QList<QWidget*> controls = m_historyViewer->interactiveWidgets();
+        for (QWidget* control : AACFocusManager::controlsIn(m_historyContainer))
+            if (!controls.contains(control))
+                controls << control;
+        return AACFocusManager::rowsFor(controls);
+    });
+    if (!m_historyViewer->newestMessage())
+        m_historyViewer->jumpToLastEvent(); // says that there are none
+}
+
+void InChannelScreen::closeHistory()
+{
+    if (isHistoryOpen())
+        m_aac->focusManager()->closePanel();
+}
+
+// The history has the whole screen to itself, however it was opened or closed
+bool InChannelScreen::eventFilter(QObject* obj, QEvent* event)
+{
+    if (obj == m_historyContainer
+        && (event->type() == QEvent::ShowToParent || event->type() == QEvent::HideToParent))
+        m_area->setVisible(event->type() == QEvent::HideToParent);
+    return AACScreenBase::eventFilter(obj, event);
 }
 
 void InChannelScreen::onSendToClicked()

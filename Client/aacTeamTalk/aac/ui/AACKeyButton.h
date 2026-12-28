@@ -30,6 +30,9 @@ public:
 
     // Puts the words on more lines when the display is too narrow for them
     void setWordWrap(bool on);
+    // For words that somebody else wrote. Web addresses and other long words go onto more
+    // lines too, and line breaks stay where they are.
+    void setBreaksLongWords(bool on) { m_breakLongWords = on; }
     bool hasHeightForWidth() const override { return m_wordWrap; }
     int heightForWidth(int width) const override;
     // The AACFocus highlight in the normal look, the same on every control. The amber has a
@@ -121,7 +124,9 @@ bool m_semanticPulse = false;
     void fillLook(QStyleOptionButton* look) const;
     QSize sizeFor(const QString& text) const;
     int roomForWords(int width) const;
+    QString wrapped(const QString& text, int room) const;
     bool m_wordWrap = false;
+    bool m_breakLongWords = false;
     void setDown(bool down);
     void beginPress();
     bool finishPress(); // true if it was a long press

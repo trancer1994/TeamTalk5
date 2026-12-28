@@ -54,8 +54,14 @@ QBoxLayout* AACPagedArea::addRow(const QList<QWidget*>& controls, int at)
     for (QWidget* control : controls)
         row->addWidget(control, 1);
     m_column->insertLayout(at, row);
-    m_rows << row;
+    arrangeRow(row);
     return row;
+}
+
+void AACPagedArea::arrangeRow(QBoxLayout* row)
+{
+    m_rows.removeIf([](const QPointer<QBoxLayout>& old) { return old.isNull(); });
+    m_rows << row;
 }
 
 void AACPagedArea::fillWith(QWidget* control)
@@ -110,16 +116,17 @@ void AACPagedArea::wheelEvent(QWheelEvent* event)
 
 // Where each thing in a column is, also in the columns inside it, such as a list of people.
 // A screenful can end between any of them.
-static void findPlaces(QLayoutItem* item, const QWidget* page, QVector<QRect>& places)
+static void findPlaces(QLayoutItem* item, const QWidget* page, int space, QVector<QRect>& places)
 {
     if (item->isEmpty() || item->spacerItem())
         return;
     QWidget* widget = item->widget();
     QLayout* inside = widget ? widget->layout() : item->layout();
     auto* column = qobject_cast<QBoxLayout*>(inside);
-    if (column && column->direction() == QBoxLayout::TopToBottom && !column->isEmpty()) {
+    const bool together = widget && widget->property("aacTogether").toBool() && widget->height() <= space;
+    if (!together && column && column->direction() == QBoxLayout::TopToBottom && !column->isEmpty()) {
         for (int i = 0; i < column->count(); ++i)
-            findPlaces(column->itemAt(i), page, places);
+            findPlaces(column->itemAt(i), page, space, places);
         return;
     }
     if (widget)
@@ -192,7 +199,7 @@ void AACPagedArea::arrange()
     if (!fits) {
         QVector<QRect> places;
         for (int i = 0; i < m_column->count(); ++i)
-            findPlaces(m_column->itemAt(i), m_page, places);
+            findPlaces(m_column->itemAt(i), m_page, space, places);
         for (const QRect& place : std::as_const(places)) {
             if (place.bottom() >= m_tops.last() + space && place.top() > m_tops.last())
                 m_tops << place.top();

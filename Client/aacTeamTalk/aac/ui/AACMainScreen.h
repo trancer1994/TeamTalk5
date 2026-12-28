@@ -11,7 +11,7 @@
 class AACTextBar;
 class PredictiveStrip;
 class AACKeyButton;
-class AACMessageHistoryViewerQtAdapter;
+class AACMessageHistoryViewer;
 
 class AACMainScreen : public AACScreenBase
 {
@@ -25,6 +25,9 @@ public:
     QList<QWidget*> primaryWidgets() const override;
     QLayout* rootLayout() const override;
     QWidget* predictiveStripContainer() const override;
+
+    // From the history back to the message
+    bool goBack() override;
 
     // Starts or goes on with a message to somebody, or to the channel if there is no name.
     // An unfinished message to somebody else is kept for them.
@@ -104,7 +107,7 @@ AACKeyButton* m_sendChannelBtn = nullptr;
 AACKeyButton* m_sendPrivateBtn = nullptr;
 AACKeyButton* m_speakBtn = nullptr;
 AACKeyButton* m_historyButton = nullptr;
-AACMessageHistoryViewerQtAdapter* m_historyViewer = nullptr;
+AACMessageHistoryViewer* m_historyViewer = nullptr;
 
 QLabel* m_semanticLabel = nullptr;
 QLabel* m_cursorSemanticLabel = nullptr;

@@ -7,7 +7,7 @@
 
 #include "AACTextBar.h"
 #include "AACPredictiveStrip.h"
-#include "AACMessageHistoryViewerQtAdapter.h"
+#include "AACMessageHistoryViewer.h"
 
 #include <QHBoxLayout>
 #include <QRegularExpression>
@@ -213,40 +213,25 @@ connect(m_messageBar, &AACMessageBar::symbolMessageReady,
 m_tabs->addTab(composeTab, tr("Compose"));
 
 // --- History tab ---
-m_historyViewer = new AACMessageHistoryViewerQtAdapter(m_aac->history(), this);
-m_tabs->addTab(m_historyViewer, tr("History"));
+// The viewer does what the keys of a message are for. The same one is in the channel.
+auto* historyTab = new QWidget(this);
+historyTab->setFocusPolicy(Qt::NoFocus);
+auto* historyLayout = new QVBoxLayout(historyTab);
+historyLayout->setContentsMargins(0, 0, 0, 0);
+m_historyViewer = new AACMessageHistoryViewer(m_aac->history(), historyTab);
+historyLayout->addWidget(m_historyViewer);
+auto* historyBack = new AACKeyButton(tr("Back"), m_aac, historyTab);
+historyBack->setAccessibleDescription(tr("Goes back to your message."));
+m_historyViewer->setBackKey(historyBack);
+connect(historyBack, &AACKeyButton::keyActivated, this, [this]() { goBack(); });
+m_tabs->addTab(historyTab, tr("History"));
 
-// --- History item actions ---
-connect(m_historyViewer, &AACMessageHistoryViewerQtAdapter::requestReplay,
-        this, [this](const AACMessageHistoryEvent& ev) {
-            m_aac->history()->replayEvent(ev);
-        });
-
-connect(m_historyViewer, &AACMessageHistoryViewerQtAdapter::requestSpeak,
-        this, [this](const AACMessageHistoryEvent& ev) {
-            if (auto* s = m_aac->accessibility()->speechEngine())
-                s->speak(ev.text);
-        });
-
-connect(m_historyViewer, &AACMessageHistoryViewerQtAdapter::requestCopy,
-        this, [](const AACMessageHistoryEvent& ev) {
-            QApplication::clipboard()->setText(ev.text);
-        });
-
-connect(m_historyViewer, &AACMessageHistoryViewerQtAdapter::requestDelete,
-        this, [this](const AACMessageHistoryEvent& ev) {
-            m_aac->history()->deleteEvent(ev);
-        });
-connect(m_historyViewer, &AACScreenBase::escapePressed,
-        this, [this]() {
-            m_tabs->setCurrentIndex(0);   // Back to Compose tab
-        });
 connect(m_tabs, &QTabWidget::currentChanged,
         this, [this](int idx) {
             if (idx == 1)
-                m_historyViewer->refreshScanning();
+                m_historyViewer->jumpToLastEvent();
             else
-                refreshScanning();
+                m_aac->focusManager()->focusOn(m_historyButton);
         });
 // --- Replace screen layout with tab widget ---
 m_outerLayout = new QVBoxLayout(this);
@@ -296,7 +281,8 @@ QString AACMainScreen::contextualHelp() const
 
 QList<QWidget*> AACMainScreen::interactiveWidgets() const
 {
-    return {
+    // The history lists its messages itself, oldest first
+    return QList<QWidget*>{
         m_textBar->field(),
         m_messageBar,
         m_predictiveStrip,
@@ -306,7 +292,7 @@ QList<QWidget*> AACMainScreen::interactiveWidgets() const
         m_sendPrivateBtn,
         m_speakBtn,
         m_historyButton
-    };
+    } + m_historyViewer->interactiveWidgets();
 }
 
 QList<QWidget*> AACMainScreen::primaryWidgets() const
@@ -318,6 +304,14 @@ QList<QWidget*> AACMainScreen::primaryWidgets() const
         m_symbolsButton,
         m_speakBtn
     };
+}
+
+bool AACMainScreen::goBack()
+{
+    if (m_tabs->currentIndex() != 1)
+        return false;
+    m_tabs->setCurrentIndex(0);   // Back to Compose tab
+    return true;
 }
 
 QLayout* AACMainScreen::rootLayout() const
@@ -360,6 +354,7 @@ void AACMainScreen::speakMessage()
 
 void AACMainScreen::writeTo(int userId, const QString& username)
 {
+    goBack(); // from the history, where the message box can't be seen
     const AACMessage wanted = AACMessage::privateMsg(QString(), username, userId);
     if (username.isEmpty() ? !m_toUsername.isEmpty() : !isForRecipient(wanted)) {
         if (!m_textBar->text().isEmpty())

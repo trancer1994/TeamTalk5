@@ -684,6 +684,8 @@ public:
     explicit AACMessageHistory(AACAccessibilityManager* mgr,
                                QObject* parent = nullptr);
 
+    AACAccessibilityManager* manager() const { return m_mgr; }
+
     void addMessage(const AACMessageEvent& ev);
     QList<AACMessageEvent> history() const;
 

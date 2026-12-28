@@ -1553,6 +1553,8 @@ if (auto* scr = qobject_cast<InChannelScreen*>(m_stack->currentWidget())) {
         }
         if (now == m_aacSymbolGridScreen)
             showScreen(Screen_AACMain);
+        else if (now == m_aacMainScreen && m_aacMainScreen->goBack())
+            ; // from the history to the message
         else if (m_backend->currentChannelId() > 0
                  && (now == m_aacKeyboardScreen || now == m_aacMainScreen))
             showScreen(Screen_InChannel);

@@ -45,7 +45,8 @@ public:
     void sendToChannel();
 
     bool isHistoryOpen() const { return m_historyContainer->isVisible(); }
-    void closeHistory() { m_historyContainer->setVisible(false); }
+    void openHistory();
+    void closeHistory();
     bool isSendToPanelOpen() const { return m_sendToPanel->isVisible(); }
     void closeSendToPanel();
 
@@ -58,6 +59,7 @@ signals:
 
 protected:
     void keyPressEvent(QKeyEvent* e) override;
+    bool eventFilter(QObject* obj, QEvent* event) override;
 
 public slots:
     void updateSelfVoiceState(const SelfVoiceEvent& event);

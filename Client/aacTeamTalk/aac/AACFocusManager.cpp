@@ -162,7 +162,9 @@ AACFocusManager::Rows AACFocusManager::rowsFor(const QList<QWidget*>& controls)
         const QRect place(control->mapToGlobal(QPoint()), control->size());
         const bool beside = !rows.isEmpty() && place.left() >= last.right()
             && place.center().y() >= last.top() && place.center().y() <= last.bottom();
-        if (!beside)
+        const QWidget* row = rowAround(control);
+        const QWidget* lastRow = rows.isEmpty() ? nullptr : rowAround(rows.last().last());
+        if (row || lastRow ? row != lastRow : !beside)
             rows.append(QVector<QWidget*>());
         rows.last() << control;
         last = place;
@@ -227,6 +229,8 @@ void AACFocusManager::forgetScreen(QWidget* screen)
     if (it == m_layers.end())
         return;
     while (it->size() > 1) {
+        if (it->last().current)
+            showFocus(it->last().current, false);
         if (it->last().root)
             it->last().root->hide();
         it->removeLast();
@@ -246,6 +250,8 @@ void AACFocusManager::openPanel(QWidget* panel, const Rows& rows)
     setRows(layer, rows);
     panel->show();
     finishWriting();
+    if (QWidget* old = current()) // only one control is ever lit
+        showFocus(old, false);
     m_layers[m_screen] << layer;
     repair();
 }
@@ -255,6 +261,8 @@ void AACFocusManager::closePanel()
     if (!isPanelOpen())
         return;
     auto& layers = m_layers[m_screen];
+    if (layers.last().current)
+        showFocus(layers.last().current, false);
     if (layers.last().root)
         layers.last().root->hide();
     layers.removeLast();
@@ -480,6 +488,15 @@ QWidget* AACFocusManager::listAround(QWidget* control)
     return nullptr;
 }
 
+// The container that makes this control part of one row, or nothing.
+QWidget* AACFocusManager::rowAround(QWidget* control)
+{
+    for (QWidget* w = control; w && !w->isWindow(); w = w->parentWidget())
+        if (w->property("aacRow").toBool())
+            return w;
+    return nullptr;
+}
+
 // If "inside" is given, focus stops at its edges.
 void AACFocusManager::moveRow(int step, const QWidget* inside)
 {
@@ -537,7 +554,8 @@ void AACFocusManager::moveToEnd(bool last, const QWidget* inside)
     for (QWidget* control : flat(*layer)) {
         if (inside && !inside->isAncestorOf(control))
             continue;
-        if (ofRows && target && target->parentWidget() == control->parentWidget())
+        if (ofRows && target && (target->parentWidget() == control->parentWidget()
+                                 || (rowAround(control) && rowAround(control) == rowAround(target))))
             continue;
         target = control;
         if (!last)

@@ -1,9 +1,7 @@
 #pragma once
 
-#include <QWidget>
 #include <QList>
-#include <QVBoxLayout>
-#include <QScrollArea>
+#include <QWidget>
 
 #include "AACScreenBase.h"
 #include "AACFramework.h"
@@ -11,7 +9,12 @@
 #include "AACKeyButton.h"
 
 class AACMessageHistoryItem;
+class AACPagedArea;
+class QLabel;
+class QVBoxLayout;
 
+// Every message of this session, oldest first, and what can be done with each of them.
+// The channel and the AAC main screen both show it.
 class AACMessageHistoryViewer : public AACScreenBase
 {
     Q_OBJECT
@@ -20,24 +23,46 @@ public:
     explicit AACMessageHistoryViewer(AACMessageHistory* history,
                                      QWidget* parent = nullptr);
 
+    // The key that closes the history. It is last, after the messages.
+    void setBackKey(AACKeyButton* key);
+    // Something above the messages, such as a heading
+    void setHeading(QWidget* heading);
+
     // AACScreenAdapter overrides
     QList<QWidget*> interactiveWidgets() const override;
     QList<QWidget*> primaryWidgets() const override;
     QString contextualHelp() const override;
 
-    // The messages have changed, so AACFocus looks for its controls again
-    void refreshScanning();
+    // Goes to the newest message, or says that there are none. Call it when the history opens.
+    void jumpToLastEvent();
+    // Its key, or nothing
+    QWidget* newestMessage() const;
+
+protected:
+    void showEvent(QShowEvent* e) override;
 
 private slots:
-    void onHistoryChanged(const QList<AACMessage>& list);
+    void onHistoryChanged();
 
 private:
+    void catchUp();
+    void addItem(const AACMessageEvent& ev, int at);
+    void removeItem(int at);
+    void showEarlier();
+    void deleteMessage(AACMessageHistoryItem* item);
+    void tell(const QString& text);
+
+    // So many messages at a time. The rest are one key away, however long the history is.
+    static constexpr int MessagesAtATime = 40;
+
     AACMessageHistory* m_history = nullptr;
 
-    QVBoxLayout* m_rootLayout = nullptr;
-    QScrollArea* m_scrollArea = nullptr;
-    QWidget* m_scrollWidget = nullptr;
+    AACPagedArea* m_area = nullptr;
+    QLabel* m_empty = nullptr;
+    AACKeyButton* m_earlier = nullptr;
+    AACKeyButton* m_back = nullptr;
     QVBoxLayout* m_listLayout = nullptr;
 
     QList<AACMessageHistoryItem*> m_items;
+    int m_first = 0; // the place in the history of the first message shown
 };

@@ -5,6 +5,7 @@
 #include "AACElementRegistry.h"
 #include "AACInputController.h"
 
+#include <QTextBoundaryFinder>
 #include <QPointer>
 #include <QMetaMethod>
 #include <QApplication>
@@ -102,12 +103,16 @@ QSize AACKeyButton::sizeHint() const
 
 QSize AACKeyButton::minimumSizeHint() const
 {
+    if (m_wordWrap && m_breakLongWords)
+        return QSize(sizeFor(QStringLiteral("MMMM")).width(), sizeHint().height());
     // With no room at all, every word gets a line of its own
     return m_wordWrap ? QSize(sizeFor(wrapWords(longestWords(), fontMetrics(), 0)).width(), sizeHint().height()) : sizeHint();
 }
 
 void AACKeyButton::setWordWrap(bool on)
 {
+    if (on == m_wordWrap)
+        return;
     m_wordWrap = on;
     QSizePolicy policy = sizePolicy();
     policy.setHorizontalPolicy(on ? QSizePolicy::Preferred : QSizePolicy::Minimum);
@@ -126,7 +131,7 @@ int AACKeyButton::roomForWords(int width) const
 
 int AACKeyButton::heightForWidth(int width) const
 {
-    return m_wordWrap ? sizeFor(wrapWords(longestWords(), fontMetrics(), roomForWords(width))).height() : -1;
+    return m_wordWrap ? sizeFor(wrapped(longestWords(), roomForWords(width))).height() : -1;
 }
 
 QString AACKeyButton::wrapWords(const QString& text, const QFontMetrics& font, int width)
@@ -143,6 +148,38 @@ QString AACKeyButton::wrapWords(const QString& text, const QFontMetrics& font, i
         }
     }
     return out + line;
+}
+
+QString AACKeyButton::wrapped(const QString& text, int room) const
+{
+    const QFontMetrics font = fontMetrics();
+    if (!m_breakLongWords)
+        return wrapWords(text, font, room);
+
+    QStringList out;
+    const QStringList lines = text.split('\n');
+    for (const QString& line : lines) {
+        QStringList words = line.split(' ');
+        for (int i = 0; i < words.size(); ++i) {
+            const QString word = words.at(i);
+            if (font.horizontalAdvance(word) <= room)
+                continue;
+            // As much as fits, never cutting a letter or emoji made of several characters
+            QTextBoundaryFinder ends(QTextBoundaryFinder::Grapheme, word);
+            qsizetype fits = 0;
+            for (qsizetype end = ends.toNextBoundary(); end > 0; end = ends.toNextBoundary()) {
+                if (fits > 0 && font.horizontalAdvance(word.left(end)) > room)
+                    break;
+                fits = end;
+            }
+            if (fits > 0 && fits < word.size()) {
+                words[i] = word.left(fits);
+                words.insert(i + 1, word.mid(fits));
+            }
+        }
+        out << wrapWords(words.join(' '), font, room);
+    }
+    return out.join('\n');
 }
 
 void AACKeyButton::setDown(bool down)
@@ -418,7 +455,7 @@ void AACKeyButton::paintEvent(QPaintEvent*)
     QStyleOptionButton look;
     fillLook(&look);
     if (m_wordWrap)
-        look.text = wrapWords(shownWords(), fontMetrics(), roomForWords(width())).replace('&', "&&");
+        look.text = wrapped(shownWords(), roomForWords(width())).replace('&', "&&");
     style()->drawControl(QStyle::CE_PushButtonBevel, &look, &p, this);
     paintWords(p, look);
 

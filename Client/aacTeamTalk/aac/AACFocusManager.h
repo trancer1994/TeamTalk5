@@ -19,6 +19,10 @@ class AACTextField;
 // stay inside it. Tab, and Control with Home or End, leave it. If it is set to "rows",
 // End goes to the first control of the last row, such as a person and not their volume.
 //
+// A container with the property "aacRow" set to true is one row, however it is arranged on
+// the display, such as a message and its keys. Left and Right go through it, and Up and
+// Down go to the next one.
+//
 // The app's own pop-ups and dialogs are followed automatically while they are open.
 class AACFocusManager : public QObject
 {
@@ -118,6 +122,7 @@ private:
     void moveRow(int step, const QWidget* inside = nullptr);
     void moveToEnd(bool last, const QWidget* inside);
     static QWidget* listAround(QWidget* control);
+    static QWidget* rowAround(QWidget* control);
     void moveColumn(int step);
     void repair();
     void refresh();

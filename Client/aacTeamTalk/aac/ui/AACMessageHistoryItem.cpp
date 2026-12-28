@@ -1,88 +1,98 @@
-#include "AAC.h"
 #include "AACMessageHistoryItem.h"
-#include <QClipboard>
-#include <QApplication>
+
+#include <QBoxLayout>
+#include <QLabel>
+#include <QLocale>
+
+// Only the time for a message from today
+static QString timeOf(const QDateTime& when)
+{
+    if (when.date() == QDate::currentDate())
+        return QLocale().toString(when.time(), QLocale::ShortFormat);
+    return QLocale().toString(when, QLocale::ShortFormat);
+}
 
 AACMessageHistoryItem::AACMessageHistoryItem(const AACMessageHistoryEvent& ev,
+                                             AACAccessibilityManager* aac,
                                              QWidget* parent)
     : QWidget(parent)
     , m_event(ev)
 {
+    setProperty("aacRow", true); // see AACFocusManager
+    setFocusPolicy(Qt::NoFocus);
+
     auto* root = new QVBoxLayout(this);
-    root->setContentsMargins(6, 6, 6, 6);
+    root->setContentsMargins(0, 0, 0, 8);
     root->setSpacing(4);
 
-    // --- Top row: text + timestamp ---
-    auto* topRow = new QHBoxLayout();
-    topRow->setSpacing(6);
+    auto* words = new QWidget(this);
+    words->setProperty("aacTogether", true); // see AACPagedArea
+    auto* wordsLayout = new QVBoxLayout(words);
+    wordsLayout->setContentsMargins(0, 0, 0, 0);
+    wordsLayout->setSpacing(root->spacing());
+    root->addWidget(words);
 
-    m_textLabel = new QLabel(ev.text, this);
-    m_textLabel->setWordWrap(true);
+    // Labels never show what somebody wrote as formatting
+    const auto addLabel = [words, wordsLayout](const QString& text) {
+        auto* label = new QLabel(words);
+        label->setTextFormat(Qt::PlainText);
+        label->setText(text);
+        label->setWordWrap(true);
+        label->setFocusPolicy(Qt::NoFocus);
+        wordsLayout->addWidget(label);
+        return label;
+    };
 
-    m_timestampLabel = new QLabel(ev.timestamp.toString("yyyy-MM-dd hh:mm:ss"), this);
+    // --- Who and when ---
+    // Joined with +, because a name or a message can have a %1 of its own
+    const QString who = ev.msg.fromUsername;
+    const QString when = timeOf(ev.msg.timestamp);
+    m_infoLabel = addLabel(who.isEmpty() ? when : who + QStringLiteral(", ") + when);
 
-    topRow->addWidget(m_textLabel, 1);
-    topRow->addWidget(m_timestampLabel, 0);
+    // --- The message ---
+    m_messageKey = new AACKeyButton(ev.msg.text, aac, words);
+    m_messageKey->setBreaksLongWords(true);
+    m_messageKey->setAccessibleName((who.isEmpty() ? QString() : who + QStringLiteral(": "))
+                                    + ev.msg.text + QStringLiteral(". ") + when);
+    m_messageKey->setAccessibleDescription(tr("Replays this message."));
+    wordsLayout->addWidget(m_messageKey);
 
-    // --- Semantic tag row ---
-    m_semanticLabel = new QLabel(
-        ev.semanticTag.isEmpty()
-            ? tr("Semantic: (none)")
-            : tr("Semantic: %1").arg(ev.semanticTag),
-        this);
+    // --- Semantic tag ---
+    if (!ev.msg.semanticTag.isEmpty())
+        m_semanticLabel = addLabel(tr("Semantic: %1").arg(ev.msg.semanticTag));
 
-    // --- Buttons row ---
-    auto* btnRow = new QHBoxLayout();
-    btnRow->setSpacing(6);
+    // --- Keys ---
+    m_replayBtn = new AACKeyButton(tr("Replay"), aac, this);
+    m_speakBtn  = new AACKeyButton(tr("Speak"), aac, this);
+    m_copyBtn   = new AACKeyButton(tr("Copy"), aac, this);
+    m_deleteBtn = new AACKeyButton(tr("Delete"), aac, this);
 
-    m_replayBtn = new AACKeyButton(tr("Replay"), m_aac, this);
-    m_speakBtn  = new AACKeyButton(tr("Speak"), m_aac, this);
-    m_copyBtn   = new AACKeyButton(tr("Copy"), m_aac, this);
-    m_deleteBtn = new AACKeyButton(tr("Delete"), m_aac, this);
+    m_replayBtn->setAccessibleDescription(tr("Replays this message."));
+    m_speakBtn->setAccessibleDescription(tr("Speaks this message aloud. Only you hear it."));
+    m_copyBtn->setAccessibleDescription(tr("Copies this message to the clipboard."));
+    m_deleteBtn->setAccessibleDescription(tr("Deletes this message from the history."));
 
-    btnRow->addWidget(m_replayBtn);
-    btnRow->addWidget(m_speakBtn);
-    btnRow->addWidget(m_copyBtn);
-    btnRow->addWidget(m_deleteBtn);
-
-    // --- Add rows to root ---
-    root->addLayout(topRow);
-    root->addWidget(m_semanticLabel);
-    root->addLayout(btnRow);
-
-    // --- AAC-native speech feedback ---
-AAC::setElementHelp(m_textLabel,
-    tr("Message text: %1").arg(ev.text));
-
-AAC::setElementHelp(m_timestampLabel,
-    tr("Sent at %1").arg(ev.timestamp.toString()));
-
-AAC::setElementHelp(m_semanticLabel,
-    ev.semanticTag.isEmpty()
-        ? tr("Semantic tag: (none)")
-        : tr("Semantic tag: %1").arg(ev.semanticTag));
-
-AAC::setElementHelp(m_replayBtn, tr("Replay this message"));
-AAC::setElementHelp(m_speakBtn,  tr("Speak this message aloud"));
-AAC::setElementHelp(m_copyBtn,   tr("Copy this message to clipboard"));
-AAC::setElementHelp(m_deleteBtn, tr("Delete this message from history"));
+    // Two and two, so a narrow display has two beside each other before it has one
+    const auto addKeys = [this](QWidget* first, QWidget* second, QWidget* owner) {
+        auto* row = new QHBoxLayout(owner);
+        row->setContentsMargins(0, 0, 0, 0);
+        row->setSpacing(8);
+        row->addWidget(first, 1);
+        row->addWidget(second, 1);
+        m_keyRows << row;
+    };
+    auto* hear = new QWidget(this);
+    auto* change = new QWidget(this);
+    auto* keys = new QWidget(this);
+    addKeys(m_replayBtn, m_speakBtn, hear);
+    addKeys(m_copyBtn, m_deleteBtn, change);
+    addKeys(hear, change, keys);
+    root->addWidget(keys);
 
     // --- Wiring ---
-    connect(m_replayBtn, &AACKeyButton::keyActivated, this, [this] {
-        emit requestReplay(m_event);
-    });
-
-    connect(m_speakBtn, &AACKeyButton::keyActivated, this, [this] {
-        emit requestSpeak(m_event);
-    });
-
-    connect(m_copyBtn, &AACKeyButton::keyActivated, this, [this] {
-        QClipboard* cb = QApplication::clipboard();
-        cb->setText(m_event.text);
-        emit requestCopy(m_event);
-    });
-
-    connect(m_deleteBtn, &AACKeyButton::keyActivated, this, [this] {
-        emit requestDelete(m_event);
-    });
+    connect(m_messageKey, &AACKeyButton::keyActivated, this, [this] { emit requestReplay(m_event); });
+    connect(m_replayBtn, &AACKeyButton::keyActivated, this, [this] { emit requestReplay(m_event); });
+    connect(m_speakBtn, &AACKeyButton::keyActivated, this, [this] { emit requestSpeak(m_event); });
+    connect(m_copyBtn, &AACKeyButton::keyActivated, this, [this] { emit requestCopy(m_event); });
+    connect(m_deleteBtn, &AACKeyButton::keyActivated, this, [this] { emit requestDelete(m_event); });
 }

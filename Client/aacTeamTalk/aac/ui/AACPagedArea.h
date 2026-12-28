@@ -28,6 +28,10 @@ public:
     QVBoxLayout* column() const { return m_column; }
     // Controls beside each other, or below each other when the display is too narrow
     QBoxLayout* addRow(const QList<QWidget*>& controls, int at = -1);
+    // The same for a row that is inside something else in the column, such as a message
+    void arrangeRow(QBoxLayout* row);
+    // A container with the property "aacTogether" set to true stays on one screenful if it
+    // can, such as a message with who wrote it.
 
     // Gets the room that is left when everything fits, such as a list that can show more
     void fillWith(QWidget* control);
