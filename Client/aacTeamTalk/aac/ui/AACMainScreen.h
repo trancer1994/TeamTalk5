@@ -11,6 +11,9 @@
 class AACTextBar;
 class PredictiveStrip;
 class AACKeyButton;
+class AACMessageBar;
+class AACPagedArea;
+class QLabel;
 class AACMessageHistoryViewer;
 
 class AACMainScreen : public AACScreenBase
@@ -24,6 +27,7 @@ public:
     QList<QWidget*> interactiveWidgets() const override;
     QList<QWidget*> primaryWidgets() const override;
     QLayout* rootLayout() const override;
+    QString contextualHelp() const override;
     QWidget* predictiveStripContainer() const override;
 
     // From the history back to the message
@@ -67,6 +71,11 @@ public slots:
     void onCharacterTyped(const QString& text);
     // Adds a symbol's word to the end of the message, with a space before it
     void appendWord(const QString& word);
+    // Puts a symbol in the symbol message bar, or straight in the message when that is not used
+    void addSymbol(const QString& word);
+    // Symbols still in the bar go into the message, such as before it is sent.
+    // With a space after them when more is going to be written.
+    void useWaitingSymbols(bool writingOn = false);
     // Sends the message, or says that it is empty
     void onEnterPressed();
     // The whole message has gone, so the box can be cleared
@@ -91,6 +100,8 @@ public slots:
 
 private:
     void clearMessage();
+    void putSymbolsBefore(const QString& typed);
+    static QString joined(const QString& message, const QString& more);
     bool showKeptMessage();
     bool isForRecipient(const AACMessage& msg) const;
     void showRecipient();
@@ -107,14 +118,18 @@ AACKeyButton* m_sendChannelBtn = nullptr;
 AACKeyButton* m_sendPrivateBtn = nullptr;
 AACKeyButton* m_speakBtn = nullptr;
 AACKeyButton* m_historyButton = nullptr;
+AACKeyButton* m_recorderButton = nullptr;
 AACMessageHistoryViewer* m_historyViewer = nullptr;
 
 QLabel* m_semanticLabel = nullptr;
 QLabel* m_cursorSemanticLabel = nullptr;
     QVBoxLayout* m_outerLayout = nullptr;
+    AACPagedArea* m_area = nullptr;      // the Compose tab
+    QVBoxLayout* m_rootLayout = nullptr; // the column in it
 QTabWidget* m_tabs = nullptr;
 
     AACTextBar*        m_textBar        = nullptr;
+    AACMessageBar*     m_messageBar     = nullptr; // collects symbols for the text bar
     PredictiveStrip*   m_predictiveStrip = nullptr;
 QString currentTokenAtCursor() const;
 };

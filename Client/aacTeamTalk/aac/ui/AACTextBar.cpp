@@ -56,13 +56,17 @@ m_sayAsTypeToggle = new AACToggle(m_mgr, this);
     m_sayAsTypeToggle->setSpeechDescription(tr("Speak as you type"));
     showSpeakAsYouType();
 
-    auto* layout = new QHBoxLayout(this);
+    // The box has the whole width, with its keys below it
+    auto* layout = new QVBoxLayout(this);
+    layout->setContentsMargins(0, 0, 0, 0);
+    layout->setSpacing(8);
     layout->addWidget(m_edit);
-    layout->addWidget(m_speakBtn);
-    layout->addWidget(m_stopBtn);
-    layout->addWidget(m_sayAsTypeToggle);
-
-    setLayout(layout);
+    m_keyRow = new QBoxLayout(QBoxLayout::LeftToRight);
+    m_keyRow->setSpacing(8);
+    m_keyRow->addWidget(m_speakBtn, 1);
+    m_keyRow->addWidget(m_stopBtn, 1);
+    m_keyRow->addWidget(m_sayAsTypeToggle, 1);
+    layout->addLayout(m_keyRow);
 }
 
 void AACTextBar::connectSignals()

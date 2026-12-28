@@ -3,6 +3,7 @@
 #include <QWidget>
 #include <QPointer>
 
+class QBoxLayout;
 class QLabel;
 
 class AACAccessibilityManager;
@@ -36,6 +37,8 @@ public:
 
     // The box itself does all of these
     AACTextField* field() const { return m_edit; }
+    // Speak, Stop and speak as you type, for AACPagedArea to arrange
+    QBoxLayout* keyRow() const { return m_keyRow; }
     int cursorPosition() const;
     void setCursorPosition(int pos);
     void moveCursorLeft();
@@ -80,4 +83,5 @@ QString lastWord() const;
 AACToggle* m_sayAsTypeToggle = nullptr;
 AACKeyButton* m_speakBtn = nullptr;
 AACKeyButton* m_stopBtn = nullptr;
+QBoxLayout* m_keyRow = nullptr;
 };

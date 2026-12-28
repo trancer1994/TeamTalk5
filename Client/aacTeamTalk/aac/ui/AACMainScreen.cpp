@@ -4,8 +4,12 @@
 #include "AACTextField.h"
 #include <QAccessible>
 #include <QLabel>
+#include <QTabBar>
 
 #include "AACTextBar.h"
+#include "AACMessageBar.h"
+#include "AACPagedArea.h"
+#include "AACPredictionEngine.h"
 #include "AACPredictiveStrip.h"
 #include "AACMessageHistoryViewer.h"
 
@@ -28,18 +32,23 @@ m_tabs->tabBar()->setFocusPolicy(Qt::NoFocus);
 // --- Compose tab container ---
 QWidget* composeTab = new QWidget(this);
 composeTab->setFocusPolicy(Qt::NoFocus);
-m_rootLayout = new QVBoxLayout(composeTab);   // ← IMPORTANT: rootLayout now belongs to composeTab
-m_rootLayout->setContentsMargins(8, 8, 8, 8);
-m_rootLayout->setSpacing(8);
+auto* composeLayout = new QVBoxLayout(composeTab);
+composeLayout->setContentsMargins(0, 0, 0, 0);
+// What does not fit is on the next screenful, so the keys stay big on every display
+m_area = new AACPagedArea(m_aac, composeTab);
+composeLayout->addWidget(m_area);
+m_rootLayout = m_area->column();   // ← IMPORTANT: rootLayout now belongs to composeTab
 
 // Text bar
 m_textBar = new AACTextBar(m_aac, this);
 m_rootLayout->addWidget(m_textBar);
+m_area->arrangeRow(m_textBar->keyRow());
 m_textBar->field()->setAccessibleName("Message composer");
 m_textBar->field()->setAccessibleDescription("Type or edit your AAC message here.");
 
-m_messageBar = new AACMessageBar(...)(m_aac, this);
+m_messageBar = new AACMessageBar(m_aac, this);
 m_rootLayout->addWidget(m_messageBar);
+m_area->arrangeRow(m_messageBar->keyRow());
 m_messageBar->setAccessibleName("Symbol message bar");
 m_messageBar->setAccessibleDescription("Insert symbols or pictographic AAC items into your message.");
 m_messageBar->setFocusPolicy(Qt::NoFocus);
@@ -48,21 +57,26 @@ m_messageBar->setFocusPolicy(Qt::NoFocus);
 m_predictiveStrip = new PredictiveStrip(this);
 m_predictiveStrip->setManager(m_aac);
 m_predictiveStrip->setTextBar(m_textBar);
-m_rootLayout->addWidget(m_predictiveStrip);
 auto* predContainer = new QWidget(this);
 predContainer->setAccessibleName("Prediction suggestions");
 predContainer->setAccessibleDescription("Word and phrase suggestions based on what you are typing.");
 predContainer->setFocusPolicy(Qt::NoFocus);
 auto* predLayout = new QVBoxLayout(predContainer);
+predLayout->setContentsMargins(0, 0, 0, 0);
 predLayout->addWidget(m_predictiveStrip);
+if (auto* suggestions = qobject_cast<QBoxLayout*>(m_predictiveStrip->layout()))
+    m_area->arrangeRow(suggestions);
 m_rootLayout->addWidget(predContainer);
 
 // --- Semantic context label (static, AAC‑safe) ---
 m_semanticLabel = new QLabel(this);
 m_semanticLabel->setVisible(false);
-m_semanticLabel->setStyleSheet(
-    "font-size: 16px; padding-left: 4px;"
-);
+m_semanticLabel->setWordWrap(true);
+m_semanticLabel->setStyleSheet("padding-left: 4px;");
+// The size is not in the stylesheet, so that Large targets can enlarge the words
+QFont semanticFont = m_semanticLabel->font();
+semanticFont.setPointSizeF(12);
+m_semanticLabel->setFont(semanticFont);
 // The colour is not in the stylesheet above, so that aac-highcontrast.qss can change it
 QPalette semanticColor = m_semanticLabel->palette();
 semanticColor.setColor(QPalette::WindowText, QColor("#555555"));
@@ -75,9 +89,11 @@ m_semanticLabel->setFocusPolicy(Qt::NoFocus);
 // --- Cursor-aware semantic breadcrumb ---
 m_cursorSemanticLabel = new QLabel(this);
 m_cursorSemanticLabel->setVisible(false);
-m_cursorSemanticLabel->setStyleSheet(
-    "font-size: 14px; padding-left: 4px;"
-);
+m_cursorSemanticLabel->setWordWrap(true);
+m_cursorSemanticLabel->setStyleSheet("padding-left: 4px;");
+QFont cursorFont = m_cursorSemanticLabel->font();
+cursorFont.setPointSizeF(10.5);
+m_cursorSemanticLabel->setFont(cursorFont);
 QPalette cursorColor = m_cursorSemanticLabel->palette();
 cursorColor.setColor(QPalette::WindowText, QColor("#666666"));
 m_cursorSemanticLabel->setPalette(cursorColor);
@@ -86,26 +102,42 @@ m_cursorSemanticLabel->setAccessibleName("Editing indicator");
 m_cursorSemanticLabel->setAccessibleDescription("Shows which word you are currently editing.");
 m_cursorSemanticLabel->setFocusPolicy(Qt::NoFocus);
 
-auto* buttonRow = new QHBoxLayout();
-buttonRow->setContentsMargins(0, 0, 0, 0);
-buttonRow->setSpacing(8);
-
 auto* actionContainer = new QWidget(this);
 actionContainer->setAccessibleName("Action buttons");
 actionContainer->setAccessibleDescription("Keyboard, symbols, send, speak, and history controls.");
 actionContainer->setFocusPolicy(Qt::NoFocus);
-auto* actionLayout = new QHBoxLayout(actionContainer);
-actionLayout->addLayout(buttonRow);
+auto* actionLayout = new QVBoxLayout(actionContainer);
+actionLayout->setContentsMargins(0, 0, 0, 0);
+actionLayout->setSpacing(8);
 m_rootLayout->addWidget(actionContainer);
+m_rootLayout->addStretch();
+
+// Keys that belong together stay beside each other for as long as they fit
+auto newRow = [](QWidget* holder) {
+    auto* row = holder ? new QBoxLayout(QBoxLayout::LeftToRight, holder) : new QBoxLayout(QBoxLayout::LeftToRight);
+    row->setContentsMargins(0, 0, 0, 0);
+    row->setSpacing(8);
+    return row;
+};
+auto* writeKeys = new QWidget(actionContainer);
+auto* sendKeys = new QWidget(actionContainer);
+QBoxLayout* writeRow = newRow(writeKeys);
+QBoxLayout* sendRow = newRow(sendKeys);
+QBoxLayout* firstRow = newRow(nullptr);
+firstRow->addWidget(writeKeys, 1);
+firstRow->addWidget(sendKeys, 1);
+QBoxLayout* secondRow = newRow(nullptr);
+actionLayout->addLayout(firstRow);
+actionLayout->addLayout(secondRow);
+for (QBoxLayout* row : {writeRow, sendRow, firstRow, secondRow}) // the inside ones first
+    m_area->arrangeRow(row);
 
 m_keyboardButton = new AACKeyButton(tr("Keyboard"), m_aac, this);
-buttonRow->addWidget(m_keyboardButton);
-buttonRow->addStretch(1);
+writeRow->addWidget(m_keyboardButton, 1);
 m_keyboardButton->setAccessibleDescription("Open the AAC keyboard.");
 
 m_symbolsButton = new AACKeyButton(tr("Symbols"), m_aac, this);
-buttonRow->addWidget(m_symbolsButton);
-buttonRow->addStretch(1);
+writeRow->addWidget(m_symbolsButton, 1);
 m_symbolsButton->setAccessibleDescription("Open the AAC symbol grid.");
 
 // ------------------------------------------------------------
@@ -114,24 +146,24 @@ m_symbolsButton->setAccessibleDescription("Open the AAC symbol grid.");
 applyTypingMethod();
 
 m_sendChannelBtn = new AACKeyButton(tr("Send to Channel"), m_aac, this);
-buttonRow->addWidget(m_sendChannelBtn);
+sendRow->addWidget(m_sendChannelBtn, 1);
 m_sendChannelBtn->setAccessibleDescription("Send your AAC message to the current channel.");
 
 m_sendPrivateBtn = new AACKeyButton(tr("Send Privately"), m_aac, this);
-buttonRow->addWidget(m_sendPrivateBtn);
+sendRow->addWidget(m_sendPrivateBtn, 1);
 m_sendPrivateBtn->setAccessibleDescription("Send your AAC message privately to a selected user.");
 
 m_speakBtn = new AACKeyButton(tr("Speak"), m_aac, this);
-buttonRow->addWidget(m_speakBtn);
+secondRow->addWidget(m_speakBtn, 1);
 m_speakBtn->setAccessibleDescription("Speak your AAC message aloud.");
 
 m_historyButton = new AACKeyButton(tr("History"), m_aac, this);
-buttonRow->addWidget(m_historyButton);
+secondRow->addWidget(m_historyButton, 1);
 m_historyButton->setAccessibleDescription("Switch to the AAC message history tab.");
 
 m_recorderButton = new AACKeyButton(tr("Recorder"), m_aac, this);
-buttonRow->addWidget(m_recorderButton);
-m_recorderButton->setAccessibleDescription("Open the AAC converwsation recorder.");
+secondRow->addWidget(m_recorderButton, 1);
+m_recorderButton->setAccessibleDescription("Open the AAC conversation recorder.");
 
 connect(m_keyboardButton, &AACKeyButton::keyActivated,
         this, [this]() { emit keyboardRequested(); });
@@ -194,16 +226,20 @@ connect(m_recorderButton, &AACKeyButton::keyActivated,
 connect(m_textBar, &AACTextBar::cursorMoved,
         this, &AACMainScreen::onCursorMoved);
 
+// The message box, never a key that sends, is next when the symbol bar goes
+connect(m_messageBar, &AACMessageBar::focusNeedsPlace, this, [this]() {
+    if (m_aac && m_aac->focusManager())
+        m_aac->focusManager()->focusOn(m_textBar->field());
+});
+
+// Symbols that were chosen before somebody types stay in front of what they type
+connect(m_textBar->field(), &AACTextField::typed, this, &AACMainScreen::putSymbolsBefore);
+
 // Symbol message → unified AACTextBar composer
 connect(m_messageBar, &AACMessageBar::symbolMessageReady,
         this, [this](const QString& text) {
 
-    QString current = m_textBar->text();
-    if (!current.isEmpty())
-        current += QLatin1Char(' ');
-
-    current += text;
-
+    const QString current = joined(m_textBar->text(), text);
     m_textBar->setText(current);
     m_textBar->setCursorPosition(current.size());
     m_aac->focusManager()->announceTyped(text);
@@ -282,24 +318,23 @@ QString AACMainScreen::contextualHelp() const
 QList<QWidget*> AACMainScreen::interactiveWidgets() const
 {
     // The history lists its messages itself, oldest first
-    return QList<QWidget*>{
-        m_textBar->field(),
-        m_messageBar,
-        m_predictiveStrip,
+    // The bars themselves do nothing when they are pressed, so AACFocus goes to what is in them
+    return AACFocusManager::controlsIn(m_textBar) + AACFocusManager::controlsIn(m_messageBar)
+        + AACFocusManager::controlsIn(m_predictiveStrip) + QList<QWidget*>{
         m_keyboardButton,
         m_symbolsButton,
         m_sendChannelBtn,
         m_sendPrivateBtn,
         m_speakBtn,
-        m_historyButton
+        m_historyButton,
+        m_recorderButton
     } + m_historyViewer->interactiveWidgets();
 }
 
 QList<QWidget*> AACMainScreen::primaryWidgets() const
 {
-    return {
+    return AACFocusManager::controlsIn(m_predictiveStrip) + QList<QWidget*>{
         m_textBar->field(),
-        m_predictiveStrip,
         m_keyboardButton,
         m_symbolsButton,
         m_speakBtn
@@ -316,7 +351,7 @@ bool AACMainScreen::goBack()
 
 QLayout* AACMainScreen::rootLayout() const
 {
-    return m_outerLayout;
+    return m_rootLayout; // so that Large targets enlarges the labels too
 }
 
 // ------------------------------------------------------------
@@ -325,6 +360,7 @@ QLayout* AACMainScreen::rootLayout() const
 
 void AACMainScreen::onEnterPressed()
 {
+    useWaitingSymbols();
     const QString text = m_textBar->text();
     if (text.trimmed().isEmpty()) {
         tell(tr("The message is empty"));
@@ -334,7 +370,7 @@ void AACMainScreen::onEnterPressed()
     if (m_aac && m_aac->predictionEngine()) {
         const QString trimmed = text.trimmed();
         if (!trimmed.isEmpty())
-            m_aac->predictionEngine()->learnUtterance(trimmed.toStdString());
+            m_aac->predictionEngine()->learnUtterance(trimmed);
     }
 AACMessage msg = buildAACMessageForSend();
 
@@ -346,6 +382,7 @@ else
 
 void AACMainScreen::speakMessage()
 {
+    useWaitingSymbols();
     if (m_textBar->text().trimmed().isEmpty())
         tell(tr("The message is empty"));
     else
@@ -357,6 +394,7 @@ void AACMainScreen::writeTo(int userId, const QString& username)
     goBack(); // from the history, where the message box can't be seen
     const AACMessage wanted = AACMessage::privateMsg(QString(), username, userId);
     if (username.isEmpty() ? !m_toUsername.isEmpty() : !isForRecipient(wanted)) {
+        useWaitingSymbols(); // they were chosen for the other person
         if (!m_textBar->text().isEmpty())
             m_keptMessages.append(buildAACMessageForSend());
         clearMessage();
@@ -375,7 +413,7 @@ void AACMainScreen::applyTypingMethod()
     // The text bar always stays, because both of them write in it
     m_keyboardButton->setVisible(tm != TypingMethod::SymbolGrid);
     m_symbolsButton->setVisible(tm != TypingMethod::KeyboardOnly);
-    m_messageBar->setVisible(tm != TypingMethod::KeyboardOnly);
+    m_messageBar->setInUse(tm != TypingMethod::KeyboardOnly);
 }
 
 void AACMainScreen::forgetUserIds()
@@ -436,7 +474,7 @@ void AACMainScreen::messageSent()
 
 void AACMainScreen::messageReturned(const AACMessage& msg)
 {
-    if (isForRecipient(msg) && m_textBar->text().isEmpty()) {
+    if (isForRecipient(msg) && m_textBar->text().isEmpty() && m_messageBar->isEmpty()) {
         m_textBar->setText(msg.text);
         tell(tr("Your message to %1 was not sent. It is back in the message box.").arg(nameFor(msg)), true);
         return;
@@ -448,7 +486,7 @@ void AACMainScreen::messageReturned(const AACMessage& msg)
 
 bool AACMainScreen::showKeptMessage()
 {
-    if (!m_textBar->text().isEmpty())
+    if (!m_textBar->text().isEmpty() || !m_messageBar->isEmpty())
         return false;
 
     for (int i = 0; i < m_keptMessages.size(); ++i) {
@@ -464,13 +502,14 @@ bool AACMainScreen::showKeptMessage()
 
 void AACMainScreen::onDone()
 {
+    useWaitingSymbols();
     const QString text = m_textBar->text();
     emit doneRequested();
 
     if (m_aac && m_aac->predictionEngine()) {
         const QString trimmed = text.trimmed();
         if (!trimmed.isEmpty())
-            m_aac->predictionEngine()->learnUtterance(trimmed.toStdString());
+            m_aac->predictionEngine()->learnUtterance(trimmed);
     }
 }
 void AACMainScreen::onTextChanged(const QString& text)
@@ -563,6 +602,46 @@ void AACMainScreen::appendWord(const QString& word)
     m_textBar->appendWord(word);
 }
 
+void AACMainScreen::addSymbol(const QString& word)
+{
+    if (!m_messageBar->canCollect()) {
+        appendWord(word);
+        return;
+    }
+    m_messageBar->appendSymbol(word);
+    m_aac->focusManager()->announceTyped(word);
+}
+
+QString AACMainScreen::joined(const QString& message, const QString& more)
+{
+    const bool space = !message.isEmpty() && !message.back().isSpace();
+    return space ? message + QLatin1Char(' ') + more : message + more;
+}
+
+void AACMainScreen::useWaitingSymbols(bool writingOn)
+{
+    const QString symbols = m_messageBar->takeSymbols();
+    if (symbols.isEmpty())
+        return;
+    QString text = joined(m_textBar->text(), symbols);
+    if (writingOn)
+        text += QLatin1Char(' ');
+    m_textBar->setText(text);
+    m_textBar->setCursorPosition(int(text.size()));
+}
+
+void AACMainScreen::putSymbolsBefore(const QString& typed)
+{
+    const QString text = m_textBar->text();
+    // Changing something earlier in the message leaves the symbols waiting
+    if (m_messageBar->isEmpty() || m_textBar->cursorPosition() != text.size() || !text.endsWith(typed))
+        return;
+    QString message = joined(text.chopped(typed.size()), m_messageBar->takeSymbols());
+    message = typed.front().isPunct() || typed.front().isSpace() ? message + typed : joined(message, typed);
+    m_textBar->setText(message);
+    m_textBar->setCursorPosition(int(message.size()));
+}
+
 void AACMainScreen::onBackspace()
 {
     m_textBar->backspace();
@@ -580,7 +659,7 @@ void AACMainScreen::onDoubleSpace()
 
 void AACMainScreen::onClear()
 {
-    const bool wasEmpty = m_textBar->text().isEmpty();
+    const bool wasEmpty = m_textBar->text().isEmpty() && m_messageBar->isEmpty();
     clearMessage();
     tell(wasEmpty ? tr("The message is empty") : tr("Message cleared"));
     emit clearRequested();
@@ -589,10 +668,11 @@ void AACMainScreen::onClear()
 
 void AACMainScreen::clearMessage()
 {
+    m_messageBar->clearMessage();
     m_textBar->setText(QString());
 
-    if (m_accessibility && m_accessibility->predictionEngine())
-        m_accessibility->predictionEngine()->setSemanticContext(QString());
+    if (m_aac && m_aac->predictionEngine())
+        m_aac->predictionEngine()->setSemanticContext(QString());
 
     if (m_predictiveStrip)
         m_predictiveStrip->clearSemanticContext();
@@ -719,8 +799,8 @@ void AACMainScreen::onSemanticContextChanged(const QString& tag)
     }
 
     // 2. Update phrase suggestions immediately
-    if (m_accessibility && m_accessibility->predictionEngine()) {
-        auto* eng = m_accessibility->predictionEngine();
+    if (m_aac && m_aac->predictionEngine()) {
+        auto* eng = m_aac->predictionEngine();
         QString prefix = currentTokenAtCursor();
         auto preds = eng->Predict(prefix.toStdString(), 5);
 

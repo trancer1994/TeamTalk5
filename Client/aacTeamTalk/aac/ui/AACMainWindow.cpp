@@ -1285,7 +1285,7 @@ connect(m_aacSymbolGridScreen, &AACSymbolGridScreen::symbolActivated,
             field->replaceText(int(text.size()), int(text.size()), space ? QLatin1Char(' ') + word : word);
         }))
         return;
-    m_aacMainScreen->appendWord(word);
+    m_aacMainScreen->addSymbol(word);
 });
 
     //
@@ -1405,6 +1405,10 @@ m_earcons) {
         else if (newIndex < oldIndex)
             m_earcons->navBack();
     }
+
+    // The keyboard goes on after the symbols, in the same message
+    if (id == Screen_AACKeyboard && !m_typingIn && m_aacMainScreen)
+        m_aacMainScreen->useWaitingSymbols(true);
 
     m_stack->setCurrentWidget(screen);
     giveControlsToFocus(screen);
