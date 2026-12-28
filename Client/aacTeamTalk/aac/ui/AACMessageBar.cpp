@@ -114,6 +114,7 @@ void AACMessageBar::showSymbols()
     // AACFocus does not go to the symbols themselves, so the key says which ones it adds
     m_addKey->setAccessibleDescription(text.isEmpty() ? QString() : tr("Adds: %1").arg(text));
     showOrHide();
+    emit symbolsChanged();
 }
 
 void AACMessageBar::showOrHide()

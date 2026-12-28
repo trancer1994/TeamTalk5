@@ -22,12 +22,15 @@ public:
     void setInUse(bool inUse);
     bool canCollect() const;
     bool isEmpty() const { return m_tokens.isEmpty(); }
+    QString symbols() const { return m_tokens.join(" "); }
+    QString lastSymbol() const { return m_tokens.isEmpty() ? QString() : m_tokens.last(); }
     // Empties the bar, and gives what was in it
     QString takeSymbols();
 
 signals:
     // Unified: symbol message goes into AACTextBar
     void symbolMessageReady(const QString& text);
+    void symbolsChanged();
     // It has gone from the screen while AACFocus was on one of its keys
     void focusNeedsPlace();
 

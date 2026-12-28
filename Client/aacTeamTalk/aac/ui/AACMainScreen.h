@@ -57,6 +57,7 @@ void speakAACMessage(const AACMessage& msg);
     void keyboardRequested();
     void symbolGridRequested();
     void recorderRequested();
+    void wholeMessageChanged();
     // The message or the cursor changed. The AAC keyboard needs both, for Backspace among others.
     void cursorContextChanged(int position, const QString& text);
 
@@ -76,6 +77,10 @@ public slots:
     // Symbols still in the bar go into the message, such as before it is sent.
     // With a space after them when more is going to be written.
     void useWaitingSymbols(bool writingOn = false);
+    // The last symbol in the bar, or else the last word of the message
+    void deleteLastSymbol();
+    // The message so far, with the symbols that are still in the bar
+    QString wholeMessage() const;
     // Sends the message, or says that it is empty
     void onEnterPressed();
     // The whole message has gone, so the box can be cleared

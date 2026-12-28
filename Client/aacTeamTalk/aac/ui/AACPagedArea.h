@@ -40,6 +40,8 @@ public:
     int parts() const { return int(m_tops.size()); }
     int part() const { return m_part; }
     void showPart(int part);
+    // How tall one control can be and still be seen whole when Up and Down are there
+    int roomForOne() const;
 
     QSize sizeHint() const override;
     QSize minimumSizeHint() const override;

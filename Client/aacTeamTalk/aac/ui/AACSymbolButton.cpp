@@ -108,8 +108,20 @@ void AACSymbolButton::paintWords(QPainter& p, const QStyleOptionButton&)
 {
     QRect space = rect().adjusted(8, 8, -8, -8);
     if (!m_icon.isNull()) {
-        const int wordHeight = fontMetrics().height();
-        m_icon.paint(&p, space.adjusted(0, 0, 0, -wordHeight), Qt::AlignCenter,
+        const int wordHeight = qMin(space.height() - 40,
+            fontMetrics().boundingRect(space, Qt::AlignCenter | Qt::TextWordWrap, text()).height());
+        const QRect above = space.adjusted(0, 0, 0, -wordHeight);
+        const int side = qMin(above.width(), above.height());
+        QRect picture(0, 0, side, side);
+        picture.moveCenter(above.center());
+        // The pictures have black lines and no background of their own
+        if (m_aac && m_aac->highContrastEnabled()) {
+            p.setPen(Qt::NoPen);
+            p.setBrush(Qt::white);
+            p.drawRoundedRect(picture, 6, 6);
+            picture.adjust(3, 3, -3, -3);
+        }
+        m_icon.paint(&p, picture, Qt::AlignCenter,
                      isEnabled() ? QIcon::Normal : QIcon::Disabled);
         space.setTop(space.bottom() - wordHeight);
     }

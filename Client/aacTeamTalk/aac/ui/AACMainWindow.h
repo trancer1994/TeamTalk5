@@ -126,6 +126,7 @@ void recordSpokenMessage(const AACMessage& msg, bool heardInChannel);
     // The AAC keyboard and symbols write here instead of in the message, while this is set
     void startTyping(AACTextField* field, const QString& title);
     void finishTyping();
+    void showWritingOnSymbols();
     bool typeInField(const std::function<void(AACTextField*)>& change);
     QPointer<AACTextField> m_typingIn;
     QString m_typingTitle;

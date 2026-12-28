@@ -232,6 +232,9 @@ connect(m_messageBar, &AACMessageBar::focusNeedsPlace, this, [this]() {
         m_aac->focusManager()->focusOn(m_textBar->field());
 });
 
+connect(m_textBar, &AACTextBar::textChanged, this, &AACMainScreen::wholeMessageChanged);
+connect(m_messageBar, &AACMessageBar::symbolsChanged, this, &AACMainScreen::wholeMessageChanged);
+
 // Symbols that were chosen before somebody types stay in front of what they type
 connect(m_textBar->field(), &AACTextField::typed, this, &AACMainScreen::putSymbolsBefore);
 
@@ -616,6 +619,30 @@ QString AACMainScreen::joined(const QString& message, const QString& more)
 {
     const bool space = !message.isEmpty() && !message.back().isSpace();
     return space ? message + QLatin1Char(' ') + more : message + more;
+}
+
+void AACMainScreen::deleteLastSymbol()
+{
+    QString last = m_messageBar->lastSymbol();
+    if (!last.isEmpty()) {
+        m_messageBar->backspace();
+        tell(tr("%1 deleted").arg(last));
+        return;
+    }
+    last = m_textBar->text().simplified().section(QLatin1Char(' '), -1);
+    if (last.isEmpty()) {
+        tell(tr("The message is empty"));
+        return;
+    }
+    m_textBar->deleteLastWord(); // a screen reader hears this from the message box
+    if (!QAccessible::isActive())
+        tell(tr("%1 deleted").arg(last));
+}
+
+QString AACMainScreen::wholeMessage() const
+{
+    const QString symbols = m_messageBar->symbols();
+    return symbols.isEmpty() ? m_textBar->text() : joined(m_textBar->text(), symbols);
 }
 
 void AACMainScreen::useWaitingSymbols(bool writingOn)

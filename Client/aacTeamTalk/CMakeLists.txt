@@ -251,7 +251,7 @@ if (MSVC OR APPLE)
 else()
   set (AAC_TARGET teamtalk5)
 endif()
-add_executable (${AAC_TARGET} WIN32 main.cpp resources.qrc ${AAC_SOURCES} ${SHARED_SOURCES})
+add_executable (${AAC_TARGET} WIN32 main.cpp resources.qrc aac/Symbols/Core/symbols.qrc aac/Symbols/Categories/topics.qrc ${AAC_SOURCES} ${SHARED_SOURCES})
 
 target_include_directories (${AAC_TARGET} PRIVATE
   .

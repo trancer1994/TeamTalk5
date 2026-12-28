@@ -6,6 +6,8 @@
 #include "AACTextField.h"
 
 #include <QEvent>
+#include <QGridLayout>
+#include <QMap>
 #include <QScopedValueRollback>
 #include <QStyle>
 #include <QVBoxLayout>
@@ -62,6 +64,11 @@ void AACPagedArea::arrangeRow(QBoxLayout* row)
 {
     m_rows.removeIf([](const QPointer<QBoxLayout>& old) { return old.isNull(); });
     m_rows << row;
+}
+
+int AACPagedArea::roomForOne() const
+{
+    return height() - qMax(KeyHeight, qMax(m_up->sizeHint().height(), m_down->sizeHint().height()));
 }
 
 void AACPagedArea::fillWith(QWidget* control)
@@ -127,6 +134,20 @@ static void findPlaces(QLayoutItem* item, const QWidget* page, int space, QVecto
     if (!together && column && column->direction() == QBoxLayout::TopToBottom && !column->isEmpty()) {
         for (int i = 0; i < column->count(); ++i)
             findPlaces(column->itemAt(i), page, space, places);
+        return;
+    }
+    // A screenful can end between the rows of a grid too
+    if (auto* grid = together ? nullptr : qobject_cast<QGridLayout*>(inside); grid && !grid->isEmpty()) {
+        const QWidget* owner = grid->parentWidget();
+        QMap<int, QRect> rows;
+        for (int i = 0; i < grid->count(); ++i) {
+            int row, column, rowSpan, columnSpan;
+            grid->getItemPosition(i, &row, &column, &rowSpan, &columnSpan);
+            if (!grid->itemAt(i)->isEmpty())
+                rows[row] |= grid->itemAt(i)->geometry();
+        }
+        for (const QRect& row : std::as_const(rows))
+            places << row.translated(owner->mapTo(page, QPoint()));
         return;
     }
     if (widget)

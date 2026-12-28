@@ -1,0 +1,119 @@
+{
+  "topics": [
+    { "label": "Family", "path": "qrc:/aac/symbols/categories/People/daughter.png", "symbols": [
+      { "id": "mum", "path": "qrc:/aac/symbols/categories/People/mum.png" },
+      { "id": "dad", "path": "qrc:/aac/symbols/categories/People/dad.png" },
+      { "id": "father", "path": "qrc:/aac/symbols/categories/People/father.png" },
+      { "id": "stepfather", "path": "qrc:/aac/symbols/categories/People/stepfather.png" },
+      { "id": "sister", "path": "qrc:/aac/symbols/categories/People/sister.png" },
+      { "id": "brother", "path": "qrc:/aac/symbols/categories/People/brother.png" },
+      { "id": "daughter", "path": "qrc:/aac/symbols/categories/People/daughter.png" },
+      { "id": "son", "path": "qrc:/aac/symbols/categories/People/son.png" },
+      { "id": "wife", "path": "qrc:/aac/symbols/categories/People/wife.png" },
+      { "id": "husband", "path": "qrc:/aac/symbols/categories/People/husband.png" }
+    ] },
+    { "label": "Friends", "path": "qrc:/aac/symbols/categories/People/friend.png", "symbols": [
+      { "id": "friend", "path": "qrc:/aac/symbols/categories/People/friend.png" },
+      { "id": "girlfriend", "path": "qrc:/aac/symbols/categories/People/girlfriend.png" },
+      { "id": "boyfriend", "path": "qrc:/aac/symbols/categories/People/boyfriend.png" },
+      { "id": "neighbour", "path": "qrc:/aac/symbols/categories/People/neighbour.png" },
+      { "id": "classmate", "path": "qrc:/aac/symbols/categories/People/classmate.png" }
+    ] },
+    { "label": "Relatives", "path": "qrc:/aac/symbols/categories/People/grandmother.png", "symbols": [
+      { "id": "grandmother", "path": "qrc:/aac/symbols/categories/People/grandmother.png" },
+      { "id": "grandfather", "path": "qrc:/aac/symbols/categories/People/grandfather.png" },
+      { "id": "aunt", "path": "qrc:/aac/symbols/categories/People/aunt.png" },
+      { "id": "uncle", "path": "qrc:/aac/symbols/categories/People/uncle.png" },
+      { "id": "cousin", "path": "qrc:/aac/symbols/categories/People/cousin.png" },
+      { "id": "niece", "path": "qrc:/aac/symbols/categories/People/niece.png" },
+      { "id": "nephew", "path": "qrc:/aac/symbols/categories/People/nephew.png" }
+    ] },
+    { "label": "Support", "path": "qrc:/aac/symbols/categories/People/carer.png", "symbols": [
+      { "id": "carer", "path": "qrc:/aac/symbols/categories/People/carer.png" },
+      { "id": "speech therapist", "path": "qrc:/aac/symbols/categories/People/speech therapist.png" },
+      { "id": "occupational therapist", "path": "qrc:/aac/symbols/categories/People/occupational therapist.png" },
+      { "id": "physical therapist", "path": "qrc:/aac/symbols/categories/People/physical therapist.png" },
+      { "id": "social worker", "path": "qrc:/aac/symbols/categories/People/social worker.png" },
+      { "id": "psychologist", "path": "qrc:/aac/symbols/categories/People/psychologist.png" },
+      { "id": "psychiatrist", "path": "qrc:/aac/symbols/categories/People/psychiatrist.png" },
+      { "id": "nutritionist", "path": "qrc:/aac/symbols/categories/People/nutritionist.png" }
+    ] },
+    { "label": "Health", "path": "qrc:/aac/symbols/categories/People/doctor.png", "symbols": [
+      { "id": "doctor", "path": "qrc:/aac/symbols/categories/People/doctor.png" },
+      { "id": "nurse", "path": "qrc:/aac/symbols/categories/People/nurse.png" },
+      { "id": "dentist", "path": "qrc:/aac/symbols/categories/People/dentist.png" },
+      { "id": "optician", "path": "qrc:/aac/symbols/categories/People/optician.png" },
+      { "id": "pharmacist", "path": "qrc:/aac/symbols/categories/People/pharmacist.png" },
+      { "id": "chemist", "path": "qrc:/aac/symbols/categories/People/chemist.png" },
+      { "id": "surgeon", "path": "qrc:/aac/symbols/categories/People/surgeon.png" },
+      { "id": "midwife", "path": "qrc:/aac/symbols/categories/People/midwife.png" },
+      { "id": "radiographer", "path": "qrc:/aac/symbols/categories/People/radiographer.png" },
+      { "id": "radiologist", "path": "qrc:/aac/symbols/categories/People/radiologist.png" }
+    ] },
+    { "label": "Helpers", "path": "qrc:/aac/symbols/categories/People/police officer.png", "symbols": [
+      { "id": "teacher", "path": "qrc:/aac/symbols/categories/People/teacher.png" },
+      { "id": "support teacher", "path": "qrc:/aac/symbols/categories/People/support teacher.png" },
+      { "id": "head teacher", "path": "qrc:/aac/symbols/categories/People/head teacher.png" },
+      { "id": "speech and language teacher", "path": "qrc:/aac/symbols/categories/People/speech and language teacher.png" },
+      { "id": "volunteer", "path": "qrc:/aac/symbols/categories/People/volunteer.png" },
+      { "id": "police officer", "path": "qrc:/aac/symbols/categories/People/police officer.png" },
+      { "id": "firefighter", "path": "qrc:/aac/symbols/categories/People/firefighter.png" },
+      { "id": "lifeguard", "path": "qrc:/aac/symbols/categories/People/lifeguard.png" },
+      { "id": "security guard", "path": "qrc:/aac/symbols/categories/People/security guard.png" },
+      { "id": "bus driver", "path": "qrc:/aac/symbols/categories/People/bus driver.png" },
+      { "id": "postman", "path": "qrc:/aac/symbols/categories/People/postman.png" },
+      { "id": "librarian", "path": "qrc:/aac/symbols/categories/People/librarian.png" },
+      { "id": "interpreter", "path": "qrc:/aac/symbols/categories/People/interpreter.png" }
+    ] },
+    { "label": "Arts", "path": "qrc:/aac/symbols/categories/People/artist.png", "symbols": [
+      { "id": "actor", "path": "qrc:/aac/symbols/categories/People/actor.png" },
+      { "id": "artist", "path": "qrc:/aac/symbols/categories/People/artist.png" },
+      { "id": "author", "path": "qrc:/aac/symbols/categories/People/author.png" },
+      { "id": "dancer", "path": "qrc:/aac/symbols/categories/People/dancer.png" },
+      { "id": "journalist", "path": "qrc:/aac/symbols/categories/People/journalist.png" },
+      { "id": "musician", "path": "qrc:/aac/symbols/categories/People/musician.png" },
+      { "id": "painter", "path": "qrc:/aac/symbols/categories/People/painter.png" },
+      { "id": "photographer", "path": "qrc:/aac/symbols/categories/People/photographer.png" },
+      { "id": "presenter", "path": "qrc:/aac/symbols/categories/People/presenter.png" },
+      { "id": "singer", "path": "qrc:/aac/symbols/categories/People/singer.png" },
+      { "id": "voice actor", "path": "qrc:/aac/symbols/categories/People/voice actor.png" },
+      { "id": "writer", "path": "qrc:/aac/symbols/categories/People/writer.png" }
+    ] },
+    { "label": "Jobs", "path": "qrc:/aac/symbols/categories/People/worker.png", "symbols": [
+      { "id": "airplane pilot", "path": "qrc:/aac/symbols/categories/People/airplane pilot.png" },
+      { "id": "cashier", "path": "qrc:/aac/symbols/categories/People/cashier.png" },
+      { "id": "chef", "path": "qrc:/aac/symbols/categories/People/chef.png" },
+      { "id": "computer technician", "path": "qrc:/aac/symbols/categories/People/computer technician.png" },
+      { "id": "engineer", "path": "qrc:/aac/symbols/categories/People/engineer.png" },
+      { "id": "farm worker", "path": "qrc:/aac/symbols/categories/People/farm worker.png" },
+      { "id": "farmer", "path": "qrc:/aac/symbols/categories/People/farmer.png" },
+      { "id": "gardener", "path": "qrc:/aac/symbols/categories/People/gardener.png" },
+      { "id": "interior decorator", "path": "qrc:/aac/symbols/categories/People/interior decorator.png" },
+      { "id": "manager", "path": "qrc:/aac/symbols/categories/People/manager.png" },
+      { "id": "politician", "path": "qrc:/aac/symbols/categories/People/politician.png" },
+      { "id": "service technician", "path": "qrc:/aac/symbols/categories/People/service technician.png" },
+      { "id": "shop assistant", "path": "qrc:/aac/symbols/categories/People/shop assistant.png" },
+      { "id": "worker", "path": "qrc:/aac/symbols/categories/People/worker.png" }
+    ] },
+    { "label": "Places", "path": "qrc:/aac/symbols/categories/places/house.png", "symbols": [
+      { "id": "airport", "path": "qrc:/aac/symbols/categories/places/airport.png" },
+      { "id": "cafe", "path": "qrc:/aac/symbols/categories/places/cafe.png" },
+      { "id": "farm", "path": "qrc:/aac/symbols/categories/places/farm.png" },
+      { "id": "hospital", "path": "qrc:/aac/symbols/categories/places/hospital.png" },
+      { "id": "house", "path": "qrc:/aac/symbols/categories/places/house.png" },
+      { "id": "library", "path": "qrc:/aac/symbols/categories/places/library.png" },
+      { "id": "restaurant", "path": "qrc:/aac/symbols/categories/places/restaurant.png" },
+      { "id": "school", "path": "qrc:/aac/symbols/categories/places/school.png" },
+      { "id": "shop", "path": "qrc:/aac/symbols/categories/places/shop.png" },
+      { "id": "supermarket", "path": "qrc:/aac/symbols/categories/places/supermarket.png" },
+      { "id": "train station", "path": "qrc:/aac/symbols/categories/places/train station.png" },
+      { "id": "university", "path": "qrc:/aac/symbols/categories/places/University.png" }
+    ] }
+  ],
+  "symbols": [
+    { "id": "yes", "path": "qrc:/aac/symbols/categories/Social/yes.png" },
+    { "id": "love", "path": "qrc:/aac/symbols/categories/Emotions/love.png" },
+    { "id": "come", "path": "qrc:/aac/symbols/categories/Actions/come.png" },
+    { "id": "one", "path": "qrc:/aac/symbols/categories/Numbers/one.png" }
+  ]
+}

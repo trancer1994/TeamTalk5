@@ -367,7 +367,9 @@ void AACMainWindow::startTyping(AACTextField* field, const QString& title)
     connect(field, &AACTextField::textChanged, m_titleBar, [this, field]() {
         if (m_typingIn == field)
             m_titleBar->setTitle(tr("%1: %2").arg(m_typingTitle, field->text()));
+        showWritingOnSymbols();
     });
+    showWritingOnSymbols();
     field->setCursorPosition(int(field->text().size()));
 
     const bool symbols = m_aac->setup().typingMethod == TypingMethod::SymbolGrid;
@@ -385,11 +387,21 @@ void AACMainWindow::finishTyping()
     m_typingIn = nullptr;
     if (field)
         disconnect(field, nullptr, m_titleBar, nullptr);
+    showWritingOnSymbols();
     if (m_earcons) m_earcons->navBack();
     if (!m_onTop.isEmpty())
         showNow(m_onTop.last().screen);
     if (field)
         m_aacMainScreen->tell(tr("%1, %2").arg(m_typingTitle, field->text()));
+}
+
+// The symbols screen shows what the symbols go into
+void AACMainWindow::showWritingOnSymbols()
+{
+    if (m_typingIn)
+        m_aacSymbolGridScreen->setWriting(m_typingIn->shownText(), m_typingTitle);
+    else
+        m_aacSymbolGridScreen->setWriting(m_aacMainScreen->wholeMessage());
 }
 
 // True if it was for that field, and not for the message
@@ -1137,6 +1149,21 @@ connect(m_aacMainScreen, &AACMainScreen::symbolGridRequested,
     showScreen(Screen_AACSymbolGrid);
 });
 
+connect(m_aacMainScreen, &AACMainScreen::wholeMessageChanged,
+        this, &AACMainWindow::showWritingOnSymbols);
+connect(m_aacSymbolGridScreen, &AACSymbolGridScreen::deleteRequested,
+        this, [this]() {
+    if (!typeInField([](AACTextField* field) { field->deleteWordLeft(); }))
+        m_aacMainScreen->deleteLastSymbol();
+});
+connect(m_aacSymbolGridScreen, &AACSymbolGridScreen::speakRequested,
+        this, [this]() {
+    if (m_typingIn)
+        m_aac->speechEngine()->speak(m_typingIn->shownText());
+    else
+        m_aacMainScreen->speakMessage();
+});
+
 connect(m_aacSymbolGridScreen, &AACSymbolGridScreen::keyboardRequested,
         this, [this]() {
     showScreen(Screen_AACKeyboard);
@@ -1573,7 +1600,9 @@ if (auto* scr = qobject_cast<InChannelScreen*>(m_stack->currentWidget())) {
             m_onTop.last().screen->close();
             return;
         }
-        if (now == m_aacSymbolGridScreen)
+        if (now == m_aacSymbolGridScreen && m_aacSymbolGridScreen->goBack())
+            ; // from a topic to the topics
+        else if (now == m_aacSymbolGridScreen)
             showScreen(Screen_AACMain);
         else if (now == m_aacMainScreen && m_aacMainScreen->goBack())
             ; // from the history to the message

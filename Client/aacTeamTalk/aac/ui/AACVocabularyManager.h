@@ -12,6 +12,7 @@ struct AACVocabItem {
     QString category;
 };
 
+class QJsonArray;
 class QSqlDatabase;
 
 class AACVocabularyManager : public QObject {
@@ -23,6 +24,8 @@ public:
 
     QStringList categories() const;
     QVector<AACVocabItem> wordsInCategory(const QString& category) const;
+    // The topics of the Topic vocabulary, such as Family. Their words are in item.category.
+    QVector<AACVocabItem> topics() const;
 
     bool addCategory(const QString& name, const QString& iconPath);
     bool addWord(const QString& category, const QString& label, const QString& iconPath);
@@ -43,6 +46,8 @@ signals:
 
 private:
     bool createSchema();
+    bool addFirstWords();
+    bool insertCategory(const QString& name, const QString& picture, const QJsonArray& symbols);
     bool ensureUserIconDir();
 
     QSqlDatabase* m_db = nullptr;
