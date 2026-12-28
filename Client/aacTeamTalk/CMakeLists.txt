@@ -86,6 +86,8 @@ set (AAC_SOURCES
   aac/backend/BackendState.h
   aac/backend/StateMachine.cpp
   aac/backend/StateMachine.h
+  aac/backend/Hardware/BleScanner.cpp
+  aac/backend/Hardware/BleScanner.h
   aac/backend/Hardware/HidReader.cpp
   aac/backend/Hardware/HidReader.h
   aac/backend/Hardware/HidReport.h

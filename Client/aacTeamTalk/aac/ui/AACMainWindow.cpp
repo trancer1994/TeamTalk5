@@ -95,6 +95,7 @@ AACMainWindow::AACMainWindow(AACFramework* framework,
     wireNavigation();
 
     m_inputManager = new SipPuffManager(m_aac->inputController(), this);
+    connect(m_inputManager, &SipPuffManager::noticeChanged, m_titleBar, &AACTitleBar::showNotice);
     SipPuffTransport t = m_inputManager->autoDetect();
     m_inputManager->activate(t);
 

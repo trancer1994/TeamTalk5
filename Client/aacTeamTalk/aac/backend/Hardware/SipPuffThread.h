@@ -20,5 +20,4 @@ private:
     SipPuffEvent readSipPuffEvent();
     AACInputController* controller;
     SipPuffManager*     m_manager;
-    bool running = true;
 };

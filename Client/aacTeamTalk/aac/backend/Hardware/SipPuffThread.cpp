@@ -10,7 +10,7 @@ SipPuffThread::SipPuffThread(AACInputController* c,
 
 void SipPuffThread::run()
 {
-    while (running) {
+    while (!isInterruptionRequested()) {
         SipPuffEvent event = readSipPuffEvent();
 
         switch (event) {

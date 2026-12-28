@@ -604,6 +604,9 @@ void speakNotification(const QString& text, SpeechPriority p);
     // The name of the control AACFocus is on. Never talks over a message or a screen reader:
     // it waits for the message, and only the newest name is kept.
     void speakFocusName(const QString& name);
+    // Something the person has to know, but that must not cut off what is being said. It waits
+    // until that is finished. Newer news takes its place.
+    void speakNews(const QString& text);
     // What a slider or list has been changed to. The same rules as for names, and its name
     // goes first if that has not been said to the end yet.
     void speakValue(const QString& value, const QString& name);
@@ -653,6 +656,7 @@ private:
     void speakQueued();
     bool shouldSpeakFocus() const;
     void speakWaiting();
+    void speakWaitingNews();
     void speakTyped(const QString& text, bool isLetter = false);
     bool screenReaderSaysTyping() const;
 
@@ -670,6 +674,8 @@ private:
     AACVoice m_defaultVoice;
     bool m_sayingLetter = false; // a letter is not a word, even if a word is written like it
     QTimer m_waitingTimer;
+    QString m_news;
+    QTimer m_newsTimer;
     QElapsedTimer m_sinceSpeech;
     bool m_sayingWaiting = false;
     bool m_otherSpeech = false; // the last thing said was a message or a notice

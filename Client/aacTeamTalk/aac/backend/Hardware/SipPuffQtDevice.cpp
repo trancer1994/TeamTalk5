@@ -1,6 +1,8 @@
 #include "SipPuffQtDevice.h"
 #include "SipPuffManager.h"
 
+#include <QGuiApplication>
+
 #ifdef Q_OS_WIN
 #include <windows.h>
 #include <Xinput.h>
@@ -65,11 +67,24 @@ void SipPuffQtDevice::readController()
     }
 #endif
 
+    const bool isConnected = m_controllerSlot >= 0;
+    if (isConnected != wasConnected) {
+        if (isConnected)
+            emit controllerFound();
+        else
+            emit controllerLost();
+    }
+
     // Looking for a controller is slow, so do that less often than reading one
     m_controllerTimer.start(m_controllerSlot >= 0 ? 15 : 2000);
 
-    // A button already held when the controller connects is not a new press
-    const bool pressed = down && !m_buttonDown && wasConnected;
+    // Windows gives every program the buttons, also while somebody plays a game. They are only
+    // meant for this one when it is in front, like the keys of a keyboard.
+    const bool inFront = QGuiApplication::applicationState() == Qt::ApplicationActive;
+
+    // A button already held when the controller connects, or when they come back here, is not a
+    // new press
+    const bool pressed = down && !m_buttonDown && wasConnected && inFront;
     m_buttonDown = down;
     if (pressed)
         emit sip();

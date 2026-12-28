@@ -13,7 +13,7 @@ public:
                              SipPuffManager* manager);
 
     // A game controller, or an adaptive controller with a switch plugged in.
-    // Its A button is a sip.
+    // Its A button is a sip while this app is in front.
     static bool controllerConnected();
     void watchController();
 
@@ -22,6 +22,8 @@ signals:
     void puff();
     void sipHold();
     void puffHold();
+    void controllerFound(); // the first time, and when it is back
+    void controllerLost();  // unplugged, out of power, or switched off
 
 private slots:
     void onSip();

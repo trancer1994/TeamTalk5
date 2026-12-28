@@ -1206,6 +1206,15 @@ void AACInputController::handleEmergencyStop()
         speech->speakNotification(message);
 }
 
+void AACInputController::sayDeviceNews(const QString& news)
+{
+    if (focus())
+        focus()->announce(news);
+    AACSpeechEngine* speech = m_accessibility ? m_accessibility->speechEngine() : nullptr;
+    if (speech && !QAccessible::isActive())
+        speech->speakNews(news);
+}
+
 void AACInputController::letTakeSipAndPuff(QObject* screen, const std::function<bool(bool puff)>& take)
 {
     m_sipPuffScreen = screen;

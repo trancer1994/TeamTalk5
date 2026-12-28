@@ -2416,6 +2416,8 @@ AACSpeechEngine::AACSpeechEngine(AACAccessibilityManager* mgr, QObject* parent)
     });
     m_waitingTimer.setSingleShot(true);
     connect(&m_waitingTimer, &QTimer::timeout, this, &AACSpeechEngine::speakWaiting);
+    m_newsTimer.setSingleShot(true);
+    connect(&m_newsTimer, &QTimer::timeout, this, &AACSpeechEngine::speakWaitingNews);
 }
 
 bool AACSpeechEngine::shouldSpeakScanning() const
@@ -2735,6 +2737,28 @@ void AACSpeechEngine::speakWaiting()
         speakNotification(words);
     }
     m_sayingWaiting = m_sayingLetter = false;
+}
+
+void AACSpeechEngine::speakNews(const QString& text)
+{
+    m_news = text;
+    speakWaitingNews();
+}
+
+void AACSpeechEngine::speakWaitingNews()
+{
+    if (m_news.isEmpty() || !m_tts)
+        return;
+
+    // As above, a voice may not say straight away that it is speaking
+    if (isSpeaking() || (m_sinceSpeech.isValid() && m_sinceSpeech.elapsed() < 400)) {
+        m_newsTimer.start(100);
+        return;
+    }
+
+    const QString news = m_news;
+    m_news.clear();
+    speakNotification(news);
 }
 
 void AACSpeechEngine::speakQueued()

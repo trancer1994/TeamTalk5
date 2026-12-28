@@ -7,7 +7,11 @@
 
 #include "AACFramework.h"
 
+class BleScanner;
 class HidReader;
+class QLowEnergyController;
+class QLowEnergyService;
+class QSerialPort;
 
 class SipPuffManager : public QObject
 {
@@ -17,7 +21,12 @@ public:
 
     void activate(SipPuffTransport t);
     void deactivate();
-    SipPuffTransport autoDetect();
+    SipPuffTransport autoDetect(); // and keeps looking for devices that are connected later
+
+signals:
+    // The same news on the screen, with fewer words for a phone. Empty when there is none.
+    // Good news is passing. Bad news stays for as long as it is true.
+    void noticeChanged(const QString& symbol, const QString& words, const QString& fewWords, bool passing);
 
 private:
     AACInputController* m_controller;
@@ -38,6 +47,26 @@ private:
     void activateThread();
     void applyDualSwitch(SipPuffEvent ev);
     HidReader*           m_hidReader = nullptr;
+
+    void closeDevices();
+    void deviceConnected();
+    void forgetLost();
+    void deviceLost(const QString& news, const QString& words, const QString& fewWords);
+    bool m_connected = false;
+    bool m_lost = false; // one was connected, and nothing has taken its place yet
+    SipPuffTransport m_lostDevice = SipPuffTransport::None;
+    void listenTo(QLowEnergyService* service);
+    BleScanner*           m_bleScanner = nullptr;
+    QLowEnergyController* m_bleController = nullptr;
+    QSerialPort*          m_serialPort = nullptr;
+    void serialLost();
+
+    // Devices that are connected after the app has started
+    void lookForDevices();
+    QTimer m_lookTimer;
+    QList<SipPuffTransport> m_here; // that were there last time
+    bool m_late = false;
+    bool m_starting = true; // nothing has been lost since the app started
 
 public:
 void handleRawSip(int value);

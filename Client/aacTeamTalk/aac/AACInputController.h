@@ -129,6 +129,9 @@ public:
     // What a sip or puff does is the person's choice
     void handleMappedSip();
     void handleMappedPuff();
+    // News about the person's own device, such as that it has been unplugged
+    void sayDeviceNews(const QString& news);
+
     // A screen can use sips and puffs itself while it is open, whatever that choice is.
     // It returns false for one it does not want.
     void letTakeSipAndPuff(QObject* screen, const std::function<bool(bool puff)>& take);

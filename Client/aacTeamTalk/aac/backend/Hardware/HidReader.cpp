@@ -20,6 +20,8 @@ bool HidReader::open(quint16 vendorId, quint16 productId)
     if (!m_dev)
         return false;
 
+    m_vendorId = vendorId;
+    m_productId = productId;
     startThread();
     return true;
 }
@@ -45,12 +47,16 @@ void HidReader::startThread()
 {
     m_running = true;
 
-    QThread* t = QThread::create([this] {
-        unsigned char buf[8];
-
-        while (m_running && m_dev) {
-            int res = hid_read(m_dev, buf, sizeof(buf));
-            if (res <= 0)
+    m_thread = QThread::create([this] {
+        while (m_running) {
+            unsigned char buf[8] = {}; // a short report leaves the rest at 0
+            // Never waits for long, so that it can be stopped
+            int res = hid_read_timeout(m_dev, buf, sizeof(buf), 100);
+            if (res < 0) { // unplugged
+                waitForDevice();
+                continue;
+            }
+            if (res == 0)
                 continue;
 
 qDebug() << "HID bytes:" 
@@ -67,11 +73,34 @@ qDebug() << "HID bytes:"
         }
     });
 
-    t->start();
-    connect(this, &QObject::destroyed, t, &QThread::quit);
+    m_thread->start();
+}
+
+// On the reader's own thread, so nothing else waits. The device can be the only way somebody
+// has of using the app, so this looks until it is back.
+void HidReader::waitForDevice()
+{
+    hid_close(m_dev);
+    m_dev = nullptr;
+    emit unplugged();
+
+    while (m_running && !m_dev) {
+        // Looking is slow, so rest between looks, but never so long that it cannot be stopped
+        for (int rested = 0; m_running && rested < 2000; rested += 100)
+            QThread::msleep(100);
+        if (m_running)
+            m_dev = hid_open(m_vendorId, m_productId, nullptr);
+    }
+    if (m_dev)
+        emit pluggedIn();
 }
 
 void HidReader::stopThread()
 {
     m_running = false;
+    if (!m_thread)
+        return;
+    m_thread->wait(); // the device must not be closed while it is being read
+    delete m_thread;
+    m_thread = nullptr;
 }

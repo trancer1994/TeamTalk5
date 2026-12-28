@@ -22,6 +22,16 @@ QLabel[aacBlockTitle="true"][aacLargeTarget="true"] {
     font-size: 36px;
 }
 
+/* NOTICES in the title bar, the other way round from everything else.
+   As tall as they are without high contrast, so nothing moves. */
+AACTitleBar QLabel[aacNotice="true"] {
+    background-color: #FFFFFF;
+    color: #000000;
+    font-size: 20px;
+    font-weight: 600;
+    padding: 0px;
+}
+
 /* AAC ROW SPACING (labels, sliders, combos, toggles) */
 QLabel, AACComboBox, AACSlider, AACToggle {
     padding-top: 2px;
