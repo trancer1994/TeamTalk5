@@ -567,6 +567,23 @@ connect(m_aacVocabularyScreen, &AACVocabularyScreen::vocabularyChosen,
     showSetupSummary();
 });
 
+// Back in setup. The first screen has nothing to go back to.
+connect(m_aacTypingMethodScreen, &AACTypingMethodScreen::backRequested,
+        this, [this]() {
+    showScreen(Screen_AACCommMethod);
+});
+connect(m_aacVocabularyScreen, &AACVocabularyScreen::backRequested,
+        this, [this]() {
+    showScreen(Screen_AACTypingMethod);
+});
+connect(m_aacSummaryScreen, &AACSetupSummaryScreen::backRequested,
+        this, [this]() {
+    m_pendingSetup.helpMode = m_aacSummaryScreen->helpMode(); // keep what they chose here
+    // Vocabulary is only asked about with a symbol grid
+    showScreen(m_pendingSetup.typingMethod == TypingMethod::KeyboardOnly
+                   ? Screen_AACTypingMethod : Screen_AACVocabulary);
+});
+
 // 4. Summary → Finish onboarding → Connect
 connect(m_aacSummaryScreen, &AACSetupSummaryScreen::setupComplete,
         this, [this](const AACSetupConfig& cfg) {
@@ -580,14 +597,15 @@ m_skipNextContextualHelp = true;
 
     // One message, because each new one would cut off the one before
     const AACModeFlags modes = m_aac->modes();
-    if (m_aac->speechEngine() && !modes.fatigueMode) {
-        QStringList changes;
-        changes << (modes.scanning ? tr("Scanning enabled.") : tr("Scanning disabled."))
+    if (m_aac->speechEngine()) {
+        QStringList changes{tr("Setup complete. You can start communicating now.")};
+        if (!modes.fatigueMode)
+            changes << (modes.scanning ? tr("Scanning enabled.") : tr("Scanning disabled."))
                 << (modes.dwell ? tr("Dwell enabled.") : tr("Dwell disabled."))
                 << (m_aac->predictionEnabled() ? tr("Prediction enabled.") : tr("Prediction disabled."));
         // First‑time orientation (only if Help Mode enabled)
-        if (modes.helpMode)
-            changes << tr("You are now on the Connect screen. Press F12 at any time for help.");
+        if (modes.helpMode && !modes.fatigueMode)
+            changes << tr("You are now on the Connect screen. Press Shift+F12 at any time for help.");
         m_aac->speechEngine()->speakNotification(changes.join(QLatin1Char(' ')), SpeechPriority::System);
     }
 });

@@ -3,6 +3,7 @@
 #include "AACFramework.h"
 #include "AACElementRegistry.h"
 #include "AACKeyButton.h"
+#include "AACPagedArea.h"
 #include <QVBoxLayout>
 #include <QLabel>
 
@@ -11,8 +12,17 @@ AACSetupSummaryScreen::AACSetupSummaryScreen(AACAccessibilityManager* aac, QWidg
 {
     setScreenTitle(tr("Summary"));
 
-    auto* layout = new QVBoxLayout(this);
-    layout->setContentsMargins(40, 40, 40, 40);
+    // What does not fit is on the next screenful, so the keys stay big on every display
+    m_column = AACPagedArea::fill(this, aac);
+    QVBoxLayout* layout = m_column;
+
+    // Not in a stylesheet, which would stop Large targets from enlarging the words
+    auto setSize = [](QLabel* label, qreal points, bool bold = false) {
+        QFont font = label->font();
+        font.setPointSizeF(points);
+        font.setBold(bold);
+        label->setFont(font);
+    };
     layout->setSpacing(30);
 
     // --- Summary labels (filled in by setConfig) ---
@@ -20,20 +30,21 @@ AACSetupSummaryScreen::AACSetupSummaryScreen(AACAccessibilityManager* aac, QWidg
     m_summaryTyping = new QLabel(this);
     m_summaryVocab = new QLabel(this);
 
-    m_summaryComm->setStyleSheet("font-size: 20px;");
-    m_summaryTyping->setStyleSheet("font-size: 20px;");
-    m_summaryVocab->setStyleSheet("font-size: 20px;");
-
-    layout->addWidget(m_summaryComm);
-    layout->addWidget(m_summaryTyping);
-    layout->addWidget(m_summaryVocab);
+    for (QLabel* label : {m_summaryComm, m_summaryTyping, m_summaryVocab}) {
+        setSize(label, 15);
+        label->setWordWrap(true);
+        layout->addWidget(label);
+    }
 
     // --- Help Mode section ---
     auto* helpLabel = new QLabel(tr("Help & Guidance"), this);
-    helpLabel->setStyleSheet("font-size: 24px; font-weight: bold;");
+    setSize(helpLabel, 18, true);
+    helpLabel->setProperty("aacBlockTitle", true); // for aac-highcontrast.qss
+    helpLabel->setWordWrap(true);
     layout->addWidget(helpLabel);
 
-    m_helpModeToggle = new AACToggle(tr("Speak help when entering screens"), this);
+    m_helpModeToggle = new AACToggle(aac, this);
+    m_helpModeToggle->setText(tr("Speak help when entering screens"));
     m_helpModeToggle->setMinimumHeight(60);
     m_helpModeToggle->setAccessibleName(tr("Help Mode"));
     m_helpModeToggle->setAccessibleDescription(
@@ -47,7 +58,7 @@ AACSetupSummaryScreen::AACSetupSummaryScreen(AACAccessibilityManager* aac, QWidg
         this
     );
     helpSublabel->setWordWrap(true);
-    helpSublabel->setStyleSheet("font-size: 14px;");
+    setSize(helpSublabel, 10.5);
     // The colour is separate, so that aac-highcontrast.qss can change it
     QPalette helpColor = helpSublabel->palette();
     helpColor.setColor(QPalette::WindowText, QColor("#666666"));
@@ -73,42 +84,72 @@ AACSetupSummaryScreen::AACSetupSummaryScreen(AACAccessibilityManager* aac, QWidg
     }
 
     connect(helpInfo, &AACKeyButton::keyActivated, this, [this]() {
-        if (m_accessibility->speechEngine())
-            m_accessibility->speechEngine()->speak(
+        if (m_aac->speechEngine())
+            m_aac->speechEngine()->speak(
                 tr("Help Mode automatically speaks guidance when entering screens. "
-                   "Press F12 at any time to hear contextual help.")
+                   "Press Shift+F12 at any time to hear contextual help.")
             );
     });
 
     // --- Finish button ---
-    auto* finishBtn = new AACKeyButton(tr("Finish"), aac, this);
-    finishBtn->setMinimumHeight(140);
-    finishBtn->setAccessibleName(tr("Finish Setup"));
-    finishBtn->setAccessibleDescription(
-        tr("Complete setup and start using the AAC system.")
-    );
-    layout->addWidget(finishBtn);
+    m_finishButton = new AACKeyButton(tr("Finish"), aac, this);
+    m_finishButton->setMinimumHeight(140);
+    m_finishButton->setAccessibleName(tr("Finish Setup"));
+    layout->addWidget(m_finishButton);
+    registerInteractive(m_finishButton, true);
 
     if (aac->registry()) {
         AACElementMetadata md;
         md.label = tr("Finish Setup");
         md.helpText = tr("Completes setup and starts the AAC system.");
         md.speechText = tr("Finish Setup");
-        aac->registry()->setMetadata(finishBtn, md);
+        aac->registry()->setMetadata(m_finishButton, md);
     }
 
-    connect(finishBtn, &AACKeyButton::keyActivated, this, [this]() {
+    connect(m_finishButton, &AACKeyButton::keyActivated, this, [this]() {
         m_cfg.helpMode = m_helpModeToggle->isChecked();
-    if (m_accessibility->speechEngine()) {
-        m_accessibility->speechEngine()->speak(
-            tr("Setup complete. You can start communicating now.")
-        );
-    }
+        // The main window says that setup is complete, together with what has changed.
+        // A message from here would be cut off by that one.
         emit setupComplete(m_cfg);
     });
 
+    // Back is last
+    auto* backBtn = new AACKeyButton(tr("Back"), aac, this);
+    backBtn->setAccessibleName(tr("Back"));
+    backBtn->setAccessibleDescription(tr("Go back to the previous screen."));
+    backBtn->setMinimumHeight(140);
+    if (aac->registry()) {
+        AACElementMetadata md;
+        md.label      = tr("Back");
+        md.helpText   = tr("Select this to return to the previous screen.");
+        md.speechText = tr("Back");
+        aac->registry()->setMetadata(backBtn, md);
+    }
+    layout->addWidget(backBtn);
+    registerInteractive(backBtn, true);
+    connect(backBtn, &AACKeyButton::keyActivated, this, [this]() { goBack(); });
+
     layout->addStretch();
-    setLayout(layout);
+}
+
+QLayout* AACSetupSummaryScreen::rootLayout() const
+{
+    return m_column;
+}
+
+QString AACSetupSummaryScreen::screenLevelHelp() const
+{
+    QStringList chosen;
+    for (const QLabel* label : {m_summaryComm, m_summaryTyping, m_summaryVocab})
+        if (!label->text().isEmpty())
+            chosen << label->text();
+    return chosen.join(QStringLiteral(". ")) + QStringLiteral(". ")
+           + tr("Choose Finish to complete setup.");
+}
+
+bool AACSetupSummaryScreen::helpMode() const
+{
+    return m_helpModeToggle->isChecked();
 }
 
 void AACSetupSummaryScreen::setConfig(const AACSetupConfig& cfg)
@@ -139,4 +180,10 @@ void AACSetupSummaryScreen::setConfig(const AACSetupConfig& cfg)
     m_summaryComm->setText(comm);
     m_summaryTyping->setText(typing);
     m_summaryVocab->setText(vocab);
+
+    // Screen readers say what was chosen before anybody finishes
+    m_finishButton->setAccessibleDescription(
+        QStringList{comm, typing, vocab,
+                    tr("Complete setup and start using the AAC system.")}
+            .join(QStringLiteral(". ")));
 }

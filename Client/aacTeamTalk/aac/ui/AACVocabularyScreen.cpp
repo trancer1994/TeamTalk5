@@ -2,6 +2,7 @@
 #include "AACFramework.h"
 #include "AACElementRegistry.h"
 #include "AACKeyButton.h"
+#include "AACPagedArea.h"
 #include <QVBoxLayout>
 
 AACVocabularyScreen::AACVocabularyScreen(AACAccessibilityManager* aac, QWidget* parent)
@@ -9,8 +10,8 @@ AACVocabularyScreen::AACVocabularyScreen(AACAccessibilityManager* aac, QWidget* 
 {
     setScreenTitle(tr("Which vocabulary set do you want for the grid?"));
 
-    auto* layout = new QVBoxLayout(this);
-    layout->setContentsMargins(40, 40, 40, 40);   // ⭐ AAC-friendly margins
+    // What does not fit is on the next screenful, so the keys stay big on every display
+    QVBoxLayout* layout = AACPagedArea::fill(this, aac);
     layout->setSpacing(30);                       // ⭐ breathing room
 
     struct V {
@@ -66,12 +67,28 @@ AACVocabularyScreen::AACVocabularyScreen(AACAccessibilityManager* aac, QWidget* 
         btn->setMinimumHeight(140);
 
         layout->addWidget(btn);
+        registerInteractive(btn, true);
 
         connect(btn, &AACKeyButton::keyActivated, this, [this, v]() {
             emit vocabularyChosen(v.id);
         });
     }
 
+    // Back is last
+    auto* backBtn = new AACKeyButton(tr("Back"), aac, this);
+    backBtn->setAccessibleName(tr("Back"));
+    backBtn->setAccessibleDescription(tr("Go back to the previous screen."));
+    backBtn->setMinimumHeight(140);
+    if (aac->registry()) {
+        AACElementMetadata md;
+        md.label      = tr("Back");
+        md.helpText   = tr("Select this to return to the previous screen.");
+        md.speechText = tr("Back");
+        aac->registry()->setMetadata(backBtn, md);
+    }
+    layout->addWidget(backBtn);
+    registerInteractive(backBtn, true);
+    connect(backBtn, &AACKeyButton::keyActivated, this, [this]() { goBack(); });
+
     layout->addStretch();   // ⭐ keeps layout balanced on large screens
-    setLayout(layout);
 }

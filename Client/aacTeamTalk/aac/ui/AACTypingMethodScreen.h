@@ -8,6 +8,9 @@ class AACTypingMethodScreen : public AACScreenBase
 public:
     explicit AACTypingMethodScreen(AACAccessibilityManager* aac, QWidget* parent = nullptr);
 
+    bool goBack() override { emit backRequested(); return true; }
+
 signals:
+    void backRequested();
     void typingMethodChosen(TypingMethod method);
 };

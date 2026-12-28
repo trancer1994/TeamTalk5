@@ -1,12 +1,12 @@
 #include "AppSettingsScreen.h"
-#include "AACFocusManager.h"
 #include "AACToggle.h"
 #include "AACTextField.h"
 #include "AACFramework.h"
+#include "AACPagedArea.h"
 
 #include <QVBoxLayout>
-#include <QHBoxLayout>
 #include <QLabel>
+#include <QShowEvent>
 #include "AACComboBox.h"
 
 #include "AACKeyButton.h"
@@ -18,116 +18,113 @@ AppSettingsScreen::AppSettingsScreen(AACAccessibilityManager* aac, QWidget* pare
     setScreenTitle(tr("App Settings."));
 
     // --- Root layout ---
-    auto* layout = new QVBoxLayout(this);
+    // What does not fit is on the next screenful, so the keys stay big on every display
+    m_column = AACPagedArea::fill(this, m_aac);
+    QVBoxLayout* layout = m_column;
     layout->setSpacing(16);
-    layout->setContentsMargins(16, 16, 16, 16);
 
-    // Helper for consistent row layout
-    auto addRow = [&](const QString& label, QWidget* field) {
-        auto* row = new QHBoxLayout();
-        row->setSpacing(12);
+    auto addTitle = [&](const QString& words) {
+        auto* title = new QLabel(words, this);
+        title->setProperty("aacBlockTitle", true);
+        title->setWordWrap(true);
+        layout->addWidget(title);
+    };
 
-        auto* lbl = new QLabel(label, this);
-        lbl->setMinimumHeight(48);
+    // The label is above its control, so that both fit on a narrow display
+    auto addField = [&](const QString& label, const QString& name, QWidget* field) {
+        auto* both = new QWidget(this);
+        both->setProperty("aacTogether", true); // see AACPagedArea
+        auto* column = new QVBoxLayout(both);
+        column->setContentsMargins(0, 0, 0, 0);
+        column->setSpacing(4);
 
-        field->setMinimumHeight(48);
+        auto* lbl = new QLabel(label, both);
+        lbl->setWordWrap(true);
+        column->addWidget(lbl);
 
-        row->addWidget(lbl);
-        row->addWidget(field);
+        field->setAccessibleName(name);
+        field->setMinimumHeight(AACPagedArea::KeyHeight);
+        column->addWidget(field);
 
-        layout->addLayout(row);
+        layout->addWidget(both);
         registerInteractive(field);
+    };
+
+    auto addToggle = [&](const QString& words) {
+        auto* toggle = new AACToggle(m_aac, this);
+        toggle->setText(words);
+        layout->addWidget(toggle);
+        registerInteractive(toggle);
+        connect(toggle, &AACToggle::activated, this, &AppSettingsScreen::applyToggles);
+        return toggle;
     };
 
     // =====================================================
     //  PROFILE
     // =====================================================
-    layout->addWidget(new QLabel(tr("Profile"), this));
-    layout->addSpacing(20);
+    addTitle(tr("Profile"));
 
-m_nickname = new AACTextField(aac, this);
-m_nickname->setAccessibleName(tr("Nickname"));
-m_nickname->setInputMethodHints(Qt::ImhNoPredictiveText);
-addRow(tr("Nickname:"), m_nickname);
+    m_nickname = new AACTextField(m_aac, this);
+    m_nickname->setInputMethodHints(Qt::ImhNoPredictiveText);
+    addField(tr("Nickname:"), tr("Nickname"), m_nickname);
 
-    layout->addWidget(new QLabel(tr("Interaction"), this));
-    layout->addSpacing(8);
+    // =====================================================
+    //  INTERACTION
+    // =====================================================
+    addTitle(tr("Interaction"));
 
-    // Auto reconnect toggle
-    m_autoReconnect = new AACToggle(tr("Auto-reconnect"), this);
-    m_autoReconnect->setMinimumHeight(48);
-    layout->addWidget(m_autoReconnect);
-    registerInteractive(m_autoReconnect);
-m_helpMode = new AACToggle(tr("Speak help when entering screens"), this);
-m_helpMode->setMinimumHeight(48);
-layout->addWidget(m_helpMode);
-registerInteractive(m_helpMode);
-    layout->addSpacing(20);
+    m_autoReconnect = addToggle(tr("Reconnect automatically")); // the same words as in AAC Settings
+    m_helpMode = addToggle(tr("Speak help when entering screens"));
 
-// ⭐ Sub‑label under Help Mode toggle
-auto* helpSublabel = new QLabel(
-    tr("Automatically speaks guidance when entering screens."),
-    this
-);
-helpSublabel->setWordWrap(true);
-helpSublabel->setStyleSheet("font-size: 13px;");
-// The colour is separate, so that aac-highcontrast.qss can change it
-QPalette helpColor = helpSublabel->palette();
-helpColor.setColor(QPalette::WindowText, QColor("#666666"));
-helpSublabel->setPalette(helpColor);
-layout->addWidget(helpSublabel);
+    // ⭐ Sub‑label under Help Mode toggle
+    auto* helpSublabel = new QLabel(
+        tr("Automatically speaks guidance when entering screens."),
+        this
+    );
+    helpSublabel->setWordWrap(true);
+    QFont helpFont = helpSublabel->font();
+    helpFont.setPointSizeF(10);
+    helpSublabel->setFont(helpFont);
+    // The colour is separate, so that aac-highcontrast.qss can change it
+    QPalette helpColor = helpSublabel->palette();
+    helpColor.setColor(QPalette::WindowText, QColor("#666666"));
+    helpSublabel->setPalette(helpColor);
+    layout->addWidget(helpSublabel);
 
-// ⭐ Learn more about Help Mode
-auto* helpInfo = new AACKeyButton(tr("Learn more about Help Mode"), m_aac, this);
-helpInfo->setMinimumHeight(40);
-layout->addWidget(helpInfo);
-registerInteractive(helpInfo);
+    // ⭐ Learn more about Help Mode
+    auto* helpInfo = new AACKeyButton(tr("Learn more about Help Mode"), m_aac, this);
+    layout->addWidget(helpInfo);
+    registerInteractive(helpInfo);
 
-connect(helpInfo, &AACKeyButton::keyActivated, this, [this]() {
-    if (m_accessibility->speechEngine())
-        m_accessibility->speechEngine()->speak(
-            tr("Help Mode automatically speaks guidance when entering screens. "
-               "Press F12 at any time to hear contextual help.")
-        );
-});
+    connect(helpInfo, &AACKeyButton::keyActivated, this, [this]() {
+        if (m_aac->speechEngine())
+            m_aac->speechEngine()->speak(
+                tr("Help Mode automatically speaks guidance when entering screens. "
+                   "Press Shift+F12 at any time to hear contextual help.")
+            );
+    });
+
     // =====================================================
     //  APPEARANCE SECTION
     // =====================================================
-    layout->addWidget(new QLabel(tr("Appearance"), this));
-    layout->addSpacing(8);
+    addTitle(tr("Appearance"));
 
-    // Theme
     m_theme = new AACComboBox(m_aac, this);
     m_theme->addItem(tr("System default"));
     m_theme->addItem(tr("Light"));
     m_theme->addItem(tr("Dark"));
-    m_theme->setMinimumHeight(48);
     m_theme->setMaxVisibleItems(10);
-m_theme->setStyleSheet(
-    "AACComboBox { combobox-popup: 0; }"
-    "AACComboBox QAbstractItemView { animation: none; }"
-);
-    addRow(tr("Theme:"), m_theme);
-
-    layout->addSpacing(20);
+    addField(tr("Theme:"), tr("Theme"), m_theme);
 
     // =====================================================
     //  LANGUAGE SECTION
     // =====================================================
-    layout->addWidget(new QLabel(tr("Language"), this));
-    layout->addSpacing(8);
+    addTitle(tr("Language"));
 
     m_language = new AACComboBox(m_aac, this);
     m_language->addItem(tr("System default"));
-    m_language->setMinimumHeight(48);
     m_language->setMaxVisibleItems(10);
-m_language->setStyleSheet(
-    "AACComboBox { combobox-popup: 0; }"
-    "AACComboBox QAbstractItemView { animation: none; }"
-);
-    addRow(tr("Language:"), m_language);
-
-    layout->addSpacing(24);
+    addField(tr("Language:"), tr("Language"), m_language);
 
     // =====================================================
     //  ACTION BUTTONS
@@ -135,111 +132,76 @@ m_language->setStyleSheet(
 
     // Save button
     m_saveButton = new AACKeyButton(tr("Save"), m_aac, this);
-    m_saveButton->setMinimumHeight(56);
     layout->addWidget(m_saveButton);
     registerInteractive(m_saveButton, true);
 
-    // Back button
+    // Back button. It stays in Ultra-Minimal Mode, so that there is always a way out.
     m_backButton = new AACKeyButton(tr("Back"), m_aac, this);
-    m_backButton->setMinimumHeight(56);
     layout->addWidget(m_backButton);
-    registerInteractive(m_backButton);
+    registerInteractive(m_backButton, true);
+
+    layout->addStretch();
 
     // Signals
     connect(m_backButton, &AACKeyButton::keyActivated, this, &AppSettingsScreen::backRequested);
     connect(m_saveButton, &AACKeyButton::keyActivated, this, &AppSettingsScreen::applySettings);
-connect(m_helpMode, &AACToggle::toggled,
-        this, &AppSettingsScreen::applySettings);
-
-// Load saved profile values
-const auto& profile = m_accessibility->userProfile();
-
-m_nickname->setText(profile.nickname);
-
-m_theme->setCurrentIndex(profile.theme);
-m_language->setCurrentIndex(profile.language);
-
-// Load auto‑reconnect
-AACModeFlags modes = m_accessibility->modes();
-m_autoReconnect->setChecked(modes.autoReconnect);
-m_helpMode->setChecked(modes.helpMode);   // ⭐ ADD THIS
+    // Auto-reconnect is also in AAC Settings
+    connect(m_aac, &AACAccessibilityManager::modesChanged, this, &AppSettingsScreen::showToggles);
+    showToggles();
 }
+
 QString AppSettingsScreen::contextualHelp() const
 {
     return tr("AppSettings. "
                "Press Escape to go back.");
 }
-void AppSettingsScreen::applySettings()
-{
-auto& profile = m_accessibility->userProfile();
-profile.nickname = m_nickname->text().trimmed();
-profile.theme    = m_theme->currentIndex();
-profile.language = m_language->currentIndex();
 
-    // --- Auto‑Reconnect toggle ---
-    bool autoReconnectEnabled = m_autoReconnect->isChecked();
-
-AACModeFlags modes = m_accessibility->modes();
-modes.autoReconnect = autoReconnectEnabled;
-modes.helpMode = m_helpMode->isChecked();   // ⭐ ADD THIS
-
-if (m_accessibility->speechEngine() && !modes.fatigueMode) {
-    m_accessibility->speechEngine()->speakNotification(
-        m_helpMode->isChecked()
-            ? tr("Help mode enabled")
-            : tr("Help mode disabled"),
-        SpeechPriority::System
-    );
-}
-m_accessibility->setModes(modes);
-
-    // ⭐ System‑priority announcement
-    if (m_accessibility->speechEngine() && !modes.fatigueMode) {
-        m_accessibility->speechEngine()->speakNotification(
-            autoReconnectEnabled
-                ? tr("Auto reconnect enabled")
-                : tr("Auto reconnect disabled"),
-            SpeechPriority::System
-        );
-    }
-if (m_accessibility->speechEngine() && !modes.fatigueMode) {
-    m_accessibility->speechEngine()->speakNotification(
-        m_helpMode->isChecked()
-            ? tr("Help mode enabled")
-            : tr("Help mode disabled"),
-        SpeechPriority::System
-    );
-}
-
-    // --- Persist profile ---
-    m_accessibility->saveProfile();
-
-    emit backRequested();
-}
-
-// =====================================================
-// AACScreenBase overrides
-// =====================================================
-
-QVector<QWidget*> AppSettingsScreen::interactiveWidgets() const
-{
-    return {
-        m_nickname,
-        m_autoReconnect,
-        m_helpMode,
-        m_theme,
-        m_language,
-        m_saveButton,
-        m_backButton
-    };
-}
-
-void AppSettingsScreen::focusFirstInteractive()
-{
-    if (m_nickname && m_aac)
-        m_aac->focusManager()->focusOn(m_nickname);
-}
 QLayout* AppSettingsScreen::rootLayout() const
 {
-    return layout(); // QVBoxLayout(this)
+    return m_column;
+}
+
+// Shows what is really saved each time the screen is opened
+void AppSettingsScreen::showEvent(QShowEvent* event)
+{
+    if (!event->spontaneous()) { // not when the window was only minimised
+        const auto& profile = m_aac->userProfile();
+        m_nickname->setText(profile.nickname);
+        m_theme->setCurrentIndex(profile.theme);
+        m_language->setCurrentIndex(profile.language);
+    }
+    AACScreenBase::showEvent(event);
+}
+
+void AppSettingsScreen::showToggles()
+{
+    const AACModeFlags modes = m_aac->modes();
+    m_autoReconnect->setChecked(modes.autoReconnect);
+    m_helpMode->setChecked(modes.helpMode);
+}
+
+// Each toggle says and plays its own change
+void AppSettingsScreen::applyToggles()
+{
+    AACModeFlags modes = m_aac->modes();
+    modes.autoReconnect = m_autoReconnect->isChecked();
+    modes.helpMode = m_helpMode->isChecked();
+    m_aac->setModes(modes);
+}
+
+void AppSettingsScreen::applySettings()
+{
+    auto& profile = m_aac->userProfile();
+    profile.nickname = m_nickname->text().trimmed();
+    profile.theme    = m_theme->currentIndex();
+    profile.language = m_language->currentIndex();
+
+    // --- Persist profile ---
+    m_aac->saveProfile();
+
+    // ⭐ System‑priority announcement
+    if (m_aac->speechEngine())
+        m_aac->speechEngine()->speakNotification(tr("Saved"), SpeechPriority::System);
+
+    emit backRequested();
 }

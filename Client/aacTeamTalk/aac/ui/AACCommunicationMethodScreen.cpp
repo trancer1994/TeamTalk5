@@ -2,6 +2,7 @@
 #include "AACFramework.h"
 #include "AACElementRegistry.h"
 #include "AACKeyButton.h"
+#include "AACPagedArea.h"
 #include <QVBoxLayout>
 
 AACCommunicationMethodScreen::AACCommunicationMethodScreen(AACAccessibilityManager* aac,
@@ -10,9 +11,9 @@ AACCommunicationMethodScreen::AACCommunicationMethodScreen(AACAccessibilityManag
 {
     setScreenTitle(tr("How do you communicate?"));
 
-    auto* layout = new QVBoxLayout(this);
+    // What does not fit is on the next screenful, so the keys stay big on every display
+    QVBoxLayout* layout = AACPagedArea::fill(this, aac);
     layout->setSpacing(24);                 // ⭐ breathing room between buttons
-    layout->setContentsMargins(40, 40, 40, 40);  // ⭐ comfortable AAC margins
 
     auto add = [&](const QString& text,
                    const QString& accessibleName,
@@ -40,6 +41,7 @@ AACCommunicationMethodScreen::AACCommunicationMethodScreen(AACAccessibilityManag
         btn->setMinimumHeight(140);
 
         layout->addWidget(btn);
+        registerInteractive(btn, true);
 
         connect(btn, &AACKeyButton::keyActivated, this, [this, m]() {
             emit communicationMethodChosen(m);
@@ -66,6 +68,4 @@ AACCommunicationMethodScreen::AACCommunicationMethodScreen(AACAccessibilityManag
 
     // ⭐ Push buttons upward but keep spacing natural
     layout->addStretch();
-
-    setLayout(layout);
 }

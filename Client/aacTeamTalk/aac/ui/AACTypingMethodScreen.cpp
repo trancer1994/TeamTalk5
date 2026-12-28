@@ -2,6 +2,7 @@
 #include "AACFramework.h"
 #include "AACElementRegistry.h"
 #include "AACKeyButton.h"
+#include "AACPagedArea.h"
 #include <QVBoxLayout>
 
 AACTypingMethodScreen::AACTypingMethodScreen(AACAccessibilityManager* aac,
@@ -10,8 +11,8 @@ AACTypingMethodScreen::AACTypingMethodScreen(AACAccessibilityManager* aac,
 {
     setScreenTitle(tr("How do you type?"));
 
-    auto* lay = new QVBoxLayout(this);
-    lay->setContentsMargins(40, 40, 40, 40);
+    // What does not fit is on the next screenful, so the keys stay big on every display
+    QVBoxLayout* lay = AACPagedArea::fill(this, aac);
     lay->setSpacing(30);
 
     auto add = [&](const QString& text,
@@ -40,6 +41,7 @@ AACTypingMethodScreen::AACTypingMethodScreen(AACAccessibilityManager* aac,
         btn->setMinimumHeight(140);
 
         lay->addWidget(btn);
+        registerInteractive(btn, true);
 
         connect(btn, &AACKeyButton::keyActivated, this, [this, m]() {
             emit typingMethodChosen(m);
@@ -64,6 +66,21 @@ AACTypingMethodScreen::AACTypingMethodScreen(AACAccessibilityManager* aac,
         tr("Select this if you want both typing methods available."),
         TypingMethod::Both);
 
+    // Back is last
+    auto* backBtn = new AACKeyButton(tr("Back"), aac, this);
+    backBtn->setAccessibleName(tr("Back"));
+    backBtn->setAccessibleDescription(tr("Go back to the previous screen."));
+    backBtn->setMinimumHeight(140);
+    if (aac->registry()) {
+        AACElementMetadata md;
+        md.label      = tr("Back");
+        md.helpText   = tr("Select this to return to the previous screen.");
+        md.speechText = tr("Back");
+        aac->registry()->setMetadata(backBtn, md);
+    }
+    lay->addWidget(backBtn);
+    registerInteractive(backBtn, true);
+    connect(backBtn, &AACKeyButton::keyActivated, this, [this]() { goBack(); });
+
     lay->addStretch();
-    setRootLayout(lay);
 }

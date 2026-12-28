@@ -7,6 +7,9 @@ class AACVocabularyScreen : public AACScreenBase
 public:
     explicit AACVocabularyScreen(AACAccessibilityManager* aac, QWidget* parent = nullptr);
 
+    bool goBack() override { emit backRequested(); return true; }
+
 signals:
+    void backRequested();
     void vocabularyChosen(const QString& vocabId);
 };
