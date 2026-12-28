@@ -30,6 +30,8 @@ public:
     QBoxLayout* addRow(const QList<QWidget*>& controls, int at = -1);
     // The same for a row that is inside something else in the column, such as a message
     void arrangeRow(QBoxLayout* row);
+    // A widget in the column with the property "aacNewScreen" set to true starts a new
+    // screenful when not everything fits, such as the letters of a keyboard.
     // A container with the property "aacTogether" set to true stays on one screenful if it
     // can, such as a message with who wrote it.
 
@@ -42,6 +44,8 @@ public:
     void showPart(int part);
     // How tall one control can be and still be seen whole when Up and Down are there
     int roomForOne() const;
+    // For a screen that has just moved its controls, so nothing overlaps on the way
+    void arrange();
 
     QSize sizeHint() const override;
     QSize minimumSizeHint() const override;
@@ -53,7 +57,6 @@ protected:
     void wheelEvent(QWheelEvent* event) override;
 
 private:
-    void arrange();
     void step(int by);
 
     AACAccessibilityManager* m_aac = nullptr;

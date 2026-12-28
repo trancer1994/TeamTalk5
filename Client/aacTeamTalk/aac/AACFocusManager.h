@@ -52,6 +52,9 @@ public:
     void enterScreen(QWidget* screen);
     // The next visit to this screen starts at its first control, with no panel open.
     void forgetScreen(QWidget* screen);
+    // The screen about to be entered starts at this control, not the one last used there.
+    // Call it after setControls() and before enterScreen().
+    void startAt(QWidget* screen, QWidget* control);
 
     // A panel keeps focus inside it until it closes. Focus then goes back to where it was.
     void openPanel(QWidget* panel, const Rows& rows);

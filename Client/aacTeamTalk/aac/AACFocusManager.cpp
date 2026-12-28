@@ -223,6 +223,18 @@ void AACFocusManager::enterScreen(QWidget* screen)
     }
 }
 
+void AACFocusManager::startAt(QWidget* screen, QWidget* control)
+{
+    auto it = m_layers.find(screen);
+    if (screen == m_screen || it == m_layers.end() || it->size() != 1) // already there, or in a panel
+        return;
+    const int index = int(flat(it->last()).indexOf(control));
+    if (index < 0)
+        return;
+    it->last().current = control;
+    it->last().index = index;
+}
+
 void AACFocusManager::forgetScreen(QWidget* screen)
 {
     auto it = m_layers.find(screen);

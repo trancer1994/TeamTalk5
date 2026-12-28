@@ -219,9 +219,17 @@ void AACPagedArea::arrange()
     m_tops = {0};
     if (!fits) {
         QVector<QRect> places;
-        for (int i = 0; i < m_column->count(); ++i)
+        QVector<int> starts;
+        for (int i = 0; i < m_column->count(); ++i) {
+            const QWidget* part = m_column->itemAt(i)->widget();
+            if (part && part->property("aacNewScreen").toBool())
+                starts << int(places.size());
             findPlaces(m_column->itemAt(i), m_page, space, places);
-        for (const QRect& place : std::as_const(places)) {
+        }
+        for (int i = 0; i < places.size(); ++i) {
+            const QRect& place = places.at(i);
+            if (starts.contains(i) && place.top() > m_tops.last())
+                m_tops << place.top();
             if (place.bottom() >= m_tops.last() + space && place.top() > m_tops.last())
                 m_tops << place.top();
             while (place.bottom() >= m_tops.last() + space) // taller than the display

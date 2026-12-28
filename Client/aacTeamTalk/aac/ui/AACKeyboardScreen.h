@@ -8,6 +8,7 @@
 class AACAccessibilityManager;
 class AACInputController;
 class AACKeyButton;
+class AACPagedArea;
 class PredictiveStrip;
 class QVBoxLayout;
 class QHBoxLayout;
@@ -36,7 +37,6 @@ public:
     void updateCursorContext(int cursorPosition, const QString& text);
     void setPredictions(const QStringList& words);
     QString contextualHelp() const;
-    QSize minimumSizeHint() const override;
 
     enum CursorPlacementMode {
         CursorAfterSpace,         // Proloquo style
@@ -53,6 +53,10 @@ public slots:
     void setCoreSymbolsFirst(bool enabled);
     void setCuratedStripDwellEnabled(bool enabled);
     void setHighContrastEnabled(bool enabled);
+
+    // Where writing starts when the keyboard opens. When it takes more than one screenful,
+    // that is the first letter, so the letters are there at once. Otherwise there is none.
+    QWidget* startingKey() const;
 
 signals:
     void characterTyped(const QString& text);
@@ -97,16 +101,31 @@ protected:
     void buildSymbolsLayout();
     void buildGridLayout();
     void rebuildKeyboard();
+    void shareLayout();
     void clearKeyboardLayout();
 
-    // Rows that are too wide for the display go onto two lines, in the same order
-    bool event(QEvent* e) override;
+    // Fitting the display. Keys never get smaller: rows go onto more lines, and what is
+    // still too tall goes onto screenfuls, with the keys for typing together.
+    using Line = QVector<QWidget*>;
+    struct Plan {
+        QVector<Line> modes, symbols, control;
+        QVector<Line> keys;
+        QVector<QVector<int>> spans; // how many columns each key takes
+        int columns = 1;
+        int gap = 4;
+        int margin = 4;
+        int keyHeight = 60;
+        bool predictionsBelow = false;
+        int typingLines() const { return int(keys.size() + control.size()); }
+        int lines() const { return int(modes.size() + symbols.size()) + typingLines(); }
+        bool operator==(const Plan& o) const;
+    };
+    bool eventFilter(QObject* watched, QEvent* e) override;
     void resizeEvent(QResizeEvent* e) override;
     void arrangeRows();
-    void placeKeys(bool split);
-    void placeCuratedSymbols(bool split);
-    int keysWidth(bool split) const;
-    int curatedWidth(bool split) const;
+    Plan planFor(QSize display) const;
+    bool planKeys(Plan& plan, int width, bool narrow) const;
+    int widthNeeded(const AACKeyButton* key, bool narrow) const;
 
     // Mode keys
     void handleModeLetters();
@@ -160,12 +179,12 @@ private:
     AACInputController* m_inputController = nullptr;
 
     // Layouts
-    QVBoxLayout* m_mainLayout = nullptr;
-    QHBoxLayout* m_topRowLayout = nullptr;
-    QHBoxLayout* m_curatedStripLayout = nullptr;
-    QHBoxLayout* m_curatedStripSecondLine = nullptr;
+    AACPagedArea* m_area = nullptr;
+    QVBoxLayout* m_mainLayout = nullptr; // the column of m_area
+    QVBoxLayout* m_topRowLayout = nullptr;
+    QVBoxLayout* m_curatedStripLayout = nullptr;
     QVBoxLayout* m_keyboardLayout = nullptr;
-    QHBoxLayout* m_controlRowLayout = nullptr;
+    QVBoxLayout* m_controlRowLayout = nullptr;
     QHBoxLayout* m_predictiveLayout = nullptr;
 
     QWidget* m_topRowWidget = nullptr;
@@ -177,8 +196,9 @@ private:
     QGridLayout* m_keyboardGrid = nullptr;
     QVector<QVector<QPointer<AACKeyButton>>> m_keyRows; // this page's rows before any are split
     QVector<QPointer<AACKeyButton>> m_curatedKeys;
-    bool m_keysSplit = false;
-    bool m_curatedSplit = false;
+    Plan m_plan; // what is on the display now
+    bool m_arranging = false;
+    QWidget* m_topRowSpacer = nullptr;
 
     // Buttons
     AACKeyButton* m_lettersModeButton = nullptr;
@@ -190,6 +210,7 @@ private:
     AACKeyButton* m_spaceButton = nullptr;
     AACKeyButton* m_enterButton = nullptr;
     AACKeyButton* m_newLineButton = nullptr;
+    AACKeyButton* m_doneButton = nullptr;
 
     AACKeyButton* m_shiftButtonLeft = nullptr;
     AACKeyButton* m_shiftButtonRight = nullptr;

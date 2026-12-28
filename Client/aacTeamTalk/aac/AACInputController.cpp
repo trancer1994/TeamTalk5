@@ -390,7 +390,8 @@ void AACInputController::rebuildCoreLayout(QGridLayout* grid,
                 if (auto* item = grid->itemAtPosition(r, c)) {
                     if (auto* w = item->widget()) {
                         auto* btn = qobject_cast<AACKeyButton*>(w);
-                        if (btn && !qobject_cast<AACSymbolButton*>(w)) { // symbols are added below
+                        const bool wide = c > 0 && grid->itemAtPosition(r, c - 1) == item; // already added
+                        if (btn && !wide && !qobject_cast<AACSymbolButton*>(w)) { // symbols are added below
                             AACNode* node = widgetToNode(btn);
                             rowNodes.append(node);
                         }
@@ -562,6 +563,26 @@ void AACInputController::setKeyboardLayout(QGridLayout* grid,
 {
     rebuildCoreLayout(grid, curatedStrip, controlRow);
     m_core.setState(Core::ControllerState::Idle);
+}
+
+QVector<QVector<QWidget*>> AACInputController::extractLayoutVector(QGridLayout* grid) const
+{
+    QVector<QVector<QWidget*>> lines;
+    if (!grid)
+        return lines;
+
+    for (int row = 0; row < grid->rowCount(); ++row) {
+        QVector<QWidget*> line;
+        for (int col = 0; col < grid->columnCount(); ++col) {
+            QLayoutItem* item = grid->itemAtPosition(row, col);
+            QWidget* control = item ? item->widget() : nullptr;
+            if (control && !line.contains(control)) // a wide key is in several columns
+                line << control;
+        }
+        if (!line.isEmpty())
+            lines << line;
+    }
+    return lines;
 }
 
 void AACInputController::handleIntent(InputIntent intent)

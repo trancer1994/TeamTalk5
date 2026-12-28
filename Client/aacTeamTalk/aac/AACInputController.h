@@ -83,6 +83,8 @@ public:
     void setKeyboardLayout(QGridLayout* grid,
                            QHBoxLayout* curatedStrip = nullptr,
                            QHBoxLayout* controlRow   = nullptr);
+    // The controls of a grid, line by line
+    QVector<QVector<QWidget*>> extractLayoutVector(QGridLayout* grid) const;
 
     void handleHoverKey(AACKeyButton* btn);
     void handleActivation(AACKeyButton* btn);

@@ -1465,6 +1465,8 @@ void AACMainWindow::giveControlsToFocus(QWidget* screen)
                 controls << control;
         return AACFocusManager::rowsFor(controls);
     });
+    if (screen == m_aacKeyboardScreen)
+        m_aac->focusManager()->startAt(screen, m_aacKeyboardScreen->startingKey());
     m_aac->focusManager()->enterScreen(screen);
 }
 

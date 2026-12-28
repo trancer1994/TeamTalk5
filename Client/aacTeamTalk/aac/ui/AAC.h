@@ -1,15 +1,18 @@
 #pragma once
 
 #include <QString>
+#include <QWidget>
 
-class QWidget;
-class AACAccessibilityManager;
-
-class AACAccessibilityManager; // forward if needed
+#include "AACFramework.h"
+#include "AACElementRegistry.h"
+#include "AACElementMetadata.h"
 
 namespace AAC {
 
-inline AACAccessibilityManager* manager(); // you already have a way to get this
+inline AACAccessibilityManager* manager()
+{
+    return AACAccessibilityManager::instance();
+}
 
 inline void setElementHelp(QWidget* w, const QString& help)
 {
