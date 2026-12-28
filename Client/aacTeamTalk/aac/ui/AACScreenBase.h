@@ -23,9 +23,9 @@ public:
     void emitInitialTitle();
 
     // Help system (override in derived screens)
-    virtual QString screenLevelHelp() const { return QString(); }
+    QString screenLevelHelp() const override { return QString(); }
     virtual QString contextualHelp() const { return tr("Help not available for this screen."); }
-    virtual QString contextualHelpForElement(const QString& id) const {
+    QString contextualHelpForElement(const QString& id) const override {
         Q_UNUSED(id);
         return QString();
     }

@@ -148,6 +148,8 @@ set (AAC_SOURCES
   aac/ui/AACJumpLastAudioFrameButton.h
   aac/ui/AACJumpLastMessageButton.cpp
   aac/ui/AACJumpLastMessageButton.h
+  aac/ui/AACKeepSettingScreen.cpp
+  aac/ui/AACKeepSettingScreen.h
   aac/ui/AACKeyButton.cpp
   aac/ui/AACKeyButton.h
   aac/ui/AACKeyboardScreen.cpp

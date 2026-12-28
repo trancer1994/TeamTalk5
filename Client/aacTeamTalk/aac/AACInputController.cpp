@@ -1185,6 +1185,55 @@ void AACInputController::handleEmergencyStop()
         speech->speakNotification(message);
 }
 
+void AACInputController::letTakeSipAndPuff(QObject* screen, const std::function<bool(bool puff)>& take)
+{
+    m_sipPuffScreen = screen;
+    m_takeSipPuff = take;
+}
+
+bool AACInputController::screenTakes(bool puff)
+{
+    if (!m_sipPuffScreen || !m_takeSipPuff)
+        return false;
+    const auto take = m_takeSipPuff; // it may close the screen
+    if (!take(puff))
+        return false;
+    stopDwell();
+    return true;
+}
+
+void AACInputController::handleMappedSip()
+{
+    if (!onOwnThread(&AACInputController::handleMappedSip) || screenTakes(false))
+        return;
+    switch (modes().sipPuffMapping) {
+        case SipPuffMapping::SipNext_PuffActivate:
+        case SipPuffMapping::SipNext_PuffCancel:
+            handleNext();
+            break;
+        case SipPuffMapping::SipActivate_PuffCancel:
+        case SipPuffMapping::SipActivate_PuffActivate:
+            handleActivate();
+            break;
+    }
+}
+
+void AACInputController::handleMappedPuff()
+{
+    if (!onOwnThread(&AACInputController::handleMappedPuff) || screenTakes(true))
+        return;
+    switch (modes().sipPuffMapping) {
+        case SipPuffMapping::SipNext_PuffActivate:
+        case SipPuffMapping::SipActivate_PuffActivate:
+            handleActivate();
+            break;
+        case SipPuffMapping::SipActivate_PuffCancel:
+        case SipPuffMapping::SipNext_PuffCancel:
+            handleCancel();
+            break;
+    }
+}
+
 void AACInputController::handleSip()
 {
     handleNext();

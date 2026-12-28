@@ -11,6 +11,7 @@
 #include "AACSipPuffConfigScreen.h"
 #include "AACConversationRecorderViewer.h"
 #include "AACSaveScreen.h"
+#include "AACKeepSettingScreen.h"
 #include "AACSpeechSound.h"
 #include "AACTextField.h"
 #include "StateMachine.h"
@@ -484,7 +485,31 @@ m_helpRegistry[Screen_InChannel].elementHelp["userList"] =
 // --- AACKeyboardScreen element help ---
 m_helpRegistry[Screen_AACKeyboard].elementHelp["backspaceButton"] =
     tr("Delete the previous character.");
-...
+
+m_helpRegistry[Screen_AACKeyboard].elementHelp["spaceButton"] =
+    tr("Insert a space.");
+
+m_helpRegistry[Screen_AACKeyboard].elementHelp["enterButton"] =
+    tr("Send or speak your message.");
+
+m_helpRegistry[Screen_AACKeyboard].elementHelp["doneButton"] =
+    tr("Return to the main AAC screen.");
+
+m_helpRegistry[Screen_AACKeyboard].elementHelp["lettersModeButton"] =
+    tr("Show the letter keyboard.");
+
+m_helpRegistry[Screen_AACKeyboard].elementHelp["numbersModeButton"] =
+    tr("Show the number keyboard.");
+
+m_helpRegistry[Screen_AACKeyboard].elementHelp["symbolsModeButton"] =
+    tr("Show the symbol keyboard.");
+
+m_helpRegistry[Screen_AACKeyboard].elementHelp["gridModeButton"] =
+    tr("Show the symbol grid.");
+
+m_helpRegistry[Screen_AACKeyboard].elementHelp["predictiveStrip"] =
+    tr("Word predictions. Use arrow keys to choose a suggestion.");
+
 m_helpRegistry[Screen_AACKeyboard].elementHelp["key_a"] =
     tr("Letter A.");
 
@@ -1270,8 +1295,18 @@ connect(m_settingsScreen, &AACSettingsScreen::sipPuffSettingsRequested,
                         m_aac->setModes(modes);
                     });
 
-            m_stack->push(screen);
+            openOnTop(screen);
         });
+
+// The sip and puff sliders save as they move, so someone could shut themselves out
+m_strengthGuard = new AACStrengthGuard(m_aac, this);
+m_strengthGuard->inSettings = [this]() {
+    QWidget* now = m_stack->currentWidget();
+    return now == m_settingsScreen || qobject_cast<AACSipPuffConfigScreen*>(now);
+};
+m_strengthGuard->canAsk = [this]() { return !m_typingIn; };
+connect(m_strengthGuard, &AACStrengthGuard::ask, this, &AACMainWindow::openOnTop);
+
 connect(m_settingsScreen, &AACSettingsScreen::backRequested,
         this, &AACMainWindow::backFromSettings);
 connect(m_settingsScreen, &AACSettingsScreen::speechSettingsRequested,

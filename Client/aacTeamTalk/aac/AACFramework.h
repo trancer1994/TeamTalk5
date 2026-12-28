@@ -46,6 +46,7 @@ enum class SpeechPriority {
     System,     // connect, reconnect, join/leave
     Confirm,    // says that something the person chose is happening
     User,       // user text, predictions
+    Navigation, // moving around, and help. Never talks over a message or connection news
     Preview,    // what an item would say, before it is chosen
     Ambient     // hints, onboarding
 };
@@ -83,6 +84,10 @@ public:
     virtual QList<QWidget*> primaryWidgets() const = 0;
     virtual QLayout* rootLayout() const = 0;
     virtual QWidget* predictiveStripContainer() const = 0;
+
+    // Help for the whole screen, and for one control by its object name
+    virtual QString screenLevelHelp() const = 0;
+    virtual QString contextualHelpForElement(const QString& id) const = 0;
 };
 enum class SipPuffTransport {
     None,

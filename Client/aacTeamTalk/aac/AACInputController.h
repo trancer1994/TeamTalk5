@@ -124,6 +124,13 @@ public:
     void handleCancel();        // the same as Escape
     void handleEmergencyStop(); // stops dwell, scanning and speech
 
+    // What a sip or puff does is the person's choice
+    void handleMappedSip();
+    void handleMappedPuff();
+    // A screen can use sips and puffs itself while it is open, whatever that choice is.
+    // It returns false for one it does not want.
+    void letTakeSipAndPuff(QObject* screen, const std::function<bool(bool puff)>& take);
+
     // Fixed meanings, for a device that doesn't use the person's sip and puff settings
     void handleSip();
     void handlePuff();
@@ -144,6 +151,10 @@ void dwellProgressChanged(QWidget* target, float progress);
 
 private:
     AACAccessibilityManager* m_accessibility = nullptr;
+
+    bool screenTakes(bool puff);
+    QPointer<QObject> m_sipPuffScreen;
+    std::function<bool(bool puff)> m_takeSipPuff;
 
     // Qt timers wrap core clock
     QTimer m_dwellTimer;

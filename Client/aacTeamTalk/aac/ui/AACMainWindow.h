@@ -15,6 +15,7 @@ class AACEarconRouter;
 class AACConversationRecorderViewer;
 class AACScreenBase;
 class AACScreenAdapter;
+class AACStrengthGuard;
 class AACFramework;
 class AACAccessibilityManager;
 class SipPuffManager;
@@ -128,6 +129,9 @@ void recordSpokenMessage(const AACMessage& msg, bool heardInChannel);
     bool typeInField(const std::function<void(AACTextField*)>& change);
     QPointer<AACTextField> m_typingIn;
     QString m_typingTitle;
+
+    // Asks "Keep this setting?" after the sip and puff strengths change
+    AACStrengthGuard* m_strengthGuard = nullptr;
 
     // Core services
     AACFramework*            m_framework = nullptr;

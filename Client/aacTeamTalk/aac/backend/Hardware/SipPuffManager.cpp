@@ -142,20 +142,7 @@ void SipPuffManager::handleRawSip(int value)
         return;
 
     // Mapping logic (#4)
-    switch (modes.sipPuffMapping) {
-        case SipPuffMapping::SipNext_PuffActivate:
-            m_controller->handleNext();
-            break;
-        case SipPuffMapping::SipActivate_PuffCancel:
-            m_controller->handleActivate();
-            break;
-        case SipPuffMapping::SipNext_PuffCancel:
-            m_controller->handleNext();
-            break;
-        case SipPuffMapping::SipActivate_PuffActivate:
-            m_controller->handleActivate();
-            break;
-    }
+    m_controller->handleMappedSip();
 }
 
 void SipPuffManager::handleRawPuff(int value)
@@ -169,20 +156,7 @@ void SipPuffManager::handleRawPuff(int value)
         return;
 
     // Mapping logic (#4)
-    switch (modes.sipPuffMapping) {
-        case SipPuffMapping::SipNext_PuffActivate:
-            m_controller->handleActivate();
-            break;
-        case SipPuffMapping::SipActivate_PuffCancel:
-            m_controller->handleCancel();
-            break;
-        case SipPuffMapping::SipNext_PuffCancel:
-            m_controller->handleCancel();
-            break;
-        case SipPuffMapping::SipActivate_PuffActivate:
-            m_controller->handleActivate();
-            break;
-    }
+    m_controller->handleMappedPuff();
 }
 
 void SipPuffManager::handleRawSipHold(int value)
