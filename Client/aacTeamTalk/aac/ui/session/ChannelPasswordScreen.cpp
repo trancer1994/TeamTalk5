@@ -58,7 +58,7 @@ void ChannelPasswordScreen::setChannel(const QString& id)
 
 QString ChannelPasswordScreen::contextualHelp() const
 {
-    return tr("ChannelPassword. "
+    return tr("Channel password. "
                "Type the password and press Enter. "
                "Press Escape to go back.");
 }

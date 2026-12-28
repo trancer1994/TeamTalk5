@@ -28,6 +28,7 @@ public:
     QList<QWidget*> interactiveWidgets() const override;
     QList<QWidget*> primaryWidgets() const override;
     QString contextualHelp() const override;
+    QString shortHelp() const override;
 
     // Opens the save screen for the recording, or for one event's part of it
     void saveRecording(int event = -1);

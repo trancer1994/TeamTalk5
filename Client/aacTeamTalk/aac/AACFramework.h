@@ -167,6 +167,8 @@ bool switchControlScanning = false;
 bool autoReconnect = false;
 bool speakIncomingMessages = true;
     bool speakIntoChannel  = false; // Speak is also heard by everybody in the channel
+    static constexpr int TransmitModes = 4; // see BackendAdapter::AACTransmitMode
+    int transmitMode       = 0;     // Toggle transmit, so the microphone starts off
 bool helpMode = false;
 
     // Timing

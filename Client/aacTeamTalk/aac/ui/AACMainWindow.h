@@ -83,6 +83,9 @@ Screen_QRScanner,
 protected:
     void closeEvent(QCloseEvent* event) override;
     void keyPressEvent(QKeyEvent* e) override;
+    void useSavedTransmitMode();
+    bool m_transmitModeUsed = false; // since the app started
+    bool nativeEvent(const QByteArray& type, void* message, qintptr* result) override;
 
 private:
 void applyHighContrast(bool on);
@@ -188,7 +191,8 @@ AACInput m_lastUsedAACInput = AACInput::Keyboard;
     AACSetupConfig m_pendingSetup;
 
 void initHelpRegistry();
-void speakContextualHelp(const QString& name = QString()); // name: the control's, said first
+// arrived: AAC focus has just moved to a control, whose name is said first. Otherwise the person asked.
+void speakContextualHelp(const QString& name = QString(), bool arrived = false);
     void giveControlsToFocus(QWidget* screen);
 bool m_skipNextContextualHelp = false;
 

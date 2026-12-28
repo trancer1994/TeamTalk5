@@ -277,8 +277,16 @@ m_outerLayout = new QVBoxLayout(this);
 m_outerLayout->addWidget(m_tabs);
 showRecipient();
 }
+QString AACMainScreen::shortHelp() const
+{
+    return m_tabs->currentIndex() == 1 ? m_historyViewer->shortHelp() : QString();
+}
+
 QString AACMainScreen::contextualHelp() const
 {
+    if (m_tabs->currentIndex() == 1)
+        return m_historyViewer->contextualHelp();
+
     const TypingMethod tm = m_aac->setup().typingMethod;
 
     switch (tm) {
@@ -289,6 +297,7 @@ QString AACMainScreen::contextualHelp() const
             "Press F4 to open the keyboard. "
             "Use the prediction bar for word suggestions. "
             "Press F6 to speak your message. "
+            "Press F7 to clear your message. "
             "Press Escape to go back."
         );
 
@@ -296,8 +305,8 @@ QString AACMainScreen::contextualHelp() const
         return tr(
             "Compose your AAC message using the symbol grid. "
             "Press F5 to open the symbol grid. "
-            "Use the curated symbols for quick expressions. "
             "Press F6 to speak your message. "
+            "Press F7 to clear your message. "
             "Press Escape to go back."
         );
 
@@ -307,6 +316,7 @@ QString AACMainScreen::contextualHelp() const
             "Press F4 for keyboard, F5 for symbols. "
             "Use the prediction bar for word suggestions. "
             "Press F6 to speak your message. "
+            "Press F7 to clear your message. "
             "Press Escape to go back."
         );
     }

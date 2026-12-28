@@ -422,8 +422,30 @@ QList<QWidget*> AACSaveScreen::primaryWidgets() const
     return interactiveWidgets();
 }
 
+QString AACSaveScreen::shortHelp() const
+{
+    if (m_keep && !m_keep->isHidden())
+        return tr("Delete this recording? It cannot be brought back.");
+    if (m_busy || m_done)
+        return m_status->text();
+    return tr("Press Save, or change the name or place first.");
+}
+
+// What can be done here changes while it saves, afterwards, and while it asks about deleting
 QString AACSaveScreen::contextualHelp() const
 {
+    if (m_keep && !m_keep->isHidden())
+        return shortHelp() + QLatin1Char(' ')
+            + tr("Choose No, keep it, or Yes, delete it. "
+                 "Press Escape to go back without deleting it.");
+    if (m_busy || m_done) {
+        QString now = m_status->text();
+        if (!now.endsWith(QLatin1Char('.')))
+            now += QLatin1Char('.');
+        return now + QLatin1Char(' ')
+            + (m_busy ? tr("You can go back when it is saved.")
+                      : tr("Choose Done, or press Escape, to go back."));
+    }
     return tr("The name and place are already filled in, so you can press Save now. "
               "You can also change the name, the kind of file, or where it goes. "
               "Another file is never replaced. Press Escape to go back.");

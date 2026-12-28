@@ -124,6 +124,7 @@ QString AACSymbolGridScreen::contextualHelp() const
     return tr("Symbols. Choose a symbol to add it to your message. "
                "Press F4 for Keyboard. "
                "Your message is above the symbols. Press it, or F6, to speak it. "
+               "Press F7 to clear your message. "
                "Press Delete to take away the last symbol. "
                "In a topic, Back or Escape goes to the topics. "
                "Press Escape to go back.");

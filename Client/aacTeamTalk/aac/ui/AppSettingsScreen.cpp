@@ -150,9 +150,20 @@ AppSettingsScreen::AppSettingsScreen(AACAccessibilityManager* aac, QWidget* pare
     showToggles();
 }
 
+// Theme and Language can go in both helps when they do something
+QString AppSettingsScreen::shortHelp() const
+{
+    return tr("App settings. Change your nickname, reconnecting and Help Mode. Press Save when done.");
+}
+
 QString AppSettingsScreen::contextualHelp() const
 {
-    return tr("AppSettings. "
+    return tr("App Settings. "
+               "Write your nickname, and press Save to keep it. "
+               "Reconnect automatically, and Speak help when entering screens, "
+               "work as soon as you turn them on or off. "
+               "Press F1 for AAC Settings. "
+               "Press F2 for Speech Settings. "
                "Press Escape to go back.");
 }
 

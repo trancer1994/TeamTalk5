@@ -259,6 +259,12 @@ QList<QWidget*> AACMessageHistoryViewer::primaryWidgets() const
     return out;
 }
 
+QString AACMessageHistoryViewer::shortHelp() const
+{
+    return m_items.isEmpty() ? tr("History. No messages yet.")
+                             : tr("History. Up and Down go from message to message. Press Enter to hear one.");
+}
+
 QString AACMessageHistoryViewer::contextualHelp() const
 {
     return tr(

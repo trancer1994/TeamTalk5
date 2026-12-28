@@ -101,6 +101,9 @@ public:
     void setIdentityNotes(const QString &notes);
     QString identityNotes() const;
 
+signals:
+    void notesEdited();
+
 private:
     AACAccessibilityManager *m_aac = nullptr;
     QLabel    *m_voiceNameLabel = nullptr;

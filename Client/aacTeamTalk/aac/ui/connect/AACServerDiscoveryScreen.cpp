@@ -126,6 +126,14 @@ AACServerDiscoveryScreen::AACServerDiscoveryScreen(AACAccessibilityManager* aac,
     showList(false);
 }
 
+QString AACServerDiscoveryScreen::shortHelp() const
+{
+    if (!m_showingList)
+        return QString();
+    return m_removing ? contextualHelp()
+                      : tr("Choose a server. Use Up and Down to move through the list.");
+}
+
 QString AACServerDiscoveryScreen::contextualHelp() const
 {
     if (m_showingList && m_removing)
@@ -162,7 +170,7 @@ QString AACServerDiscoveryScreen::contextualHelp() const
               "Press F1 for AAC Settings. "
               "Press F2 for Speech Settings. "
               "Press F3 for App Settings. "
-              "Press F12 for help.");
+              "Press Shift F12 for help.");
 }
 
 // What is not in use is hidden, so AACFocus and scanning never stop on it

@@ -32,6 +32,7 @@ public:
     QList<QWidget*> interactiveWidgets() const override;
     QList<QWidget*> primaryWidgets() const override;
     QString contextualHelp() const override;
+    QString shortHelp() const override;
 
     // Goes to the newest message, or says that there are none. Call it when the history opens.
     void jumpToLastEvent();

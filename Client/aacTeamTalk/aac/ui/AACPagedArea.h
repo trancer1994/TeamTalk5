@@ -67,6 +67,8 @@ private:
     AACKeyButton* m_down = nullptr;
     QVector<QPointer<QBoxLayout>> m_rows;
     QVector<int> m_tops{0};
+    QVector<QRect> m_places; // where everything was after the last arrange()
+    int m_unchanged = 0;     // how many times in a row nothing moved
     int m_part = 0;
     int m_wheel = 0;
     QPointer<QWidget> m_filler;

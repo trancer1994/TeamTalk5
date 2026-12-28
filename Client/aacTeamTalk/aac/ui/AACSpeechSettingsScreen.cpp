@@ -110,6 +110,7 @@ m_notesEdit->setFixedHeight(80);
     form->addRow(tr("Regional:"),m_regionalLabel);
     layout->addLayout(form);
     addNamed(layout, m_aac, tr("Notes"), m_notesEdit);
+    connect(m_notesEdit, &AACTextField::textEdited, this, &AACSpeechIdentityBlock::notesEdited);
 }
 
 void AACSpeechIdentityBlock::setCurrentVoiceInfo(const QString &name,
@@ -1171,13 +1172,21 @@ void AACSpeechSettingsScreen::setupUi()
 QString AACSpeechSettingsScreen::contextualHelp() const
 {
     return tr("Speech Settings. "
+               "Choose a voice, where speech plays, and its rate, pitch and volume. "
+               "Press Preview to hear it. "
+               "Choose Speak as you type, turn Fatigue mode on or off, "
+               "write how words should sound, and keep notes. "
+               "Changes to these are kept straight away. "
                "Press F1 for AAC Settings. "
+               "Press F3 for App Settings. "
                "Press Escape to go back.");
 }
 void AACSpeechSettingsScreen::connectSignals()
 {
     connect(m_aac->speechEngine(), &AACSpeechEngine::stateChanged,
             this, &AACSpeechSettingsScreen::onTtsStateChanged);
+    connect(m_identityBlock, &AACSpeechIdentityBlock::notesEdited,
+            this, &AACSpeechSettingsScreen::saveSoon);
     connect(m_presetsBlock, &AACSpeechPresetsBlock::presetChanged,
             this, &AACSpeechSettingsScreen::onPresetChanged);
     connect(m_voiceBlock, &AACSpeechVoiceBlock::voiceChanged,
@@ -1480,6 +1489,8 @@ void AACSpeechSettingsScreen::loadSettings()
     s.endArray();
     m_pronunciationBlock->setEntries(pronunciations);
 
+    m_identityBlock->setIdentityNotes(s.value("identityNotes").toString());
+
     m_voiceHistory = s.value("voiceHistory").toStringList();
     m_lockEnabled  = s.value("lockEnabled", false).toBool();
     m_lockMinutes  = s.value("lockMinutes", 0).toInt();
@@ -1521,6 +1532,8 @@ void AACSpeechSettingsScreen::saveSettings() const
         s.setValue("sound", pronunciations.at(i).second);
     }
     s.endArray();
+
+    s.setValue("identityNotes", m_identityBlock->identityNotes());
 
     s.setValue("voiceHistory", m_voiceHistory);
     s.setValue("lockEnabled", m_lockEnabled);

@@ -23,6 +23,7 @@ public:
                                QWidget* parent = nullptr);
 
     QString contextualHelp() const override;
+    QString shortHelp() const override;
     QLayout* rootLayout() const override; // the labels too, so that Large targets enlarges them
     bool goBack() override { emit backRequested(); return true; }
 

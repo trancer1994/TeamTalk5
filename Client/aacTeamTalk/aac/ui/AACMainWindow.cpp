@@ -45,6 +45,15 @@
 #include <QFile>
 #include <QTimer>
 
+#include <utility>
+
+#ifdef Q_OS_WIN
+#ifndef NOMINMAX
+#define NOMINMAX
+#endif
+#include <windows.h>
+#endif
+
 AACMainWindow::AACMainWindow(AACFramework* framework,
                        BackendAdapter* backend,
                        AACServerDiscovery* discovery,
@@ -70,7 +79,7 @@ AACMainWindow::AACMainWindow(AACFramework* framework,
         if (m_aac->modes().helpMode && !m_skipNextContextualHelp) {
             // Help is not spoken in fatigue mode, so the name is said on its own
             const bool together = m_aac->speechEngine() && !m_aac->modes().fatigueMode;
-            speakContextualHelp(together ? m_aac->speechEngine()->takeFocusName() : QString());
+            speakContextualHelp(together ? m_aac->speechEngine()->takeFocusName() : QString(), true);
         }
     });
 
@@ -434,7 +443,7 @@ void AACMainWindow::initHelpRegistry()
 
     // Connection Hub
     m_helpRegistry[Screen_ConnectionHub].screenHelp =
-        tr("Connect to a server. Choose LAN, public, recent, join code, or scan a QR code.");
+        tr("Connect to a server. Choose LAN, public, join code, or scan a QR code.");
 
     // Server Discovery
     m_helpRegistry[Screen_AACServerDiscovery].screenHelp =
@@ -461,7 +470,7 @@ void AACMainWindow::initHelpRegistry()
         tr("You are in a channel. Press F8 to talk, or use AAC to communicate.");
 
 m_helpRegistry[Screen_InChannel].elementHelp["messageLog"] =
-    tr("Shows recent messages. Press F6 to focus the log.");
+    tr("Shows recent messages. Up and Down go from message to message.");
 
 m_helpRegistry[Screen_InChannel].elementHelp["historyButton"] =
     tr("Open the conversation history screen.");
@@ -644,21 +653,10 @@ connect(m_connectionHubScreen, &ConnectionHubScreen::publicServersRequested,
     m_AACServerDiscoveryScreen->openList(ServerListKind::Public);
 });
 
-connect(m_connectionHubScreen, &ConnectionHubScreen::recentServersRequested,
-        this, [this]() {
-    showScreen(Screen_AACServerDiscovery);
-    m_AACServerDiscoveryScreen->openList(ServerListKind::Recent);
-});
-
 connect(m_connectionHubScreen, &ConnectionHubScreen::joinCodeRequested,
         this, [this]() {
     showScreen(Screen_Connect);
     m_ConnectScreen->requestJoinCode();
-});
-
-connect(m_connectionHubScreen, &ConnectionHubScreen::deepLinkRequested,
-        this, [this]() {
-    showScreen(Screen_AACServerDiscovery);
 });
 
 // QR scanning still bypasses discovery
@@ -1067,6 +1065,7 @@ connect(m_backend, &BackendAdapter::channelJoined,
     const QString name = m_backend->channelName(id.toInt());
     m_inChannelScreen->setChannelName(name);
     m_inChannelScreen->sendToChannel();
+    useSavedTransmitMode();
 
     const AACModeFlags modes = m_aac->modes();
 
@@ -1079,6 +1078,9 @@ connect(m_backend, &BackendAdapter::channelJoined,
         if (m_backend->transmitEnabled())
             joined = tr("%1 Transmit on").arg(joined);
         m_aac->speechEngine()->speakNotification(joined, SpeechPriority::System);
+    } else if (m_aac->speechEngine() && m_backend->transmitEnabled()) {
+        // Shorter, but nobody may be heard without knowing it
+        m_aac->speechEngine()->speakNotification(tr("Transmit on"), SpeechPriority::System);
     }
 
     // Start with who is here. The AAC keyboard opens when somebody chooses to write.
@@ -1352,6 +1354,7 @@ connect(m_aacSymbolGridScreen, &AACSymbolGridScreen::symbolActivated,
     if (m_earcons) m_earcons->confirm();
         auto mode = static_cast<BackendAdapter::AACTransmitMode>(modeIndex);
 
+        m_transmitModeUsed = true;
         m_backend->setTransmitMode(mode);
         m_inChannelScreen->setTransmitModeLabel(mode);
     });
@@ -1503,19 +1506,19 @@ void AACMainWindow::applyInitialFocus(ScreenId id)
 {
     Q_UNUSED(id);
 
-    if (auto* aacScreen = currentAACScreen()) {
+    // The screen made itself the active one when it opened, see AACScreenBase
+    if (currentAACScreen()) {
 if (m_skipNextContextualHelp) {
     m_skipNextContextualHelp = false;
     return;
 }
-        m_aac->setActiveScreen(aacScreen);
         if (m_earcons)
             m_earcons->focusInit();
 
 AACModeFlags modes = m_aac->modes();
 // If a control got AAC focus, its help has already been spoken
 if (modes.helpMode && !m_aac->focusManager()->current()) {
-    speakContextualHelp();
+    speakContextualHelp(QString(), true);
 }
     }
 }
@@ -1539,6 +1542,42 @@ void AACMainWindow::closeEvent(QCloseEvent* event)
     m_backend->shutdown();
     QMainWindow::closeEvent(event);
 }
+// When F10 is let go, Windows opens the menu of the window. Nobody is told, and the next keys
+// go to that menu, so Shift+F10 would seem to stop the app.
+bool AACMainWindow::nativeEvent(const QByteArray& type, void* message, qintptr* result)
+{
+#ifdef Q_OS_WIN
+    const MSG* msg = static_cast<MSG*>(message);
+    // Windows takes Shift+F10 as asking for a context menu, so Qt never tells anybody about the
+    // key. In a channel it says the transmit status instead.
+    if (msg->message == WM_SYSKEYDOWN && msg->wParam == VK_F10
+        && m_stack->currentWidget() == m_inChannelScreen
+        && GetKeyState(VK_SHIFT) < 0 && GetKeyState(VK_CONTROL) >= 0 && GetKeyState(VK_MENU) >= 0) {
+        const bool held = msg->lParam & (1 << 30);
+        QKeyEvent press(QEvent::KeyPress, Qt::Key_F10, Qt::ShiftModifier, QString(), held);
+        QCoreApplication::sendEvent(this, &press);
+        *result = 0;
+        return true;
+    }
+    if (msg->message == WM_SYSKEYUP && msg->wParam == VK_F10) {
+        *result = 0;
+        return true;
+    }
+#endif
+    return QMainWindow::nativeEvent(type, message, result);
+}
+
+// The one from last time starts in the first channel. Any sooner, and it would say "Transmit on"
+// before there is anybody to hear them, or that the microphone does not work before it is open.
+void AACMainWindow::useSavedTransmitMode()
+{
+    if (std::exchange(m_transmitModeUsed, true))
+        return;
+    const auto mode = static_cast<BackendAdapter::AACTransmitMode>(m_aac->modes().transmitMode);
+    if (mode != m_backend->transmitMode())
+        m_backend->setTransmitMode(mode);
+}
+
 void AACMainWindow::keyPressEvent(QKeyEvent* e)
 {
     const AACModeFlags modes = m_aac->modes();
@@ -1594,6 +1633,36 @@ void AACMainWindow::keyPressEvent(QKeyEvent* e)
         return;
     }
 
+    // Shift, Control and Alt on their own close nothing. Shift comes before Shift+F12, and
+    // Control is how many people quieten a screen reader.
+    if (e->key() == Qt::Key_Shift || e->key() == Qt::Key_Control || e->key() == Qt::Key_Alt
+        || e->key() == Qt::Key_AltGr || e->key() == Qt::Key_Meta)
+        return;
+
+    // Help comes before the panels, so that they have help too
+    //
+    // ────────────────────────────────────────────────
+    //  CONTEXTUAL HELP (Shift + F12)
+    // ────────────────────────────────────────────────
+    //
+    if (e->key() == Qt::Key_F12 && (e->modifiers() & Qt::ShiftModifier)) {
+        if (m_earcons) m_earcons->navForward();
+        hapticNav();
+        speakNav(tr("Help"));
+        speakContextualHelp();
+        return;
+    }
+
+    // Who is here, who is speaking and so on. These leave an open panel alone too.
+    if (e->modifiers() == Qt::ShiftModifier && m_stack->currentWidget() == m_inChannelScreen) {
+        if (e->isAutoRepeat() && e->key() >= Qt::Key_F1 && e->key() <= Qt::Key_F12)
+            return;
+        if (m_inChannelScreen->speakStatus(e->key())) {
+            hapticNav();
+            return;
+        }
+    }
+
 // Close InChannelScreen modals first
 if (auto* scr = qobject_cast<InChannelScreen*>(m_stack->currentWidget())) {
     if (scr->isHistoryOpen()) {
@@ -1645,19 +1714,6 @@ if (auto* scr = qobject_cast<InChannelScreen*>(m_stack->currentWidget())) {
         if (m_earcons) m_earcons->navBack();
         hapticNav();
         speakNav(tr("Back"));
-        return;
-    }
-
-    //
-    // ────────────────────────────────────────────────
-    //  CONTEXTUAL HELP (Shift + F12)
-    // ────────────────────────────────────────────────
-    //
-    if (e->key() == Qt::Key_F12 && (e->modifiers() & Qt::ShiftModifier)) {
-        if (m_earcons) m_earcons->navForward();
-        hapticNav();
-        speakNav(tr("Help"));
-        speakContextualHelp();
         return;
     }
 
@@ -1820,12 +1876,38 @@ if (auto* scr = qobject_cast<InChannelScreen*>(m_stack->currentWidget())) {
     //
     QMainWindow::keyPressEvent(e);
 }
-void AACMainWindow::speakContextualHelp(const QString& name)
+void AACMainWindow::speakContextualHelp(const QString& name, bool arrived)
 {
     if (!m_aac || !m_aac->speechEngine())
         return;
 
-    AACModeFlags modes = m_aac->modes();
+    // In fatigue mode help is only said when they ask for it
+    const bool quiet = arrived && m_aac->modes().fatigueMode;
+    // Then it is short: what the control does, or else what the screen is for
+    const bool brief = !arrived && m_aac->modes().fatigueMode;
+
+    // The keyboard is not an AACScreenAdapter, so its help is found here
+    const bool onKeyboard = m_aacKeyboardScreen && m_stack->currentWidget() == m_aacKeyboardScreen;
+    QString keyboardHelp;
+    if (onKeyboard) {
+        const QWidget* key = m_aac->focusManager()->current();
+        const QString keyId = key ? key->objectName() : QString();
+        keyboardHelp = m_helpRegistry[Screen_AACKeyboard].elementHelp.value(keyId);
+        if (brief) {
+            if (keyboardHelp.isEmpty() || keyId.startsWith(QLatin1String("key_")))
+                keyboardHelp = m_helpRegistry[Screen_AACKeyboard].screenHelp;
+        } else if (!arrived) {
+            // They asked, so say what this key does and then how the keyboard works
+            if (!keyboardHelp.isEmpty())
+                keyboardHelp += QLatin1Char(' ');
+            keyboardHelp += m_aacKeyboardScreen->contextualHelp();
+        } else if (keyboardHelp.isEmpty() || keyId.startsWith(QLatin1String("key_"))) {
+            // The keys for writing stay quiet when they are reached, or nobody could write
+            if (!name.isEmpty())
+                m_aac->speechEngine()->speakNotification(name, SpeechPriority::Navigation);
+            return;
+        }
+    }
 
     // Optional: help earcon
     if (m_earcons)
@@ -1834,6 +1916,14 @@ void AACMainWindow::speakContextualHelp(const QString& name)
     // Optional: help haptic
     if (m_aac->feedbackEngine())
         m_aac->feedbackEngine()->hapticSoft();
+
+    if (onKeyboard) {
+        if (!name.isEmpty())
+            keyboardHelp = name + QStringLiteral(". ") + keyboardHelp;
+        if (!quiet)
+            m_aac->speechEngine()->speakNotification(keyboardHelp, SpeechPriority::Navigation);
+        return;
+    }
 
     auto* screen = currentAACScreen();
     if (!screen) {
@@ -1850,35 +1940,45 @@ void AACMainWindow::speakContextualHelp(const QString& name)
     if (QWidget* f = m_aac->focusManager()->current())
         focusId = f->objectName();
 
-    QString text;
-
-    // 1. Screen override: element-level
-    text = screen->contextualHelpForElement(focusId);
-
-    // 2. Registry: element-level
+    // The control: the screen's own words, or else the registry's
+    QString text = screen->contextualHelpForElement(focusId);
     if (text.isEmpty())
         text = m_helpRegistry[id].elementHelp.value(focusId);
 
-    // 3. Screen override: screen-level
-    if (text.isEmpty())
-        text = screen->screenLevelHelp();
+    // The screen: all of its help if they asked, or something short when they have just arrived,
+    // because in Help Mode it is heard at every control
+    QString about;
+    auto* base = qobject_cast<AACScreenBase*>(m_stack->currentWidget());
+    if (!arrived && base)
+        about = brief ? base->shortHelp() : base->contextualHelp();
+    if (about.isEmpty())
+        about = screen->screenLevelHelp();
+    if (about.isEmpty())
+        about = m_helpRegistry[id].screenHelp;
+    if (brief && about.isEmpty() && base)
+        about = base->contextualHelp(); // it has nothing shorter
+    if (brief && !text.isEmpty())
+        about.clear();
 
-    // 4. Registry: screen-level
-    if (text.isEmpty())
-        text = m_helpRegistry[id].screenHelp;
-
-    // 5. Fallback
-    if (text.isEmpty())
-        text = tr("Help not available for this screen.");
-
-    if (!name.isEmpty())
-        text = name + QStringLiteral(". ") + text;
+    if (arrived) {
+        if (text.isEmpty())
+            text = about;
+        if (!name.isEmpty())
+            text = text.isEmpty() ? name : name + QStringLiteral(". ") + text;
+        if (text.isEmpty())
+            return;
+    } else {
+        if (about.isEmpty() && text.isEmpty())
+            about = tr("Help not available for this screen.");
+        if (!text.isEmpty() && !about.isEmpty())
+            text += QLatin1Char(' ');
+        text += about;
+    }
 
     // Suppress prediction speech
     m_aac->predictionEngine()->suspendForNavigation();
 
-    // Fatigue-aware speech
-    if (!modes.fatigueMode) {
+    if (!quiet) {
         m_aac->speechEngine()->speakNotification(
             text,
             SpeechPriority::Navigation

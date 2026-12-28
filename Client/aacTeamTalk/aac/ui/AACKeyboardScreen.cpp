@@ -327,9 +327,10 @@ connect(m_inputController, &AACInputController::activationRequested,
 
 QString AACKeyboardScreen::contextualHelp() const
 {
-    return tr("AACKeyboard. "
+    return tr("Keyboard. "
                "Type to enter text. "
                "Press F6 to speak your message. "
+               "Press F7 to clear your message. "
                "Press Escape to go back.");
 }
 AACKeyboardScreen::~AACKeyboardScreen() = default;

@@ -24,7 +24,9 @@ public:
 
     // Help system (override in derived screens)
     QString screenLevelHelp() const override { return QString(); }
-    virtual QString contextualHelp() const { return tr("Help not available for this screen."); }
+    virtual QString contextualHelp() const { return QString(); } // empty: it has none
+    // For fatigue mode. Empty: the main window has its short help, and it is right for all it shows.
+    virtual QString shortHelp() const { return QString(); }
     QString contextualHelpForElement(const QString& id) const override {
         Q_UNUSED(id);
         return QString();

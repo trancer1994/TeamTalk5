@@ -53,7 +53,7 @@ void ChannelListScreen::refresh()
 
 QString ChannelListScreen::contextualHelp() const
 {
-    return tr("ChannelList. "
+    return tr("Channels. "
                "Use the arrow keys to choose a channel. "
                "Press Enter to join. "
                "Press F5 to refresh. "

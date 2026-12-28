@@ -46,6 +46,7 @@ public:
     QList<QWidget*> interactiveWidgets() const override;
     QList<QWidget*> primaryWidgets() const override;
     QString contextualHelp() const override;
+    QString shortHelp() const override;
 
     struct Place {
         QString name;

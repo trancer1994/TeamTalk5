@@ -544,6 +544,13 @@ QList<QWidget*> AACConversationRecorderViewer::primaryWidgets() const
     return interactiveWidgets();
 }
 
+QString AACConversationRecorderViewer::shortHelp() const
+{
+    return m_recorder->isRecording()
+        ? tr("Recorder. It is recording. Turn Recording off to stop and save it.")
+        : tr("Recorder. Turn Recording on to record everybody in the channel. Press an event for its details.");
+}
+
 QString AACConversationRecorderViewer::contextualHelp() const
 {
     return tr(

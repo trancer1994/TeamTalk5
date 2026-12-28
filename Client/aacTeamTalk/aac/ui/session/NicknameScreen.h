@@ -10,6 +10,9 @@ class NicknameScreen : public AACScreenBase
 public:
     explicit NicknameScreen(AACAccessibilityManager* aac, QWidget* parent = nullptr);
 
+    QString contextualHelp() const override;
+    bool goBack() override { emit cancelled(); return true; }
+
 signals:
     void nicknameChosen(const QString& name);
     void cancelled();

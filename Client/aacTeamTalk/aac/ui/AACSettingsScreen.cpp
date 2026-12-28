@@ -218,6 +218,10 @@ void AACSettingsScreen::stepPart(int step)
 QString AACSettingsScreen::contextualHelp() const
 {
     return tr("AAC Settings. "
+               "Choose how you control the app, with dwell, scanning, or sip and puff. "
+               "Change large targets, high contrast, the app's sounds, and your transmit mode. "
+               "Presets change several settings at once. "
+               "Changes are kept straight away. "
                "Press F2 for Speech Settings. "
                "Press F3 for App Settings. "
                "Press Escape to go back.");
@@ -926,8 +930,11 @@ connect(m_speakIntoChannel, &AACToggle::toggled, this, &AACSettingsScreen::apply
 
 connect(m_transmitMode, &AACComboBox::currentIndexChanged,
         this, [this](int index) {
-            if (!m_aac)
+            if (!m_aac || m_syncing)
                 return;
+            AACModeFlags m = m_aac->modes();
+            m.transmitMode = index;
+            m_aac->setModes(m);
 
             // Forward to whoever owns the backend (AACMainWindow or controller)
             emit transmitModeChanged(index);
@@ -1016,6 +1023,7 @@ void AACSettingsScreen::onModesChanged(const AACModeFlags& modes)
     m_autoReconnect->setChecked(modes.autoReconnect);
     m_speakIncoming->setChecked(modes.speakIncomingMessages);
     m_speakIntoChannel->setChecked(modes.speakIntoChannel);
+    m_transmitMode->setCurrentIndex(modes.transmitMode);
     m_curatedStripDwell->setChecked(modes.curatedStripDwell);
 
     m_dwellTime->setValue(modes.dwellTimeMs);
@@ -1104,6 +1112,7 @@ void AACSettingsScreen::applyPreset(const AACModeFlags& modes)
     chosen.earconPitch = m_aac->modes().earconPitch;
     // Nor decide who hears them
     chosen.speakIntoChannel = m_aac->modes().speakIntoChannel;
+    chosen.transmitMode = m_aac->modes().transmitMode;
 
     m_aac->setModes(chosen);
     onModesChanged(m_aac->modes());

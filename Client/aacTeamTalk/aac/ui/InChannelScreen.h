@@ -34,6 +34,7 @@ public:
     QWidget* predictiveStripContainer() const override;
 
     QString contextualHelp() const override;
+    QString shortHelp() const override;
 
     void setChannelName(const QString& name);
     // For when the person joins, such as "Anna and Ben are here."
@@ -49,6 +50,9 @@ public:
     void closeHistory();
     bool isSendToPanelOpen() const { return m_sendToPanel->isVisible(); }
     void closeSendToPanel();
+
+    // Says what this key asks for with Shift. False if it is not one of them.
+    bool speakStatus(int key);
 
 signals:
     void leaveChannelRequested();
@@ -74,6 +78,7 @@ public slots:
     // Also for our own messages. The server sends those to the channel back to us.
     void onAACMessageReceived(const AACMessage& msg);
     void setTransmitModeLabel(BackendAdapter::AACTransmitMode mode);
+    static QString transmitModeText(BackendAdapter::AACTransmitMode mode);
 
 private slots:
     void onLeaveClicked();

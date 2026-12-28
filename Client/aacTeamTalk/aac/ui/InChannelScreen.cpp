@@ -42,7 +42,8 @@ m_channelLabel->setAccessibleName(tr("Channel name"));
 m_speakingLabel->setFocusPolicy(Qt::NoFocus);
 m_speakingLabel->setAccessibleName(tr("Speaking status"));
     m_presenceLabel  = new QLabel(tr("Participants: no one here"), this);
-    m_transmitModeLabel = new QLabel(tr("Transmit mode: Toggle transmit"), this);
+    m_transmitModeLabel = new QLabel(transmitModeText(
+        static_cast<BackendAdapter::AACTransmitMode>(m_aac->modes().transmitMode)), this);
 m_transmitModeLabel->setFocusPolicy(Qt::NoFocus);
 m_transmitModeLabel->setAccessibleName(tr("Transmit mode"));
 m_transmitModeLabel->setAccessibleDescription(
@@ -232,6 +233,42 @@ m_rootLayout->addWidget(m_sendToPanel);
     updateSendToButtonLabel();
     updatePresenceSummary();
 }
+// AACMainWindow gets every key press, and gives the ones with Shift to this first
+bool InChannelScreen::speakStatus(int key)
+{
+    QString status;
+    switch (key) {
+    case Qt::Key_F3: // who is here
+        status = m_presenceLabel->text();
+        break;
+    case Qt::Key_F4: { // who is speaking
+        QStringList names;
+        for (int id : std::as_const(m_activeSpeakers))
+            names << m_backend->usernameForId(id);
+        status = names.isEmpty() ? tr("No one is speaking")
+                                 : tr("Active speakers: %1").arg(names.join(", "));
+        break;
+    }
+    case Qt::Key_F6: // messages that have not been read
+        status = m_newMessageCount == 0 ? tr("No unread messages")
+               : m_newMessageCount == 1 ? tr("1 unread message")
+                                        : tr("%1 unread messages").arg(m_newMessageCount);
+        break;
+    case Qt::Key_F10:
+        status = m_transmitStatusLabel->text();
+        break;
+    case Qt::Key_F11:
+        status = m_channelLabel->text();
+        break;
+    default:
+        return false;
+    }
+    // They asked, so it is said in fatigue mode too. The voice is softer then.
+    if (m_aac->speechEngine())
+        m_aac->speechEngine()->speakNotification(status);
+    return true;
+}
+
 void InChannelScreen::keyPressEvent(QKeyEvent* e)
 {
 // ⭐ F2: Speak current recipient
@@ -242,12 +279,6 @@ if (e->key() == Qt::Key_F2) {
             : tr("Sending to %1").arg(m_currentUserRecipient);
         m_aac->speechEngine()->speakNotification(rec);
     }
-    return;
-}
-// ⭐ Shift+F3: Speak presence summary (AAC‑native, avoids global conflict)
-if (e->key() == Qt::Key_F3 && (e->modifiers() & Qt::ShiftModifier)) {
-    if (m_aac && m_aac->speechEngine() && !m_aac->modes().fatigueMode)
-        m_aac->speechEngine()->speakNotification(m_presenceLabel->text());
     return;
 }
     // ⭐ F4: Speak channel status (speaking + transmit + presence)
@@ -262,22 +293,6 @@ if (e->key() == Qt::Key_F3 && (e->modifiers() & Qt::ShiftModifier)) {
         return;
     }
 
-// ⭐ Shift+F4: Speak active speakers
-if (e->key() == Qt::Key_F4 && (e->modifiers() & Qt::ShiftModifier)) {
-    if (m_aac && m_aac->speechEngine() && !m_aac->modes().fatigueMode) {
-        if (m_activeSpeakers.isEmpty()) {
-            m_aac->speechEngine()->speakNotification(tr("No one is speaking"));
-        } else {
-            QStringList names;
-            for (int id : m_activeSpeakers)
-                names << m_backend->usernameForId(id);
-            m_aac->speechEngine()->speakNotification(
-                tr("Active speakers: %1").arg(names.join(", "))
-            );
-        }
-    }
-    return;
-}
     // ⭐ F5: Speak last message without entering the log
     if (e->key() == Qt::Key_F5) {
         if (m_messageLog && m_messageLog->count() > 0 &&
@@ -308,16 +323,6 @@ if (e->key() == Qt::Key_F4 && (e->modifiers() & Qt::ShiftModifier)) {
         }
         return;
     }
-// ⭐ Shift+F6: Speak unread count
-if (e->key() == Qt::Key_F6 && (e->modifiers() & Qt::ShiftModifier)) {
-    if (m_aac && m_aac->speechEngine() && !m_aac->modes().fatigueMode) {
-        QString msg = (m_newMessageCount > 0)
-            ? tr("%1 unread messages").arg(m_newMessageCount)
-            : tr("No unread messages");
-        m_aac->speechEngine()->speakNotification(msg);
-    }
-    return;
-}
 // ⭐ F7: Toggle AACMessageHistoryViewer (AAC‑modal screen)
 if (e->key() == Qt::Key_F7) {
     if (isHistoryOpen()) {
@@ -329,45 +334,36 @@ if (e->key() == Qt::Key_F7) {
     }
     return;
 }
-// ⭐ Shift+F10: Speak transmit status
-if (e->key() == Qt::Key_F10 && (e->modifiers() & Qt::ShiftModifier)) {
-    if (m_aac && m_aac->speechEngine() && !m_aac->modes().fatigueMode) {
-        m_aac->speechEngine()->speakNotification(m_transmitStatusLabel->text());
-    }
-    return;
-}
-// ⭐ Shift+F11: Speak channel name
-if (e->key() == Qt::Key_F11 && (e->modifiers() & Qt::ShiftModifier)) {
-    if (m_aac && m_aac->speechEngine() && !m_aac->modes().fatigueMode) {
-        m_aac->speechEngine()->speakNotification(m_channelLabel->text());
-    }
-    return;
-}
     // Default handling
     QWidget::keyPressEvent(e);
 }
+QString InChannelScreen::shortHelp() const
+{
+    return isHistoryOpen() ? m_historyViewer->shortHelp() : QString();
+}
+
 QString InChannelScreen::contextualHelp() const
 {
+    if (isHistoryOpen())
+        return m_historyViewer->contextualHelp();
+
+    // Only keys that work here. AACMainWindow gets every key press, so not keyPressEvent above.
     return tr(
-        "InChannel. "
+        "Channel. "
         "Choose a person to write them a private message. "
         "Choose the message box to write to the channel. "
-        "Press F2 to speak the current message recipient. "
+        "Press F4 to write with the keyboard, or F5 with symbols. "
+        "Press F6 to speak your message. "
+        "Press F7 to clear your message. "
+        "Press F8, or choose Microphone, to turn your microphone on or off. "
         "Press Shift+F3 to speak who is here. "
-        "Press F4 to speak channel status. "
         "Press Shift+F4 to speak active speakers. "
-        "Press F5 to speak the last message. "
-        "Press F6 to focus the message log. "
         "Press Shift+F6 to speak unread message count. "
-        "Press F7 to toggle conversation history. "
-        "Turn Recording on to record the conversation. Turn it off to stop and save it. "
         "Press Shift+F10 to speak transmit status. "
         "Press Shift+F11 to speak the channel name. "
-        "Press F8, or choose Microphone, to turn your microphone on or off. "
-        "Press F9 to mute or unmute. "
-        "Press F10 to silence speech. "
-        "Press F11 to clear your message. "
-        "Press Escape to leave the channel."
+        "Turn Recording on to record the conversation. Turn it off to stop and save it. "
+        "Choose History to read earlier messages. "
+        "Choose Leave to leave the channel."
     );
 }
 QList<QWidget*> InChannelScreen::interactiveWidgets() const
@@ -561,22 +557,24 @@ QString InChannelScreen::whoIsHere() const
     return tr("%1 and %2 are here.").arg(others.join(", "), last);
 }
 
-void InChannelScreen::setTransmitModeLabel(BackendAdapter::AACTransmitMode mode)
+QString InChannelScreen::transmitModeText(BackendAdapter::AACTransmitMode mode)
 {
     switch (mode) {
-    case BackendAdapter::AACTransmitMode::TapToToggle:
-        m_transmitModeLabel->setText(tr("Transmit mode: Toggle transmit"));
-        break;
     case BackendAdapter::AACTransmitMode::Continuous:
-        m_transmitModeLabel->setText(tr("Transmit mode: Continuous"));
-        break;
+        return tr("Transmit mode: Continuous");
     case BackendAdapter::AACTransmitMode::VoiceActivation:
-        m_transmitModeLabel->setText(tr("Transmit mode: Voice activation"));
-        break;
+        return tr("Transmit mode: Voice activation");
     case BackendAdapter::AACTransmitMode::AutoSilence:
-        m_transmitModeLabel->setText(tr("Transmit mode: Auto‑silence"));
+        return tr("Transmit mode: Auto‑silence");
+    case BackendAdapter::AACTransmitMode::TapToToggle:
         break;
     }
+    return tr("Transmit mode: Toggle transmit");
+}
+
+void InChannelScreen::setTransmitModeLabel(BackendAdapter::AACTransmitMode mode)
+{
+    m_transmitModeLabel->setText(transmitModeText(mode));
     if (m_aac && m_aac->speechEngine() && !m_aac->modes().fatigueMode) {
         // This interrupts the transmit status, so say both
         m_aac->speechEngine()->speakNotification(

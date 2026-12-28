@@ -5,6 +5,7 @@
 #include "AACScreenBase.h"
 #include "AACTextField.h"
 
+#include <QCoreApplication>
 #include <QEvent>
 #include <QGridLayout>
 #include <QMap>
@@ -187,6 +188,14 @@ void AACPagedArea::arrange()
         row->setDirection(narrow ? QBoxLayout::TopToBottom : QBoxLayout::LeftToRight);
     }
 
+    // The innermost first, so that every list knows how tall the things inside it have become
+    const QList<QWidget*> inside = m_page->findChildren<QWidget*>();
+    for (auto it = inside.crbegin(); it != inside.crend(); ++it) {
+        if (QLayout* layout = (*it)->layout())
+            layout->activate();
+    }
+    m_column->invalidate();
+
     const int pageHeight = m_column->hasHeightForWidth()
         ? m_column->totalHeightForWidth(width()) : m_column->totalSizeHint().height();
     const bool fits = pageHeight <= height();
@@ -242,6 +251,18 @@ void AACPagedArea::arrange()
     QWidget* current = m_aac && m_aac->focusManager() ? m_aac->focusManager()->current() : nullptr;
     if (current && m_followFocus)
         showControl(current);
+
+    // invalidate() above asks for all this to be done again. That can be needed a few times, but
+    // once nothing moves any more it has to stop, or it would use up the battery.
+    QVector<QRect> places{QRect(QPoint(), m_page->size())};
+    for (const QWidget* part : inside)
+        places << part->geometry();
+    m_unchanged = places == m_places ? m_unchanged + 1 : 0;
+    m_places = places;
+    if (m_unchanged >= 3) {
+        m_unchanged = 0;
+        QCoreApplication::removePostedEvents(m_page, QEvent::LayoutRequest);
+    }
 }
 
 // Nothing slides. The next part starts where this one ends.

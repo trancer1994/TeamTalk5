@@ -134,6 +134,6 @@ QString ConnectionHubScreen::contextualHelp() const
         "Press F1 for AAC Settings. "
         "Press F2 for Speech Settings. "
         "Press F3 for App Settings. "
-        "Press F12 for help."
+        "Press Shift F12 for help."
     );
 }
