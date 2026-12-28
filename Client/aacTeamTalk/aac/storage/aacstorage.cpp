@@ -1,9 +1,12 @@
 #include "aacstorage.h"
 
+#include <QDir>
 #include <QStandardPaths>
 #include <QFile>
+#include <QJsonArray>
 #include <QJsonDocument>
 #include <QJsonObject>
+#include <QSaveFile>
 
 #include "AACFramework.h"
 
@@ -52,6 +55,137 @@ void AACStorage::saveUserVolume(const QString& userId, int volume)
 {
     m_userVolumes[userId] = volume;
 }
+
+// =====================================================
+//  Servers
+// =====================================================
+
+static const QString PublicFile   = QStringLiteral("public_servers.json");
+static const QString PersonalFile = QStringLiteral("personal_servers.json");
+static const QString LatestFile   = QStringLiteral("latest_servers.json");
+
+static QJsonObject readServerFile(const QString& name)
+{
+    QFile f(QStandardPaths::writableLocation(QStandardPaths::AppDataLocation) + '/' + name);
+    if (!f.open(QIODevice::ReadOnly))
+        return QJsonObject();
+    return QJsonDocument::fromJson(f.readAll()).object();
+}
+
+// The old file stays until the new one is complete, so a list is never half saved
+static void writeServerFile(const QString& name, const QJsonObject& root)
+{
+    const QString dir = QStandardPaths::writableLocation(QStandardPaths::AppDataLocation);
+    QDir().mkpath(dir);
+    QSaveFile f(dir + '/' + name);
+    if (!f.open(QIODevice::WriteOnly)) {
+        qWarning("Could not save %s", qPrintable(name));
+        return;
+    }
+    f.setPermissions(QFileDevice::ReadOwner | QFileDevice::WriteOwner); // it can hold passwords
+    f.write(QJsonDocument(root).toJson(QJsonDocument::Indented));
+    if (!f.commit())
+        qWarning("Could not save %s", qPrintable(name));
+}
+
+static void writeServers(const QString& name, const QList<ServerInfo>& servers)
+{
+    QJsonArray list;
+    for (const ServerInfo& s : servers) {
+        if (!s.isValid())
+            continue;
+        QJsonObject o;
+        o["name"]          = s.name;
+        o["host"]          = s.host;
+        o["tcpPort"]       = s.tcpPort;
+        o["udpPort"]       = s.udpPort;
+        o["encrypted"]     = s.encrypted;
+        o["username"]      = s.username;
+        o["password"]      = s.password;
+        o["nickname"]      = s.nickname;
+        o["statusMessage"] = s.statusMessage;
+        o["channel"]       = s.channel; // without its password
+        o["joinCode"]      = s.joinCode;
+        o["country"]       = s.country;
+        o["motd"]          = s.motd;
+        o["serverName"]    = s.serverName;
+        o["lastSeen"]      = s.lastSeen.toUTC().toString(Qt::ISODateWithMs);
+        list.append(o);
+    }
+    writeServerFile(name, QJsonObject{{"servers", list}});
+}
+
+static QList<ServerInfo> readServers(const QString& name, ServerSource source)
+{
+    QList<ServerInfo> servers;
+    const QJsonArray list = readServerFile(name)["servers"].toArray();
+    for (const QJsonValue& value : list) {
+        const QJsonObject o = value.toObject();
+        ServerInfo s;
+        s.name          = o["name"].toString();
+        s.host          = o["host"].toString();
+        s.tcpPort       = o["tcpPort"].toInt(s.tcpPort);
+        s.udpPort       = o["udpPort"].toInt(s.udpPort);
+        s.encrypted     = o["encrypted"].toBool();
+        s.username      = o["username"].toString();
+        s.password      = o["password"].toString();
+        s.nickname      = o["nickname"].toString();
+        s.statusMessage = o["statusMessage"].toString();
+        s.channel       = o["channel"].toString();
+        s.joinCode      = o["joinCode"].toString();
+        s.country       = o["country"].toString();
+        s.motd          = o["motd"].toString();
+        s.serverName    = o["serverName"].toString();
+        s.lastSeen      = QDateTime::fromString(o["lastSeen"].toString(), Qt::ISODateWithMs);
+        s.source        = source;
+        s.updateId();
+        if (s.isValid())
+            servers.append(s);
+    }
+    return servers;
+}
+
+bool AACStorage::loadPublicCache(QByteArray& xml, QDateTime& saved) const
+{
+    const QJsonObject o = readServerFile(PublicFile);
+    const QByteArray data = QByteArray::fromBase64(o["xml"].toString().toLatin1());
+    const QDateTime when = QDateTime::fromString(o["saved"].toString(), Qt::ISODateWithMs);
+    // If the clock has been put back, the list would look new for far too long
+    if (data.isEmpty() || !when.isValid() || when > QDateTime::currentDateTimeUtc())
+        return false;
+    xml = data;
+    saved = when;
+    return true;
+}
+
+void AACStorage::savePublicCache(const QByteArray& xml, const QDateTime& saved) const
+{
+    writeServerFile(PublicFile, QJsonObject{
+        {"saved", saved.toUTC().toString(Qt::ISODateWithMs)},
+        {"xml", QString::fromLatin1(xml.toBase64())} // exactly as it came
+    });
+}
+
+QList<ServerInfo> AACStorage::loadPersonalServers() const
+{
+    return readServers(PersonalFile, ServerSource::Local);
+}
+
+void AACStorage::savePersonalServers(const QList<ServerInfo>& servers) const
+{
+    writeServers(PersonalFile, servers);
+}
+
+QList<ServerInfo> AACStorage::loadLatestHosts() const
+{
+    return readServers(LatestFile, ServerSource::Latest);
+}
+
+void AACStorage::saveLatestHosts(const QList<ServerInfo>& hosts) const
+{
+    writeServers(LatestFile, hosts);
+}
+
 void AACStorage::hydrate(AACAccessibilityManager& mgr)
 {
     const QJsonObject root = loadJson();

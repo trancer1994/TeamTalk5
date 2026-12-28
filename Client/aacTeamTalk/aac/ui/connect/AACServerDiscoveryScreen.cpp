@@ -10,6 +10,8 @@
 #include <QLocale>
 #include <QVBoxLayout>
 
+#include <utility>
+
 // The public list comes over the internet, and nothing tells us when it can't be reached
 static constexpr int kAnswerMs = 20000;
 
@@ -70,6 +72,10 @@ AACServerDiscoveryScreen::AACServerDiscoveryScreen(AACAccessibilityManager* aac,
     servers->setSpacing(column->spacing());
     column->addWidget(m_serverList);
 
+    m_removeBtn = new AACKeyButton(tr("Remove a server"), aac, this);
+    m_putBackBtn = new AACKeyButton(tr("Put it back"), aac, this);
+    m_area->addRow({m_removeBtn, m_putBackBtn});
+
     m_againBtn = new AACKeyButton(tr("Look again"), aac, this);
     m_manualBtn = new AACKeyButton(tr("Connect manually"), aac, this);
     m_area->addRow({m_againBtn, m_manualBtn});
@@ -90,6 +96,10 @@ AACServerDiscoveryScreen::AACServerDiscoveryScreen(AACAccessibilityManager* aac,
             this, [this]() { emit qrScanRequested(); });
     connect(m_deepLinkBtn, &AACKeyButton::keyActivated,
             this, [this]() { emit deepLinkRequested(); });
+    connect(m_removeBtn, &AACKeyButton::keyActivated,
+            this, [this]() { setRemoving(true); });
+    connect(m_putBackBtn, &AACKeyButton::keyActivated,
+            this, &AACServerDiscoveryScreen::putServerBack);
     connect(m_againBtn, &AACKeyButton::keyActivated, this, [this]() {
         if (m_waiting)
             tell(statusText());
@@ -118,6 +128,20 @@ AACServerDiscoveryScreen::AACServerDiscoveryScreen(AACAccessibilityManager* aac,
 
 QString AACServerDiscoveryScreen::contextualHelp() const
 {
+    if (m_showingList && m_removing)
+        return tr("Choose the server to remove. You can put it back afterwards. "
+                  "Press Escape to keep them all.");
+
+    if (m_showingList && m_removeBtn->isVisibleTo(this))
+        return tr("Choose a server. "
+                  "Use Up and Down to move through the list. "
+                  "Remove a server lets you choose one to take out of the list. "
+                  "Look again gets a new list. "
+                  "Press Escape to go back. "
+                  "Press F1 for AAC Settings. "
+                  "Press F2 for Speech Settings. "
+                  "Press F3 for App Settings.");
+
     if (m_showingList)
         return tr("Choose a server. "
                   "Use Up and Down to move through the list. "
@@ -145,14 +169,31 @@ QString AACServerDiscoveryScreen::contextualHelp() const
 void AACServerDiscoveryScreen::showList(bool list)
 {
     m_showingList = list;
+    if (!list) {
+        const bool names = std::exchange(m_removing, false);
+        m_removed = UnifiedServerEntry();
+        if (names)
+            showServers();
+    }
     for (AACKeyButton* key : {m_lanBtn, m_publicBtn, m_recentBtn, m_joinCodeBtn, m_qrBtn, m_deepLinkBtn})
         key->setVisible(!list);
     m_heading->setVisible(list);
     m_status->setVisible(list);
     m_serverList->setVisible(list && !m_servers.isEmpty());
-    m_againBtn->setVisible(list);
-    m_manualBtn->setVisible(list);
-    m_heading->setText(m_list == ServerListKind::Lan ? tr("Servers on your network")
+    showListKeys();
+}
+
+void AACServerDiscoveryScreen::showListKeys()
+{
+    m_removeBtn->setVisible(m_showingList && !m_removing && m_list == ServerListKind::Recent
+                            && !m_servers.isEmpty());
+    m_putBackBtn->setVisible(m_showingList && !m_removing && !m_removed.host.isEmpty());
+    if (!m_removed.host.isEmpty())
+        m_putBackBtn->setText(tr("Put %1 back").arg(nameOf(m_removed)));
+    m_againBtn->setVisible(m_showingList && !m_removing);
+    m_manualBtn->setVisible(m_showingList && !m_removing);
+    m_heading->setText(m_removing ? tr("Choose a server to remove")
+                     : m_list == ServerListKind::Lan ? tr("Servers on your network")
                      : m_list == ServerListKind::Public ? tr("Public servers")
                      : tr("Recent servers"));
 }
@@ -239,6 +280,7 @@ void AACServerDiscoveryScreen::setServerList(const QVector<UnifiedServerEntry>& 
     showServers();
     showStatus();
     m_serverList->setVisible(m_showingList && !m_servers.isEmpty());
+    showListKeys();
     if (!m_showingList || !isVisible())
         return;
 
@@ -283,8 +325,14 @@ void AACServerDiscoveryScreen::showServers()
         QString name = nameOf(server);
         if (names.value(name) > 1)
             name = tr("%1, %2, port %3").arg(name, server.host, server.port);
+        if (m_removing)
+            name = tr("Remove %1").arg(name);
         auto* key = new AACKeyButton(name, m_aac, m_serverList);
         connect(key, &AACKeyButton::keyActivated, this, [this, server]() {
+            if (m_removing) {
+                removeServer(server);
+                return;
+            }
             m_lastChosen = keyOf(server);
             UnifiedServerEntry chosen = server;
             chosen.name = nameOf(server);
@@ -294,6 +342,69 @@ void AACServerDiscoveryScreen::showServers()
         key->show();
         m_serverKeys << key;
     }
+}
+
+//
+// Removing a recent server
+//
+void AACServerDiscoveryScreen::setRemoving(bool removing)
+{
+    m_removing = removing;
+    showServers();
+    showListKeys();
+    if (m_aac)
+        m_aac->focusManager()->controlsChanged();
+    if (!removing) {
+        focusOn(m_removeBtn);
+        tell(tr("Nothing removed"));
+    } else if (!m_serverKeys.isEmpty()) {
+        focusOn(m_serverKeys.first());
+        tell(tr("Choose a server to remove. Back keeps them all."));
+    }
+}
+
+// Nobody is asked if they are sure, because it can be put back
+void AACServerDiscoveryScreen::removeServer(const UnifiedServerEntry& server)
+{
+    for (int i = 0; i < m_servers.size(); ++i) {
+        if (keyOf(m_servers.at(i)) != keyOf(server))
+            continue;
+        m_removed = m_servers.takeAt(i);
+        m_removedFrom = i;
+        break;
+    }
+    if (m_lastChosen == keyOf(server))
+        m_lastChosen.clear();
+    m_removing = false;
+    showServers();
+    showStatus();
+    m_serverList->setVisible(!m_servers.isEmpty());
+    showListKeys();
+    emit serverRemoved(server);
+
+    if (m_aac)
+        m_aac->focusManager()->controlsChanged();
+    focusOn(m_servers.isEmpty() ? m_putBackBtn : m_removeBtn);
+    tell(tr("%1 removed. %2.").arg(nameOf(server), statusText()));
+}
+
+void AACServerDiscoveryScreen::putServerBack()
+{
+    const UnifiedServerEntry server = std::exchange(m_removed, UnifiedServerEntry());
+    if (server.host.isEmpty())
+        return;
+    const int at = qMin(m_removedFrom, int(m_servers.size()));
+    m_servers.insert(at, server);
+    showServers();
+    showStatus();
+    m_serverList->setVisible(true);
+    showListKeys();
+    emit serverPutBack();
+
+    if (m_aac)
+        m_aac->focusManager()->controlsChanged();
+    focusOn(m_serverKeys.at(at));
+    tell(tr("%1 is back").arg(nameOf(server)));
 }
 
 QString AACServerDiscoveryScreen::statusText() const
@@ -308,7 +419,8 @@ QString AACServerDiscoveryScreen::statusText() const
     if (m_noAnswer)
         return tr("The list did not arrive. Choose Look again to try once more.");
     if (m_servers.isEmpty())
-        return m_list == ServerListKind::Recent ? tr("No recent servers yet") : tr("No servers found");
+        return !m_removed.host.isEmpty() ? tr("No recent servers left")
+             : m_list == ServerListKind::Recent ? tr("No recent servers yet") : tr("No servers found");
     return m_servers.size() == 1 ? tr("1 server found") : tr("%1 servers found").arg(m_servers.size());
 }
 
@@ -341,6 +453,10 @@ void AACServerDiscoveryScreen::onLastUpdatedChanged(const QDateTime& when)
 
 bool AACServerDiscoveryScreen::goBack()
 {
+    if (m_removing) {
+        setRemoving(false);
+        return true;
+    }
     if (m_showingList && !m_openedDirectly) {
         showMethods(); // to choose another way
         return true;

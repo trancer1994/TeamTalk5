@@ -40,6 +40,7 @@ public:
     void leaveChannel();
     int currentChannelId() const;
     QString channelName(int channelId) const;
+    QString serverName() const; // empty if it has none
 
     // Users
     int selfUserId() const;

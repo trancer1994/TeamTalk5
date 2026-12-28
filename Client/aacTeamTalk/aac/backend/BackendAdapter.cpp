@@ -257,10 +257,16 @@ QString BackendAdapter::channelName(int channelId) const
         return _Q(channel.szName);
 
     // The first channel has no name of its own, so use the server's
+    const QString server = serverName();
+    return server.isEmpty() ? tr("Main channel") : server;
+}
+
+QString BackendAdapter::serverName() const
+{
     ServerProperties server = {};
-    if (TT_GetServerProperties(m_tt, &server) && server.szServerName[0])
-        return _Q(server.szServerName);
-    return tr("Main channel");
+    if (!m_tt || !TT_GetServerProperties(m_tt, &server))
+        return QString();
+    return _Q(server.szServerName);
 }
 
 QList<ChannelUser> BackendAdapter::channelUsers() const

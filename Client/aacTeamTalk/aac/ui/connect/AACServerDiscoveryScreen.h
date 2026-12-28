@@ -16,6 +16,9 @@ struct UnifiedServerEntry {
     QString host;
     QString port;
     bool accountBased = false; // it needs a username and password
+    // Only for a recent server: the login it accepted. Never shown or said here.
+    QString username;
+    QString password;
 };
 
 // Which list is asked for, and which one an answer belongs to
@@ -61,6 +64,10 @@ signals:
     void publicServersRequested();
     void recentServersRequested();
     void serverChosen(const UnifiedServerEntry& server);
+    // A recent server is no longer wanted, or the last one removed is wanted after all.
+    // This screen has already changed its own list.
+    void serverRemoved(const UnifiedServerEntry& server);
+    void serverPutBack();
     void manualConnectRequested();
     void joinCodeRequested();
     void qrScanRequested();
@@ -75,6 +82,11 @@ private:
     void requestServers(ServerListKind kind);
     void showServers();
     void showStatus();
+    void showListKeys();
+    // Recent servers only. Choosing one then removes it, and Back keeps them all.
+    void setRemoving(bool removing);
+    void removeServer(const UnifiedServerEntry& server);
+    void putServerBack();
     QString statusText() const;
     int lastChosen() const;
     void focusOn(QWidget* control);
@@ -91,6 +103,9 @@ private:
     bool m_waiting = false;
     bool m_noAnswer = false;
     QTimer m_answerTimer;
+    bool m_removing = false;
+    UnifiedServerEntry m_removed; // the last one, until they leave the list
+    int m_removedFrom = 0;
 
     AACPagedArea* m_area = nullptr;
 
@@ -106,6 +121,8 @@ private:
     QLabel* m_heading = nullptr;
     QLabel* m_status = nullptr;
     QWidget* m_serverList = nullptr;
+    AACKeyButton* m_removeBtn = nullptr;
+    AACKeyButton* m_putBackBtn = nullptr;
     AACKeyButton* m_againBtn = nullptr;
     AACKeyButton* m_manualBtn = nullptr;
 

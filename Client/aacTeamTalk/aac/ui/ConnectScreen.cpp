@@ -305,21 +305,22 @@ void ConnectScreen::setMetadata(const QString& host, quint16 port)
 }
 
 void ConnectScreen::configureForMetadata(const QString& serverName, const QString& host,
-                                         const QString& port, bool accountBased)
+                                         const QString& port, bool accountBased,
+                                         const QString& username, const QString& password)
 {
     if (host.isEmpty()) {
         for (AACTextField* field : {m_codeEdit, m_linkEdit, m_hostEdit, m_portEdit, m_userEdit, m_passEdit})
             field->setText(QString());
         return;
     }
-    showServer(serverName.simplified(), host, port, accountBased);
+    showServer(serverName.simplified(), host, port, accountBased, username, password);
     tell(tr("%1, ready to connect").arg(m_serverName.isEmpty() ? host : m_serverName));
 }
 
 bool ConnectScreen::configureForReconnect()
 {
     if (!m_aac || m_aac->lastHost().isEmpty()) {
-        setErrorMessage(tr("You have not connected to a server yet."));
+        setErrorMessage(tr("There is no last server to reconnect to."));
         return false;
     }
     setErrorMessage(QString());
@@ -329,7 +330,7 @@ bool ConnectScreen::configureForReconnect()
 }
 
 void ConnectScreen::showServer(const QString& name, const QString& host, const QString& port,
-                               bool accountBased)
+                               bool accountBased, const QString& username, const QString& password)
 {
     showMode(ConnectMode::MetadataDriven);
     m_serverName = name;
@@ -340,8 +341,13 @@ void ConnectScreen::showServer(const QString& name, const QString& host, const Q
     // The saved password is only for the server it was saved for. No other one is ever sent it.
     const bool saved = m_aac && host.compare(m_aac->lastHost(), Qt::CaseInsensitive) == 0
         && port == QString::number(m_aac->lastPort());
-    m_userEdit->setText(saved ? m_aac->lastUsername() : QString());
-    m_passEdit->setText(saved ? m_aac->lastPassword() : QString());
+    if (!username.isEmpty()) { // the login that was saved with this one
+        m_userEdit->setText(username);
+        m_passEdit->setText(password);
+    } else {
+        m_userEdit->setText(saved ? m_aac->lastUsername() : QString());
+        m_passEdit->setText(saved ? m_aac->lastPassword() : QString());
+    }
 
     showLogin(accountBased || !m_userEdit->text().isEmpty());
     focusOn(accountBased && m_userEdit->text().isEmpty() ? static_cast<QWidget*>(m_userEdit) : m_connectBtn);

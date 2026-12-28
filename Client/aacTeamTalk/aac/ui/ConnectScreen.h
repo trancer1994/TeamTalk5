@@ -45,7 +45,8 @@ public:
     void requestJoinCode();
     // A server that was chosen or found, ready to connect. Without a host it clears the screen.
     void configureForMetadata(const QString& serverName, const QString& host,
-                              const QString& port, bool accountBased);
+                              const QString& port, bool accountBased,
+                              const QString& username = QString(), const QString& password = QString());
 
     // Shows and says the last server that let them in. False if there has not been one yet.
     bool configureForReconnect();
@@ -75,7 +76,8 @@ private:
     void showMode(ConnectMode mode);
     void fillLastServer();
     void showHeading();
-    void showServer(const QString& name, const QString& host, const QString& port, bool accountBased);
+    void showServer(const QString& name, const QString& host, const QString& port, bool accountBased,
+                    const QString& username = QString(), const QString& password = QString());
     void showLogin(bool show);
     void go();
     void focusOn(QWidget* control);

@@ -683,7 +683,8 @@ connect(m_AACServerDiscoveryScreen, &AACServerDiscoveryScreen::serverChosen,
         this, [this](const UnifiedServerEntry& server) {
     m_ConnectScreen->setErrorMessage(QString());
     showScreen(Screen_Connect);
-    m_ConnectScreen->configureForMetadata(server.name, server.host, server.port, server.accountBased);
+    m_ConnectScreen->configureForMetadata(server.name, server.host, server.port, server.accountBased,
+                                          server.username, server.password);
 });
 
 connect(m_AACServerDiscoveryScreen, &AACServerDiscoveryScreen::manualConnectRequested,
@@ -804,10 +805,25 @@ if (m_aac->speechEngine() && !modes.fatigueMode)
                 e.host         = s.host;
                 e.port         = QString::number(s.tcpPort);
                 e.accountBased = false;
+                e.username     = s.username;
+                e.password     = s.password;
                 entries.push_back(e);
             }
 
             m_AACServerDiscoveryScreen->setServerList(entries, ServerListKind::Recent);
+        });
+
+        connect(m_AACServerDiscoveryScreen, &AACServerDiscoveryScreen::serverRemoved,
+                this, [this](const UnifiedServerEntry& server) {
+            m_serverService->forgetServer(server.host, server.port.toInt());
+            m_aac->forgetLastServer(server.host, server.port.toUShort());
+            // Its login could still be in the boxes from before
+            m_ConnectScreen->configureForMetadata(QString(), QString(), QString(), false);
+        });
+        connect(m_AACServerDiscoveryScreen, &AACServerDiscoveryScreen::serverPutBack,
+                this, [this] {
+            m_serverService->restoreServer();
+            m_aac->restoreLastServer();
         });
     }
 
@@ -951,6 +967,18 @@ connect(m_backend, &BackendAdapter::connectionStateChanged,
     case BackendAdapter::ConnectionState::Connected:
     {
         const AACModeFlags modes = m_aac->modes();
+
+        // The backend has just kept the details of the login that was accepted
+        if (m_serverService) {
+            ServerInfo server;
+            server.name     = m_backend->serverName();
+            server.host     = m_aac->lastHost();
+            server.tcpPort  = m_aac->lastPort();
+            server.udpPort  = m_aac->lastPort();
+            server.username = m_aac->lastUsername();
+            server.password = m_aac->lastPassword();
+            m_serverService->rememberServer(server);
+        }
 
         // If the connection had been lost, the backend asks for the earcon
     if (m_aac->speechEngine() && !modes.fatigueMode)

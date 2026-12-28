@@ -13,6 +13,8 @@
 #include <QUrlQuery>
 #include <QRegularExpression>
 
+#include <utility>
+
 extern NonDefaultSettings* ttSettings;
 
 ServerService::ServerService(QObject* parent)
@@ -410,4 +412,52 @@ QList<ServerInfo> ServerService::loadLatestHosts() const
 void ServerService::saveLatestHosts(const QList<ServerInfo>& hosts)
 {
     m_storage.saveLatestHosts(hosts);
+}
+
+void ServerService::rememberServer(ServerInfo server)
+{
+    if (!server.isValid())
+        return;
+    server.source = ServerSource::Latest;
+    server.lastSeen = QDateTime::currentDateTimeUtc();
+    server.updateId();
+
+    QList<ServerInfo> latest = loadLatestHosts();
+    for (int i = int(latest.size()) - 1; i >= 0; --i) {
+        const ServerInfo& old = latest.at(i);
+        if (old.host.compare(server.host, Qt::CaseInsensitive) != 0 || old.tcpPort != server.tcpPort)
+            continue;
+        if (server.name.isEmpty())
+            server.name = old.name;
+        latest.removeAt(i);
+    }
+    latest.prepend(server);
+    saveLatestHosts(latest);
+}
+
+void ServerService::forgetServer(const QString& host, int tcpPort)
+{
+    QList<ServerInfo> latest = loadLatestHosts();
+    for (int i = 0; i < latest.size(); ++i) {
+        if (latest.at(i).host.compare(host, Qt::CaseInsensitive) != 0 || latest.at(i).tcpPort != tcpPort)
+            continue;
+        m_forgotten = latest.takeAt(i);
+        m_forgottenAt = i;
+        saveLatestHosts(latest);
+        return;
+    }
+}
+
+void ServerService::restoreServer()
+{
+    const ServerInfo server = std::exchange(m_forgotten, ServerInfo());
+    if (!server.isValid())
+        return;
+    QList<ServerInfo> latest = loadLatestHosts();
+    for (const ServerInfo& other : std::as_const(latest)) {
+        if (other.host.compare(server.host, Qt::CaseInsensitive) == 0 && other.tcpPort == server.tcpPort)
+            return; // they have logged in to it again since
+    }
+    latest.insert(qMin(m_forgottenAt, int(latest.size())), server);
+    saveLatestHosts(latest);
 }

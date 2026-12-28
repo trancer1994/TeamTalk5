@@ -39,6 +39,12 @@ public:
     // Latest hosts
     QList<ServerInfo> loadLatestHosts() const;
     void saveLatestHosts(const QList<ServerInfo>& hosts);
+    // Puts a server that has just let the person in at the top of the latest ones, once
+    void rememberServer(ServerInfo server);
+    // Takes a server and its login out of the latest ones
+    void forgetServer(const QString& host, int tcpPort);
+    // Puts back the last one that was taken out, where it was
+    void restoreServer();
 
 signals:
     void publicServersUpdated(const QList<ServerInfo>& servers);
@@ -55,6 +61,8 @@ private:
     QNetworkAccessManager* m_joinManager   = nullptr;
 
     QList<ServerInfo> m_publicServers;
+    ServerInfo m_forgotten; // only until the app closes
+    int m_forgottenAt = 0;
 
     bool parseServerElement(const QDomElement& e, ServerInfo& out) const;
     QList<ServerInfo> parsePublicXML(const QByteArray& data) const;
