@@ -13,7 +13,8 @@ public:
 
     QString contextualHelp() const override;
     bool goBack() override { emit backRequested(); return true; }
-    void setChannels(const QList<ChannelInfo>& channels);
+    // Says how many there are, unless the person is not going to see them
+    void setChannels(const QList<ChannelInfo>& channels, bool sayHowMany = true);
     void refresh(); // the Refresh key, and F5 from the main window
 
 signals:

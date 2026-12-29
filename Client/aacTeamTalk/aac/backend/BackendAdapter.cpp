@@ -56,32 +56,60 @@ BackendAdapter::~BackendAdapter()
 void BackendAdapter::connectToServer(const QString& host, int port,
                                      const QString& username, const QString& password)
 {
+    m_quietly = false;
+    startConnecting({host, port, username, password});
+}
+
+void BackendAdapter::startConnecting(const Login& login)
+{
     if (!m_tt)
         return;
 
     if (TT_GetFlags(m_tt) & CLIENT_CONNECTION)
         disconnectFromServer();
 
-    m_login = {host, port, username, password};
+    m_login = login;
 
     log(QString("Connecting to %1:%2 as %3")
-        .arg(host).arg(port).arg(username));
+        .arg(login.host).arg(login.port).arg(login.username));
 
     emit connectionStateChanged(ConnectionState::Connecting);
 
     // Logs in once CLIENTEVENT_CON_SUCCESS arrives
-    if (!TT_Connect(m_tt, _W(host), port, port, 0, 0, FALSE))
+    if (!TT_Connect(m_tt, _W(login.host), login.port, login.port, 0, 0, FALSE))
         connectionFailed(tr("Could not find the server. Please check its address."));
+}
+
+BackendAdapter::Login BackendAdapter::lastLogin() const
+{
+    if (!m_aacFramework || !m_aacFramework->accessibilityManager())
+        return {};
+
+    const auto* acc = m_aacFramework->accessibilityManager();
+    return {acc->lastHost(), acc->lastPort(), acc->lastUsername(), acc->lastPassword()};
 }
 
 void BackendAdapter::reconnectLastServer()
 {
-    if (!m_aacFramework || !m_aacFramework->accessibilityManager())
-        return;
+    const Login login = lastLogin();
+    if (!login.host.isEmpty())
+        connectToServer(login.host, login.port, login.username, login.password);
+}
 
-    const auto* acc = m_aacFramework->accessibilityManager();
-    if (!acc->lastHost().isEmpty())
-        connectToServer(acc->lastHost(), acc->lastPort(), acc->lastUsername(), acc->lastPassword());
+void BackendAdapter::reconnectQuietly()
+{
+    const Login login = lastLogin();
+    if (login.host.isEmpty())
+        return;
+    m_quietly = true;
+    startConnecting(login);
+}
+
+bool BackendAdapter::shouldReconnect() const
+{
+    // The last server is forgotten when the person removes it from their servers
+    return m_worthRetrying && !lastLogin().host.isEmpty()
+        && m_aacFramework->accessibilityManager()->modes().autoReconnect;
 }
 
 void BackendAdapter::disconnectFromServer()
@@ -92,6 +120,7 @@ void BackendAdapter::disconnectFromServer()
     log("Disconnecting from server");
     const bool connected = TT_GetFlags(m_tt) & CLIENT_CONNECTION;
     m_connectionLost = false;
+    m_worthRetrying = false;
     forgetServer();
 
     // TeamTalk does not tell us when we disconnect ourselves
@@ -129,17 +158,24 @@ void BackendAdapter::onLoggedIn()
 }
 
 // Could not get in
-void BackendAdapter::connectionFailed(const QString& reason)
+void BackendAdapter::connectionFailed(const QString& reason, bool worthRetrying)
 {
+    m_worthRetrying = worthRetrying;
     forgetServer();
-    reportError(reason);
+    if (m_quietly && shouldReconnect()) {
+        log(reason);
+        emit backendError({reason});
+    } else {
+        reportError(reason);
+    }
     emit connectionStateChanged(ConnectionState::Error);
 }
 
 // Was in, and now is not
-void BackendAdapter::connectionEnded(const QString& reason)
+void BackendAdapter::connectionEnded(const QString& reason, bool loggedOut)
 {
     m_connectionLost = true;
+    m_worthRetrying = !m_removedFromServer && !loggedOut;
     endChannelAudio(tr("Recording stopped, because the connection was lost."));
     forgetServer();
 
@@ -220,6 +256,7 @@ void BackendAdapter::joinChannel(int channelId, const QString& password)
     Channel channel = {};
     if (!TT_GetChannel(m_tt, channelId, &channel)) {
         reportError(mapErrorCode(CMDERR_CHANNEL_NOT_FOUND));
+        emit joinFailed();
         return;
     }
 
@@ -230,8 +267,24 @@ void BackendAdapter::joinChannel(int channelId, const QString& password)
 
     log(QString("Joining channel %1").arg(channelId));
     m_joinCommand = std::max(0, TT_DoJoinChannelByID(m_tt, channelId, _W(password)));
-    if (m_joinCommand == 0)
+    if (m_joinCommand == 0) {
         reportError(mapErrorCode(CMDERR_NOT_LOGGEDIN));
+        emit joinFailed();
+    }
+}
+
+QString BackendAdapter::channelPath(int channelId) const
+{
+    TTCHAR path[TT_STRLEN] = {};
+    if (!m_tt || !TT_GetChannelPath(m_tt, channelId, path))
+        return QString();
+    return _Q(path);
+}
+
+void BackendAdapter::rejoinChannel(const QString& path)
+{
+    if (m_tt)
+        joinChannel(TT_GetChannelIDFromPath(m_tt, _W(path)));
 }
 
 void BackendAdapter::leaveChannel()
@@ -1010,7 +1063,7 @@ void BackendAdapter::processEvents()
             break;
 
         case CLIENTEVENT_CON_CRYPT_ERROR:
-            connectionFailed(tr("Could not make a secure connection to the server."));
+            connectionFailed(tr("Could not make a secure connection to the server."), false);
             break;
 
         case CLIENTEVENT_CON_LOST:
@@ -1023,7 +1076,7 @@ void BackendAdapter::processEvents()
 
         case CLIENTEVENT_CMD_MYSELF_LOGGEDOUT:
             connectionEnded(m_removedFromServer ? m_leaveReason
-                                                : tr("You were logged out of the server."));
+                                                : tr("You were logged out of the server."), true);
             break;
 
         case CLIENTEVENT_CMD_MYSELF_KICKED:
@@ -1154,15 +1207,22 @@ void BackendAdapter::onCommandFailed(int command, const ClientErrorMsg& error)
     }
 
     if (command > 0 && command == m_loginCommand) {
-        connectionFailed(reason);
+        // A wrong password stays wrong, and the server could ban somebody who keeps trying it.
+        // A full server, or one that has not noticed yet that we were gone, lets us in later.
+        connectionFailed(reason, error.nErrorNo == CMDERR_MAX_SERVER_USERS_EXCEEDED
+                                     || error.nErrorNo == CMDERR_MAX_LOGINS_PER_IPADDRESS_EXCEEDED
+                                     || error.nErrorNo == CMDERR_ALREADY_LOGGEDIN);
         return;
     }
 
-    if (command == m_joinCommand)
+    const bool joining = command > 0 && command == m_joinCommand;
+    if (joining)
         m_joinCommand = 0;
     else if (command == m_leaveCommand)
         m_leaveCommand = 0;
     reportError(reason);
+    if (joining)
+        emit joinFailed();
 }
 
 void BackendAdapter::onUserStateChanged(const User& user)

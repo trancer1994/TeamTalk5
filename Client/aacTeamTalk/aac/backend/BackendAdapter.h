@@ -30,6 +30,11 @@ public:
                          const QString& password = QString());
     // The last server which let us in, not one that was only tried
     void reconnectLastServer();
+    // The same, for StateMachine. What goes wrong is only said if trying again cannot help.
+    void reconnectQuietly();
+    // True if the connection was lost by accident, and the person wants it back. Not after
+    // they disconnected, were removed, or were refused.
+    bool shouldReconnect() const;
     void disconnectFromServer();
     void shutdown();
 
@@ -37,6 +42,9 @@ public:
     void refreshChannels();
     void joinChannel(int channelId, const QString& password = QString());
     void joinChannel(const QString& channelId, const QString& password = QString());
+    // Its place on the server. The ids can change when the server starts again.
+    QString channelPath(int channelId) const;
+    void rejoinChannel(const QString& path);
     void leaveChannel();
     int currentChannelId() const;
     QString channelName(int channelId) const;
@@ -116,6 +124,7 @@ signals:
     void channelForcedLeave(const QString& reason);
     void channelJoined(const QString& channelId);
     void channelPasswordRequired(const QString& channelId);
+    void joinFailed(); // backendError has just said why
     // Sent before channelJoined, and whenever somebody comes, goes or changes their name
     void channelUsersChanged(const QList<ChannelUser>& users);
     // Somebody else, in the channel we are in
@@ -192,6 +201,10 @@ private:
     };
     Login m_login;          // the server being used or tried
     bool m_connectionLost = false;
+    bool m_worthRetrying = false;
+    bool m_quietly = false;
+    void startConnecting(const Login& login);
+    Login lastLogin() const; // without a host if there is none
 
     // Commands the server has not answered yet, by TeamTalk command
     int m_loginCommand = 0;
@@ -233,8 +246,8 @@ private:
     void sendChannelUsers();
     void onUserLeft(const User& user, int channelId);
     void onUserStateChanged(const User& user);
-    void connectionFailed(const QString& reason);
-    void connectionEnded(const QString& reason);
+    void connectionFailed(const QString& reason, bool worthRetrying = true);
+    void connectionEnded(const QString& reason, bool loggedOut = false);
     void forgetServer();
     void updateSelfVoice();
     void reportError(const QString& message);

@@ -1113,6 +1113,8 @@ void AACSettingsScreen::applyPreset(const AACModeFlags& modes)
     // Nor decide who hears them
     chosen.speakIntoChannel = m_aac->modes().speakIntoChannel;
     chosen.transmitMode = m_aac->modes().transmitMode;
+    // Nor whether a lost connection comes back by itself
+    chosen.autoReconnect = m_aac->modes().autoReconnect;
 
     m_aac->setModes(chosen);
     onModesChanged(m_aac->modes());

@@ -5,4 +5,5 @@
 struct BackendState {
     ConnectionState connectionState = ConnectionState::Disconnected;
     int currentChannelId = -1;
+    QList<ChannelInfo> channels;
 };

@@ -14,7 +14,6 @@
 #include "AACKeepSettingScreen.h"
 #include "AACSpeechSound.h"
 #include "AACTextField.h"
-#include "StateMachine.h"
 #include "SipPuffManager.h"
 #include "AACInputController.h"
 #include "AACTitleBar.h"
@@ -34,6 +33,7 @@
 
 #include "AACFramework.h"
 #include "backend/BackendAdapter.h"
+#include "backend/StateMachine.h"
 
 #include "aac_server_discovery.h"
 #include "aac_server_discovery_model.h"
@@ -68,6 +68,9 @@ AACMainWindow::AACMainWindow(AACFramework* framework,
       m_stack(new QStackedWidget(this))
 {
     m_earcons = m_aac->earcons();
+
+    m_stateMachine = new StateMachine(this);
+    m_stateMachine->attachBackend(m_backend);
 
     AACFocusManager* focus = m_aac->focusManager();
     focus->setWindow(this);
@@ -716,8 +719,25 @@ connect(m_AACServerDiscoveryScreen, &AACServerDiscoveryScreen::backRequested,
 connect(m_stateMachine, &StateMachine::reconnecting,
         m_ConnectScreen, &ConnectScreen::showReconnectSpinner);
 
+// It is where they can see it and stop it. Their message is kept.
+connect(m_stateMachine, &StateMachine::reconnecting,
+        this, [this](int attempt) {
+    if (attempt == 1 && m_stack->currentWidget() != m_ConnectScreen)
+        showScreen(Screen_Connect);
+});
+
+connect(m_stateMachine, &StateMachine::reconnectFailed,
+        this, [this]() {
+    if (m_earcons)
+        m_earcons->reconnectFailed();
+});
+
 connect(m_stateMachine, &StateMachine::reconnectStopped,
         m_ConnectScreen, &ConnectScreen::hideReconnectSpinner);
+
+// The backend has said why
+connect(m_stateMachine, &StateMachine::rejoinFailed,
+        this, [this]() { showScreen(Screen_ChannelList); });
 
 connect(m_ConnectScreen, &ConnectScreen::connectRequested,
         this, [this](const ConnectDetails& info) {
@@ -735,8 +755,7 @@ connect(m_ConnectScreen, &ConnectScreen::reconnectRequested,
         this, &AACMainWindow::reconnect);
 
 connect(m_ConnectScreen, &ConnectScreen::reconnectCancelled,
-        this, [this]() {
-});
+        this, &AACMainWindow::stopReconnecting);
     connect(m_ConnectScreen, &ConnectScreen::manualConnectRequested,
             this, [this] {
         m_ConnectScreen->setErrorMessage(QString());
@@ -985,12 +1004,15 @@ connect(m_backend, &BackendAdapter::connectionStateChanged,
 
 m_ConnectScreen->setErrorMessage(QString());
         m_backend->refreshChannels();
+        m_stateMachine->rejoinChannel();
         break;
     }
 
 
     case BackendAdapter::ConnectionState::Error:
     {
+        if (m_stateMachine->isReconnecting())
+            break; // it tries again by itself
         m_ConnectScreen->setErrorMessage(tr("Connection failed"));
         showScreen(Screen_Connect);
         break;
@@ -1007,8 +1029,11 @@ m_ConnectScreen->setErrorMessage(QString());
     connect(m_backend, &BackendAdapter::channelsEnumerated,
             this, [this](const QList<ChannelInfo>& channels) {
         if (m_channelListScreen) {
-            m_channelListScreen->setChannels(channels);
-            showScreen(Screen_ChannelList);
+            // After reconnecting, their own channel comes next instead
+            const bool show = !m_stateMachine->isReconnecting();
+            m_channelListScreen->setChannels(channels, show);
+            if (show)
+                showScreen(Screen_ChannelList);
         }
     });
 
@@ -1406,8 +1431,19 @@ void AACMainWindow::showSetupSummary()
     showScreen(Screen_AACSummary);
 }
 
+void AACMainWindow::stopReconnecting()
+{
+    if (!m_stateMachine->isReconnecting())
+        return;
+    m_stateMachine->stopAutoReconnect();
+    if (m_aac->speechEngine())
+        m_aac->speechEngine()->speakNotification(tr("Stopped reconnecting"), SpeechPriority::System);
+}
+
 void AACMainWindow::reconnect()
 {
+    if (m_stateMachine->reconnectNow())
+        return;
     if (m_stack->currentWidget() != m_ConnectScreen)
         showScreen(Screen_Connect);
     if (m_ConnectScreen->configureForReconnect())
@@ -1450,8 +1486,10 @@ void AACMainWindow::showScreen(ScreenId id)
         return;
     }
 
-    if (id == Screen_ConnectionHub || id == Screen_AACServerDiscovery)
+    if (id == Screen_ConnectionHub || id == Screen_AACServerDiscovery) {
         m_backFromConnect = id;
+        stopReconnecting(); // they are choosing another server
+    }
 
     int oldIndex = m_stack->currentIndex();
     int newIndex = static_cast<int>(id);

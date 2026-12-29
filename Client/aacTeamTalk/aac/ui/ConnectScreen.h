@@ -53,12 +53,14 @@ public:
 
     void showReconnectSpinner();
     void hideReconnectSpinner();
+    bool isReconnecting() const;
     void setUiEnabled(bool enabled);
     // Shows what went wrong and says it. An empty message clears it.
     void setErrorMessage(const QString& message);
 
 protected:
     void resizeEvent(QResizeEvent* event) override;
+    bool eventFilter(QObject* watched, QEvent* event) override;
 
 signals:
     void cycleNextMode();
@@ -76,6 +78,7 @@ private:
     void showMode(ConnectMode mode);
     void fillLastServer();
     void showHeading();
+    void placeOverlay();
     void showServer(const QString& name, const QString& host, const QString& port, bool accountBased,
                     const QString& username = QString(), const QString& password = QString());
     void showLogin(bool show);

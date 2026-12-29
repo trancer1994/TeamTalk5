@@ -75,6 +75,7 @@ ConnectScreen::ConnectScreen(AACAccessibilityManager* aac, QWidget* parent)
     m_reconnectOverlay->setGeometry(rect());
     m_reconnectOverlay->setAttribute(Qt::WA_TransparentForMouseEvents, false);
     m_reconnectOverlay->raise();
+    m_backBtn->installEventFilter(this);
 
     connect(m_connectBtn, &AACKeyButton::keyActivated, this, &ConnectScreen::go);
     connect(m_codeEdit, &AACTextField::enterPressed, this, &ConnectScreen::go);
@@ -147,6 +148,11 @@ QWidget* ConnectScreen::addField(const QString& name, AACTextField*& field)
 
 QString ConnectScreen::contextualHelp() const
 {
+    if (isReconnecting())
+        return tr("Reconnecting to your last server. It tries by itself until the server answers, and then goes back to your channel. "
+                  "Press F5 to try now. "
+                  "Choose Back or press Escape to stop.");
+
     QString help;
     switch (m_mode) {
     case ConnectMode::JoinCodeEntry:
@@ -199,7 +205,7 @@ void ConnectScreen::setMode(ConnectMode mode)
 
 void ConnectScreen::cycleMode(int step)
 {
-    if (!m_reconnectOverlay->isHidden())
+    if (isReconnecting())
         return; // only Back works while it is reconnecting
 
     static const QList<ConnectMode> modes = {
@@ -429,17 +435,59 @@ void ConnectScreen::tell(const QString& message)
 
 void ConnectScreen::showReconnectSpinner()
 {
+    if (isReconnecting()) {
+        // Still trying. Only a sound, so that nobody has to hear the same words ten times.
+        if (m_aac && m_aac->earcons())
+            m_aac->earcons()->reconnectAttempt();
+        return;
+    }
+
     setUiEnabled(false);
     m_reconnectOverlay->setVisible(true);
     m_reconnectOverlay->raise();
-    speak(tr("Reconnecting"));
-    if (m_aac && m_aac->earcons())
-        m_aac->earcons()->reconnectAttempt();
+    configureForReconnect(); // says which server
+    // Only Back can be used, so on a small display it must not be on another screenful
+    for (QWidget* part : QList<QWidget*>{m_hostPart, m_portPart, m_userPart, m_passPart, m_loginBtn,
+                                         m_connectBtn, m_reconnectBtn, m_manualBtn})
+        part->hide();
+    focusOn(m_backBtn);
+    placeOverlay();
+}
+
+bool ConnectScreen::isReconnecting() const
+{
+    return !m_reconnectOverlay->isHidden();
+}
+
+// Covers everything except Back, so that it can be seen, touched and looked at
+void ConnectScreen::placeOverlay()
+{
+    m_reconnectOverlay->setGeometry(rect());
+    QRegion covered(rect());
+    const QRect back(m_backBtn->mapTo(this, QPoint()), m_backBtn->size());
+    m_reconnectOverlay->setMask(covered - back);
+}
+
+// Back moves when the screen changes size
+bool ConnectScreen::eventFilter(QObject* watched, QEvent* event)
+{
+    if (watched == m_backBtn && isReconnecting()
+        && (event->type() == QEvent::Move || event->type() == QEvent::Resize || event->type() == QEvent::Show))
+        QTimer::singleShot(0, this, &ConnectScreen::placeOverlay);
+    return AACScreenBase::eventFilter(watched, event);
 }
 
 void ConnectScreen::hideReconnectSpinner()
 {
+    if (!isReconnecting())
+        return; // connected without it, so the focus stays where it is
+
     m_reconnectOverlay->setVisible(false);
+    m_connectBtn->show();
+    if (m_aac->lastHost().isEmpty())
+        showMode(ConnectMode::Manual); // the server was removed while it waited
+    else
+        showServer(QString(), m_aac->lastHost(), QString::number(m_aac->lastPort()), false);
     setUiEnabled(true);
     if (!m_reconnectBtn->isHidden())
         focusOn(m_reconnectBtn);
@@ -449,7 +497,7 @@ void ConnectScreen::resizeEvent(QResizeEvent* event)
 {
     AACScreenBase::resizeEvent(event);
     if (m_reconnectOverlay)
-        m_reconnectOverlay->setGeometry(rect());
+        placeOverlay();
 }
 
 void ConnectScreen::setErrorMessage(const QString& message)

@@ -34,6 +34,7 @@ class ChannelListScreen;
 class ChannelPasswordScreen;
 class InChannelScreen;
 class AACMainScreen;
+class StateMachine;
 class AACKeyboardScreen;
 class AACSymbolGridScreen;
 class AACSettingsScreen;
@@ -84,6 +85,7 @@ protected:
     void closeEvent(QCloseEvent* event) override;
     void keyPressEvent(QKeyEvent* e) override;
     void useSavedTransmitMode();
+    void stopReconnecting();
     bool m_transmitModeUsed = false; // since the app started
     bool nativeEvent(const QByteArray& type, void* message, qintptr* result) override;
 
@@ -142,6 +144,7 @@ void recordSpokenMessage(const AACMessage& msg, bool heardInChannel);
     AACAccessibilityManager* m_aac = nullptr;
     SipPuffManager*          m_inputManager = nullptr; // sip and puff, into the shared input controller
     BackendAdapter*          m_backend = nullptr;
+    StateMachine*            m_stateMachine = nullptr; // the one in aac/backend
     AACServerDiscovery*      m_discovery = nullptr;
     ServerService*           m_serverService = nullptr;
 AACEarconRouter* m_earcons = nullptr;

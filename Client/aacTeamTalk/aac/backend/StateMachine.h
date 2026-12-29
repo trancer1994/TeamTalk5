@@ -10,7 +10,15 @@ class StateMachine : public QObject {
     Q_OBJECT
 public:
     explicit StateMachine(QObject* parent = nullptr);
+    // After the connection was lost by accident, it tries the last server again until it
+    // answers, somebody stops it, or it has tried often enough. It also goes back to the
+    // channel they were in.
+    bool isReconnecting() const { return m_reconnecting; }
     void stopAutoReconnect();
+    // Tries now instead of waiting. False if it is not reconnecting.
+    bool reconnectNow();
+    // For AACMainWindow, once it has the channels
+    void rejoinChannel();
 
     void attachBackend(BackendAdapter* backend);
 
@@ -22,8 +30,11 @@ signals:
     void errorOccurred(const QString& message);
 
     void notifyUser(const QString& message);
+    // Sent when the connection is lost, and after every try that did not work
     void reconnecting(int attempt, int delayMs);
+    void reconnectFailed(); // it has given up, just before reconnectStopped
     void reconnectStopped();
+    void rejoinFailed(); // connected, but not back in the channel
 
     void selfVoiceStateChanged(SelfVoiceState state);
     void audioDeviceStateChanged(AudioDeviceEventType type);
@@ -46,17 +57,20 @@ private slots:
 
     void onSelfVoiceEvent(const SelfVoiceEvent& event);
     void onAudioDeviceEvent(const AudioDeviceEvent& event);
-    void onTextMessageEvent(const TextMessageEvent& event);
+    void onAACMessageReceived(const AACMessage& msg);
 
 private:
+    void tryAgainLater();
+    void giveUp();
+    bool finishReconnecting(); // false if it was not
+
     QTimer* m_reconnectTimer = nullptr;
     int m_reconnectAttempts = 0;
     int m_maxReconnectAttempts = 10;
 
-    QString m_lastHost;
-    int m_lastPort = 0;
-
     BackendAdapter* m_backend = nullptr;
     BackendState m_state;
-bool m_reconnectInProgress = false;
+    QString m_channelPath;              // the channel they are in, kept while reconnecting
+    bool m_reconnecting = false;        // from losing the connection until it stops
+    bool m_reconnectInProgress = false; // one try, while it is waiting for the server
 };

@@ -1,5 +1,7 @@
 #include "StateMachine.h"
 
+#include <utility>
+
 StateMachine::StateMachine(QObject* parent)
     : QObject(parent)
 {
@@ -19,8 +21,6 @@ void StateMachine::onConnectRequested(const QString& host, int port)
 {
     if (!m_backend)
         return;
-
-m_reconnectInProgress = false;
 
     // Update internal state
     m_state.connectionState = ConnectionState::Connecting;
@@ -94,7 +94,19 @@ void StateMachine::attachBackend(BackendAdapter* backend)
     connect(backend, &BackendAdapter::channelEvent,
             this, &StateMachine::onChannelEvent);
 
-    connect(backend, &BackendAdapter::errorOccurred,
+    // Removed from it, or it was closed
+    connect(backend, &BackendAdapter::channelForcedLeave,
+            this, [this]() { m_channelPath.clear(); });
+
+    connect(backend, &BackendAdapter::joinFailed, this, [this]() {
+        if (finishReconnecting())
+            emit rejoinFailed();
+    });
+    // It is asked for on its own screen
+    connect(backend, &BackendAdapter::channelPasswordRequired,
+            this, [this]() { finishReconnecting(); });
+
+    connect(backend, &BackendAdapter::backendError,
             this, &StateMachine::onErrorOccurred);
 
     connect(backend, &BackendAdapter::selfVoiceEvent,
@@ -103,8 +115,8 @@ void StateMachine::attachBackend(BackendAdapter* backend)
     connect(backend, &BackendAdapter::audioDeviceEvent,
             this, &StateMachine::onAudioDeviceEvent);
 
-    connect(backend, &BackendAdapter::textMessageEvent,
-            this, &StateMachine::onTextMessageEvent);
+    connect(backend, &BackendAdapter::aacMessageReceived,
+            this, &StateMachine::onAACMessageReceived);
 }
 //
 // Backend → UI translation
@@ -116,32 +128,23 @@ void StateMachine::onConnectionStateChanged(ConnectionState state)
     m_state.connectionState = state;
     emit connectionStateChanged(state);
 
-    //
-    // Connected → stop reconnecting, refresh channels
-    //
-    if (state == ConnectionState::Connected) {
+    switch (state) {
+    case ConnectionState::Connecting:
+        // Somebody chose a server themself, so that one comes first
+        if (m_reconnecting && !m_reconnectInProgress)
+            stopAutoReconnect();
+        break;
 
-    m_reconnectInProgress = false;
-    emit reconnectStopped();           // ⭐ UI hides spinner
-
-        // Stop any pending reconnect attempts
-        m_reconnectAttempts = 0;
-        if (m_reconnectTimer->isActive())
-            m_reconnectTimer->stop();
-
-        // Refresh channels
-        if (m_backend)
-            m_backend->refreshChannels();
-
+    case ConnectionState::Connected:
+        // AACMainWindow refreshes the channels, once it has saved the server
         emit notifyUser(QStringLiteral("Connected to server"));
-        return;
-    }
+        // Otherwise it stops once they are back in their channel
+        if (!m_reconnecting || m_channelPath.isEmpty())
+            finishReconnecting();
+        break;
 
-    //
-    // Disconnected → clear state, notify, start reconnect logic
-    //
-    if (state == ConnectionState::Disconnected) {
-
+    case ConnectionState::Disconnected:
+    case ConnectionState::Error:
         // Clear channel list
         m_state.channels.clear();
         emit channelListChanged({});
@@ -150,54 +153,58 @@ void StateMachine::onConnectionStateChanged(ConnectionState state)
         m_state.currentChannelId = -1;
         emit channelChanged(-1);
 
-    // ⭐ Reconnect failed only if we were reconnecting
-    if (m_reconnectInProgress) {
-        emit notifyUser(QStringLiteral("Reconnect failed"));
+        if (state == ConnectionState::Disconnected)
+            emit notifyUser(QStringLiteral("Disconnected from server"));
+        else if (m_reconnecting)
+            emit notifyUser(QStringLiteral("Reconnect failed"));
 
-        // Tell UI to hide spinner (your UI already listens for this)
-        emit reconnectStopped();
-    } else {
-        emit notifyUser(QStringLiteral("Disconnected from server"));
+        // A server that never let them in is not tried again by itself
+        m_reconnectInProgress = false;
+        if (state == ConnectionState::Disconnected || m_reconnecting)
+            tryAgainLater();
+        break;
     }
+}
 
-    m_reconnectInProgress = false;
-
-        // Only reconnect if we have connection details
-        if (m_lastHost.isEmpty() || m_lastPort == 0)
-            return;
-
-        // Attempt reconnect with exponential backoff
-        if (m_reconnectAttempts < m_maxReconnectAttempts) {
-
-            // Exponential backoff: 3s, 6s, 12s, 24s, capped at 30s
-            int delay = qMin(30000, 3000 * (1 << m_reconnectAttempts));
-
-            emit reconnecting(m_reconnectAttempts + 1, delay);
-
-            m_reconnectTimer->start(delay);
-            m_reconnectAttempts++;
-
-        } else {
-            emit notifyUser(QStringLiteral("Reconnect attempts stopped"));
-            emit reconnectStopped();
-        }
-
+void StateMachine::tryAgainLater()
+{
+    if (!m_backend || !m_backend->shouldReconnect() || m_reconnectAttempts >= m_maxReconnectAttempts) {
+        giveUp();
         return;
     }
 
-    //
-    // Connecting → nothing special
-    //
+    // Exponential backoff: 3s, 6s, 12s, 24s, capped at 30s
+    const int delay = qMin(30000, 3000 * (1 << m_reconnectAttempts));
+    m_reconnecting = true;
+    m_reconnectAttempts++;
+    m_reconnectTimer->start(delay);
+    emit reconnecting(m_reconnectAttempts, delay);
 }
 
+void StateMachine::giveUp()
+{
+    m_reconnectTimer->stop();
+    m_reconnectAttempts = 0;
+    m_reconnectInProgress = false;
+    m_channelPath.clear();
+    if (!std::exchange(m_reconnecting, false))
+        return;
+
+    emit notifyUser(QStringLiteral("Reconnect attempts stopped"));
+    emit reconnectFailed();
+    emit reconnectStopped();
+}
 
 void StateMachine::onChannelEvent(const ChannelEvent& event)
 {
     if (event.type == ChannelEventType::Joined) {
         m_state.currentChannelId = event.channelId;
+        m_channelPath = m_backend->channelPath(event.channelId);
+        finishReconnecting();
         emit channelChanged(event.channelId);
     } else if (event.type == ChannelEventType::Left) {
         m_state.currentChannelId = -1;
+        m_channelPath.clear();
         emit channelChanged(-1);
     }
 }
@@ -217,28 +224,62 @@ void StateMachine::onAudioDeviceEvent(const AudioDeviceEvent& event)
     emit audioDeviceStateChanged(event.type);
 }
 
-void StateMachine::onTextMessageEvent(const TextMessageEvent& event)
+void StateMachine::onAACMessageReceived(const AACMessage& msg)
 {
-    emit incomingTextMessage(event.fromUserId, event.message);
+    emit incomingTextMessage(msg.fromUserId, msg.text);
 }
 
 void StateMachine::attemptReconnect()
 {
-    if (!m_backend)
+    // The setting may have been turned off, or the server removed, while it waited
+    if (!m_backend || !m_backend->shouldReconnect()) {
+        giveUp();
         return;
+    }
 
-    m_reconnectInProgress = true;   // ⭐ mark reconnect active
+    m_reconnectInProgress = true;
     emit notifyUser(QStringLiteral("Reconnecting…"));
-    emit reconnecting(1, 0);                           // ⭐ UI shows spinner
-    m_backend->connectToServer(m_lastHost, m_lastPort);
+    m_backend->reconnectQuietly();
 }
+
+bool StateMachine::reconnectNow()
+{
+    if (!m_reconnecting)
+        return false;
+    if (!m_reconnectInProgress) {
+        m_reconnectTimer->stop();
+        attemptReconnect();
+    }
+    return true;
+}
+
+void StateMachine::rejoinChannel()
+{
+    if (m_reconnecting)
+        m_backend->rejoinChannel(m_channelPath);
+}
+
 void StateMachine::stopAutoReconnect()
 {
-    if (m_reconnectTimer->isActive())
-        m_reconnectTimer->stop();
+    const bool trying = m_reconnectInProgress;
+    if (!finishReconnecting())
+        return;
 
+    m_channelPath.clear();
+    // Also on the way back to the channel, or it would open after they left
+    if (trying)
+        m_backend->disconnectFromServer();
+}
+
+bool StateMachine::finishReconnecting()
+{
+    m_reconnectTimer->stop();
     m_reconnectAttempts = 0;
+    m_reconnectInProgress = false;
+    if (!std::exchange(m_reconnecting, false))
+        return false;
 
-    emit notifyUser(QStringLiteral("Reconnect cancelled"));
-    emit reconnectStopped();
+    // By then the person is on the next screen, so AACFocus does not stop at Reconnect on the way
+    QTimer::singleShot(0, this, &StateMachine::reconnectStopped);
+    return true;
 }

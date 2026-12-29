@@ -59,7 +59,7 @@ QString ChannelListScreen::contextualHelp() const
                "Press F5 to refresh. "
                "Press Escape to go back.");
 }
-void ChannelListScreen::setChannels(const QList<ChannelInfo>& channels)
+void ChannelListScreen::setChannels(const QList<ChannelInfo>& channels, bool sayHowMany)
 {
     // Remember the channel the person is on, so refreshing does not move them
     AACFocusManager* focus = m_aac ? m_aac->focusManager() : nullptr;
@@ -103,7 +103,8 @@ void ChannelListScreen::setChannels(const QList<ChannelInfo>& channels)
     }
 
     // AAC-native spoken announcement
-    announceChannelCount(m_channels.size());
+    if (sayHowMany)
+        announceChannelCount(m_channels.size());
 
     // When the list first fills up, start on the first channel
     if (wasEmpty && !m_channelButtons.isEmpty())
