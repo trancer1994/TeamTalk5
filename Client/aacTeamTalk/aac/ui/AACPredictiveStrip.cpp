@@ -30,10 +30,6 @@ m_semanticPreviewLabel->setVisible(false);
 m_semanticPreviewLabel->setStyleSheet(
     "font-size: 20px; padding: 4px;"
 );
-// Not in the stylesheet above, so that aac-highcontrast.qss can change it
-QPalette previewColor = m_semanticPreviewLabel->palette();
-previewColor.setColor(QPalette::WindowText, QColor("#444444"));
-m_semanticPreviewLabel->setPalette(previewColor);
 
     m_debounceTimer.setSingleShot(true);
     connect(&m_debounceTimer, &QTimer::timeout,
@@ -174,7 +170,8 @@ void PredictiveStrip::choose(AACKeyButton* btn)
 
     const bool highContrast = m_mgr->highContrastEnabled();
     if (!highContrast) { // aac-highcontrast.qss shows the press in high contrast
-        btn->setStyleSheet(btn->styleSheet() + "AACKeyButton { background-color: #d0ffd0; }");
+        btn->setStyleSheet(btn->styleSheet() + (isDark() ? "AACKeyButton { background-color: #1f5c2e; }"
+                                                         : "AACKeyButton { background-color: #d0ffd0; }"));
         // Stops if the key is deleted first
         QTimer::singleShot(120, btn, [this, btn]() { styleKey(btn); });
     }
@@ -208,6 +205,22 @@ QSize PredictiveStrip::sizeHint() const
 QSize PredictiveStrip::minimumSizeHint() const
 {
     return QSize(0, m_height);
+}
+
+bool PredictiveStrip::isDark() const
+{
+    return palette().color(QPalette::Window).lightness() < 128;
+}
+
+// The theme changed, here or on the computer
+void PredictiveStrip::changeEvent(QEvent* event)
+{
+    QWidget::changeEvent(event);
+    if (event->type() == QEvent::PaletteChange)
+        QMetaObject::invokeMethod(this, [this]() {
+            for (AACKeyButton* key : std::as_const(m_keys))
+                styleKey(key);
+        }, Qt::QueuedConnection); // once the change is complete
 }
 
 void PredictiveStrip::resizeEvent(QResizeEvent* event)
@@ -404,20 +417,30 @@ void PredictiveStrip::applyConfidenceStyling(AACKeyButton* btn, float conf, floa
     if (shade < 180) shade = 180;
     int focusShade = shade - 8;
 
+    // The words are light in the dark theme, so the keys are dark. A likelier word is still
+    // further from the background.
+    const bool dark = isDark();
+    if (dark) {
+        shade = 280 - shade; // 48 to 100
+        focusShade = shade + 8;
+    }
+
     const QString look = QString(
         "AACKeyButton { "
         "  background-color: rgb(%1, %1, %1); "
         "  border-radius: 12px; "
-        "  border: 1px solid #c8c8c8; "
+        "  border: 1px solid %3; "
         "} "
 "AACKeyButton:hover { "
-"  border: 2px solid #888; "
+"  border: 2px solid %4; "
 "} "
 "AACKeyButton[aacFocus=\"true\"] { "
-"  border: 2px solid #555; "
+"  border: 2px solid %5; "
 "  background-color: rgb(%2, %2, %2); "
 "} "
-    ).arg(shade).arg(focusShade);
+    ).arg(shade).arg(focusShade)
+     .arg(QLatin1String(dark ? "#8a8a8a" : "#c8c8c8"), QLatin1String(dark ? "#b0b0b0" : "#888"),
+          QLatin1String(dark ? "#e0e0e0" : "#555"));
     if (btn->styleSheet() != look)
         btn->setStyleSheet(look);
 }

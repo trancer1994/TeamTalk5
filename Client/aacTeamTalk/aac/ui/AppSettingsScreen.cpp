@@ -3,6 +3,7 @@
 #include "AACTextField.h"
 #include "AACFramework.h"
 #include "AACPagedArea.h"
+#include "aac/core/AACSetupConfig.h"
 
 #include <QVBoxLayout>
 #include <QLabel>
@@ -85,10 +86,6 @@ AppSettingsScreen::AppSettingsScreen(AACAccessibilityManager* aac, QWidget* pare
     QFont helpFont = helpSublabel->font();
     helpFont.setPointSizeF(10);
     helpSublabel->setFont(helpFont);
-    // The colour is separate, so that aac-highcontrast.qss can change it
-    QPalette helpColor = helpSublabel->palette();
-    helpColor.setColor(QPalette::WindowText, QColor("#666666"));
-    helpSublabel->setPalette(helpColor);
     layout->addWidget(helpSublabel);
 
     // ⭐ Learn more about Help Mode
@@ -118,12 +115,14 @@ AppSettingsScreen::AppSettingsScreen(AACAccessibilityManager* aac, QWidget* pare
     // =====================================================
     //  LANGUAGE SECTION
     // =====================================================
-    addTitle(tr("Language"));
+    if (languageShown()) {
+        addTitle(tr("Language"));
 
-    m_language = new AACComboBox(m_aac, this);
-    m_language->addItem(tr("System default"));
-    m_language->setMaxVisibleItems(10);
-    addField(tr("Language:"), tr("Language"), m_language);
+        m_language = new AACComboBox(m_aac, this);
+        m_language->addItem(tr("System default"));
+        m_language->setMaxVisibleItems(10);
+        addField(tr("Language:"), tr("Language"), m_language);
+    }
 
     // =====================================================
     //  ACTION BUTTONS
@@ -149,16 +148,16 @@ AppSettingsScreen::AppSettingsScreen(AACAccessibilityManager* aac, QWidget* pare
     showToggles();
 }
 
-// Theme and Language can go in both helps when they do something
+// Language can go in both helps when it is shown
 QString AppSettingsScreen::shortHelp() const
 {
-    return tr("App settings. Change your nickname, reconnecting and Help Mode. Press Save when done.");
+    return tr("App settings. Change your nickname, reconnecting, Help Mode and theme. Press Save when done.");
 }
 
 QString AppSettingsScreen::contextualHelp() const
 {
     return tr("App Settings. "
-               "Write your nickname, and press Save to keep it. "
+               "Write your nickname, choose a light or dark theme, and press Save to keep them. "
                "Reconnect automatically, and Speak help when entering screens, "
                "work as soon as you turn them on or off. "
                "Press F1 for AAC Settings. "
@@ -178,7 +177,8 @@ void AppSettingsScreen::showEvent(QShowEvent* event)
         const auto& profile = m_aac->userProfile();
         m_nickname->setText(profile.nickname);
         m_theme->setCurrentIndex(profile.theme);
-        m_language->setCurrentIndex(profile.language);
+        if (m_language)
+            m_language->setCurrentIndex(profile.language);
     }
     AACScreenBase::showEvent(event);
 }
@@ -204,10 +204,12 @@ void AppSettingsScreen::applySettings()
     auto& profile = m_aac->userProfile();
     profile.nickname = m_nickname->text().trimmed();
     profile.theme    = m_theme->currentIndex();
-    profile.language = m_language->currentIndex();
+    if (m_language)
+        profile.language = m_language->currentIndex();
 
     // --- Persist profile ---
     m_aac->saveProfile();
+    m_aac->applyTheme();
 
     // ⭐ System‑priority announcement
     if (m_aac->speechEngine())

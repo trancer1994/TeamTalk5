@@ -101,6 +101,7 @@ AACMainWindow::AACMainWindow(AACFramework* framework,
         }
     });
 
+    m_aac->applyTheme();
     applyHighContrast(m_aac->highContrastEnabled());
     connect(m_aac, &AACAccessibilityManager::highContrastChanged,
             this, &AACMainWindow::applyHighContrast);

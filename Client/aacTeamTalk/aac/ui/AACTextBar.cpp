@@ -23,7 +23,7 @@ setFocusPolicy(Qt::NoFocus);
 m_cursorBreadcrumb = new QLabel(this);
 m_cursorBreadcrumb->setVisible(false);
 m_cursorBreadcrumb->setStyleSheet(
-    "color: #888; font-size: 14px; background: transparent;"
+    "font-size: 14px; background: transparent;"
 );
 m_cursorBreadcrumb->setFocusPolicy(Qt::NoFocus);
 m_cursorBreadcrumb->setAttribute(Qt::WA_TransparentForMouseEvents);

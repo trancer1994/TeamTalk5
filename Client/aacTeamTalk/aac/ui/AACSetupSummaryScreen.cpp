@@ -59,10 +59,6 @@ AACSetupSummaryScreen::AACSetupSummaryScreen(AACAccessibilityManager* aac, QWidg
     );
     helpSublabel->setWordWrap(true);
     setSize(helpSublabel, 10.5);
-    // The colour is separate, so that aac-highcontrast.qss can change it
-    QPalette helpColor = helpSublabel->palette();
-    helpColor.setColor(QPalette::WindowText, QColor("#666666"));
-    helpSublabel->setPalette(helpColor);
     layout->addWidget(helpSublabel);
 
     // --- Learn more ---

@@ -14,7 +14,7 @@ class QVBoxLayout;
 // - Auto-reconnect
 // - Help Mode
 // - Theme
-// - Language
+// - Language (hidden, see languageShown)
 // The toggles work at once, as they do in AAC Settings. Save keeps the rest.
 class AppSettingsScreen : public AACScreenBase {
     Q_OBJECT

@@ -200,7 +200,7 @@ SipPuffMapping sipPuffMapping = SipPuffMapping::SipNext_PuffActivate;
 };
 struct UserProfile {
     QString nickname;
-    int theme = 0;
+    int theme = 0; // 0 follows the computer, 1 is light and 2 is dark
     int language = 0;
 };
 class AACAccessibilityManager : public QObject
@@ -216,6 +216,7 @@ public:
 
     void loadProfile();
     void saveProfile();
+    void applyTheme(); // light or dark, as chosen in App Settings
 
     // per‑user volume API (AAC‑side)
     int userVolume(const QString& userId) const;

@@ -36,6 +36,7 @@ void setMaxSuggestions(int n);
 
 protected:
     void resizeEvent(QResizeEvent* event) override;
+    void changeEvent(QEvent* event) override;
 
 public slots:
     // The text up to the cursor
@@ -58,6 +59,7 @@ private:
     void choose(AACKeyButton* btn);
     void showWord(AACKeyButton* key, const QString& word, const QString& text);
     void styleKey(AACKeyButton* key);
+    bool isDark() const;
     static QString wordOn(const AACKeyButton* key);
 void applyAACProperties(AACKeyButton* btn);
 void applyConfidenceStyling(AACKeyButton* btn, float conf, float semanticWeight);

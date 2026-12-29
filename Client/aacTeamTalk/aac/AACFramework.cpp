@@ -29,7 +29,8 @@
 #include <QStyle>
 #include <QLabel>
 #include <QFont>
-#include <QGuiApplication>
+#include <QApplication>
+#include <QStyleHints>
 #include <QScreen>
 #include <QSet>
 #include <QMap>
@@ -281,6 +282,24 @@ void AACAccessibilityManager::restoreLastServer()
     m_lastPassword = server.password;
     m_lastRoute = server.route;
     saveProfile();
+}
+
+// High contrast has its own colours, in aac-highcontrast.qss, so it wins while it is on
+void AACAccessibilityManager::applyTheme()
+{
+    const Qt::ColorScheme scheme = m_userProfile.theme == 1 ? Qt::ColorScheme::Light
+                                 : m_userProfile.theme == 2 ? Qt::ColorScheme::Dark
+                                                            : Qt::ColorScheme::Unknown; // the computer's
+    // The look Windows 10 gets has no dark colours. Asked before high contrast is on, because
+    // the stylesheet hides the name.
+    static const bool lightOnly =
+        QApplication::style()->name().compare(QLatin1String("windowsvista"), Qt::CaseInsensitive) == 0;
+    static bool changed = false;
+    if (lightOnly && !changed && scheme == Qt::ColorScheme::Dark) {
+        QApplication::setStyle(QStringLiteral("Fusion"));
+        changed = true;
+    }
+    QGuiApplication::styleHints()->setColorScheme(scheme);
 }
 
 void AACAccessibilityManager::saveProfile()

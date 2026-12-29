@@ -10,6 +10,9 @@ enum class TypingMethod { KeyboardOnly, SymbolGrid, Both };
 // that leads to it asks here, so changing this to true brings all of it back.
 inline bool symbolGridShown() { return false; }
 
+// Language in App Settings is hidden until the app has translations
+inline bool languageShown() { return false; }
+
 // What somebody chose in the setup screens.
 // AACProfile is something else: a ready-made vocabulary and grid.
 struct AACSetupConfig {

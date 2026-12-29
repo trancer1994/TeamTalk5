@@ -203,7 +203,7 @@ AACSpeechVoiceBlock::AACSpeechVoiceBlock(AACAccessibilityManager *aac, QWidget *
     m_voiceCombo = new AACComboBox(m_aac, this);
     m_stabilityLabel = new QLabel("-", this);
     m_safeModeLabel = new QLabel("-", this);
-    m_safeModeLabel->setStyleSheet("color: red; font-weight: bold;");
+    m_safeModeLabel->setStyleSheet("font-weight: bold;");
     m_recheckButton = new AACKeyButton(tr("Recheck voices"), m_aac, this);
 
     m_voiceCombo->setWordWrap(true); // the names of voices can be long
