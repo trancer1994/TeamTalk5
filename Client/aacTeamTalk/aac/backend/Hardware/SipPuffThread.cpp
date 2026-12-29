@@ -13,7 +13,6 @@
 
 static constexpr int kReadEveryMs = 15;
 static constexpr int kLookEveryMs = 2000; // looking is slower than reading
-static constexpr int kHoldMs      = 1000; // a slow breath is not a hold
 
 // False if the joystick is not there. Only Windows joysticks can be read so far.
 static bool readButtons(int joystick, quint32& buttons)
@@ -171,7 +170,7 @@ SipPuffEvent SipPuffThread::readBreath()
         m_breathTime.start();
         return before;
     }
-    if (now != SipPuffEvent::None && m_breathTime.hasExpired(kHoldMs)) {
+    if (now != SipPuffEvent::None && m_breathTime.hasExpired(SipPuffHoldMs)) {
         m_breath = SipPuffEvent::None;
         m_ignoreBreath = true;
         return now == SipPuffEvent::Sip ? SipPuffEvent::SipHold : SipPuffEvent::PuffHold;

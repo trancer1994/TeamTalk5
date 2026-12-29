@@ -2,12 +2,15 @@
 #include "SipPuffManager.h"
 
 #include <QGuiApplication>
+#include <QPointer>
 
 #ifdef Q_OS_WIN
 #include <windows.h>
 #include <Xinput.h>
 #pragma comment(lib, "Xinput9_1_0.lib")
 #endif
+
+static constexpr int kTogetherMs = 80;
 
 // The first connected controller, or -1. Only Windows controllers can be read so far.
 static int findController()
@@ -52,7 +55,8 @@ void SipPuffQtDevice::watchController()
 
 void SipPuffQtDevice::readController()
 {
-    bool down = false;
+    bool a = false;
+    bool b = false;
     const bool wasConnected = m_controllerSlot >= 0;
     if (!wasConnected)
         m_controllerSlot = findController();
@@ -60,10 +64,12 @@ void SipPuffQtDevice::readController()
 #ifdef Q_OS_WIN
     XINPUT_STATE state = {};
     if (m_controllerSlot >= 0) {
-        if (XInputGetState(DWORD(m_controllerSlot), &state) == ERROR_SUCCESS)
-            down = state.Gamepad.wButtons & XINPUT_GAMEPAD_A;
-        else
+        if (XInputGetState(DWORD(m_controllerSlot), &state) == ERROR_SUCCESS) {
+            a = state.Gamepad.wButtons & XINPUT_GAMEPAD_A;
+            b = state.Gamepad.wButtons & XINPUT_GAMEPAD_B;
+        } else {
             m_controllerSlot = -1; // unplugged
+        }
     }
 #endif
 
@@ -84,8 +90,59 @@ void SipPuffQtDevice::readController()
 
     // A button already held when the controller connects, or when they come back here, is not a
     // new press
-    const bool pressed = down && !m_buttonDown && wasConnected && inFront;
-    m_buttonDown = down;
-    if (pressed)
+    if (!wasConnected || !inFront) {
+        m_press = SipPuffEvent::None;
+        m_aDown = a;
+        m_bDown = b;
+        return;
+    }
+    readButtons(a, b);
+}
+
+void SipPuffQtDevice::readButtons(bool a, bool b)
+{
+    bool newA = a && !m_aDown;
+    bool newB = b && !m_bDown;
+    // Both at the same moment is one press by accident. A little later it is a quick one, which
+    // counts even if the other button is not let go yet.
+    if (a && b && !(newA && newB) && m_pressTime.isValid() && !m_pressTime.hasExpired(kTogetherMs))
+        newA = newB = false;
+    if (newA)
+        newB = false;
+    m_aDown = a;
+    m_bDown = b;
+
+    // What a sip or puff does can close this device
+    const QPointer<SipPuffQtDevice> here(this);
+
+    if (m_press != SipPuffEvent::None) {
+        const bool isSip = m_press == SipPuffEvent::Sip;
+        if (!(isSip ? a : b) || newA || newB) { // let go, or on to the other button, so it was short
+            m_press = SipPuffEvent::None;
+            if (isSip)
+                emit sip();
+            else
+                emit puff();
+            if (!here)
+                return;
+        } else if (m_pressTime.hasExpired(SipPuffHoldMs)) {
+            m_press = SipPuffEvent::None;
+            if (isSip)
+                emit sipHold();
+            else
+                emit puffHold();
+            return;
+        }
+    }
+
+    if (!newA && !newB)
+        return;
+    m_pressTime.start();
+    // It acts at once, unless holding this button does something else
+    if (controller->modes().sipPuffHoldBehaviour == (newA ? 1 : 2))
+        m_press = newA ? SipPuffEvent::Sip : SipPuffEvent::Puff;
+    else if (newA)
         emit sip();
+    else
+        emit puff();
 }

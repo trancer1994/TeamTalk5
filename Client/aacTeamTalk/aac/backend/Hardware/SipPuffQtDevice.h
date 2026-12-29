@@ -1,7 +1,9 @@
 #pragma once
 #include "AACInputController.h"
+#include "SipPuffThread.h"
 
 class SipPuffManager;
+#include <QElapsedTimer>
 #include <QObject>
 #include <QTimer>
 
@@ -13,7 +15,8 @@ public:
                              SipPuffManager* manager);
 
     // A game controller, or an adaptive controller with a switch plugged in.
-    // Its A button is a sip while this app is in front.
+    // Its A button is a sip and its B button is a puff, while this app is in front. The rest do
+    // nothing, so that pressing one by accident does no harm.
     static bool controllerConnected();
     void watchController();
 
@@ -33,9 +36,13 @@ private slots:
 
 private:
     void readController();
+    void readButtons(bool a, bool b);
     QTimer m_controllerTimer;
     int    m_controllerSlot = -1;
-    bool   m_buttonDown = false;
+    bool   m_aDown = false;
+    bool   m_bDown = false;
+    SipPuffEvent  m_press = SipPuffEvent::None; // only while it can still become a hold
+    QElapsedTimer m_pressTime; // since the last press that counted
 
     AACInputController* controller;
     SipPuffManager*     m_manager;

@@ -8,6 +8,8 @@ class SipPuffManager;
 
 enum class SipPuffEvent { None, Sip, Puff, SipHold, PuffHold };
 
+inline constexpr int SipPuffHoldMs = 1000; // a slow breath is not a hold
+
 // Reads sip and puff devices that work as a joystick, on a thread of its own. Button 1 is a sip
 // and button 2 is a puff. Some have small switches which choose that they work this way.
 class SipPuffThread : public QThread
