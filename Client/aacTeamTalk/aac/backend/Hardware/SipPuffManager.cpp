@@ -468,17 +468,3 @@ void SipPuffManager::handleRawPuffHold(int value)
     if (modes.sipPuffHoldBehaviour == 2)
         m_controller->handleCancel();
 }
-void SipPuffManager::applyDualSwitch(SipPuffEvent ev)
-{
-    AACModeFlags modes = m_controller->modes();
-
-    bool swap = (modes.dualSwitchAssignment == 1);
-
-    if (!swap) {
-        if (ev == SipPuffEvent::Sip)  m_controller->handleNext();
-        if (ev == SipPuffEvent::Puff) m_controller->handleActivate();
-    } else {
-        if (ev == SipPuffEvent::Sip)  m_controller->handleActivate();
-        if (ev == SipPuffEvent::Puff) m_controller->handleNext();
-    }
-}

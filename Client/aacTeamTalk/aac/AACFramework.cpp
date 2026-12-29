@@ -214,7 +214,7 @@ void AACAccessibilityManager::loadProfile()
 
     // Timing
     m_modes.dwellTimeMs       = s.value("aac/modes/dwellTimeMs", 800).toInt();
-    m_modes.scanningSpeedMs   = s.value("aac/modes/scanningSpeedMs", 1100).toInt();
+    m_modes.scanningSpeedMs   = AACModeFlags::scanStepMs(m_modes.autoScanSpeed);
     m_modes.touchHoldDelayMs  = s.value("aac/modes/touchHoldDelayMs", 0).toInt();
 
     // How loud and how high the earcons are
@@ -354,7 +354,6 @@ void AACAccessibilityManager::saveProfile()
 
     // Timing
     s.setValue("aac/modes/dwellTimeMs",       m_modes.dwellTimeMs);
-    s.setValue("aac/modes/scanningSpeedMs",   m_modes.scanningSpeedMs);
     s.setValue("aac/modes/touchHoldDelayMs",  m_modes.touchHoldDelayMs);
     s.setValue("aac/modes/earconVolume", m_modes.earconVolume);
     s.setValue("aac/modes/earconPitch", m_modes.earconPitch);
@@ -606,11 +605,6 @@ if (newModes.dwell) {
     newModes.dwellTimeMs = 900;   // AAC-standard default
 }
 
-// If scanning is enabled, enforce scanning speed
-if (newModes.scanning) {
-    newModes.scanningSpeedMs = 1100;  // AAC-standard default
-}
-
 // TalkBack mode (Android backend sets this)
 if (m_talkBackDetected) {
     newModes.talkBackMode = true;
@@ -712,6 +706,8 @@ void AACAccessibilityManager::setModes(const AACModeFlags& modes)
     AACModeFlags corrected = modes;
     corrected.earconVolume = qBound(0, corrected.earconVolume, AACModeFlags::EarconSteps - 1);
     corrected.earconPitch  = qBound(0, corrected.earconPitch, AACModeFlags::EarconSteps - 1);
+
+    corrected.scanningSpeedMs = AACModeFlags::scanStepMs(corrected.autoScanSpeed);
 
     // 1. Sip‑and‑Puff active → disable scanning + dwell
     if (corrected.sipPuffTransport != SipPuffTransport::None) {

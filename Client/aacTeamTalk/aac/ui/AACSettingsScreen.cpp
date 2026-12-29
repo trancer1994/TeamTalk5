@@ -1034,6 +1034,7 @@ void AACSettingsScreen::onModesChanged(const AACModeFlags& modes)
     if (idx >= 0)
         m_sipPuffTransport->setCurrentIndex(idx);
 
+m_scanningSpeed->setValue(modes.autoScanSpeed);
 m_autoScanSpeed->setValue(modes.autoScanSpeed);
 m_stepScanSpeed->setValue(modes.stepScanSpeed);
 
@@ -1074,7 +1075,9 @@ modes.speakIntoChannel = m_speakIntoChannel->isChecked();
 modes.sipPuffTransport =
     (SipPuffTransport)m_sipPuffTransport->currentData().toInt();
 
-modes.autoScanSpeed      = m_autoScanSpeed->value();
+// "Scanning speed" and "Auto-scan speed" are the same speed, so moving one moves the other
+modes.autoScanSpeed      = m_scanningSpeed->value() != before.autoScanSpeed ? m_scanningSpeed->value()
+                                                                            : m_autoScanSpeed->value();
 modes.stepScanSpeed      = m_stepScanSpeed->value();
 
 modes.sipThreshold       = m_sipThreshold->value();

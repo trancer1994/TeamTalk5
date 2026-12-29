@@ -127,6 +127,9 @@ public:
     void handleEmergencyStop(); // stops dwell, scanning and speech
     bool isScanningByItself() const { return m_scanStepTimer.isActive(); }
 
+    // The first and second switch: the A and B buttons of a controller, buttons 1 and 2 of a
+    // joystick, or a sip and a puff. While somebody scans, they work as switches.
+
     // What a sip or puff does is the person's choice
     void handleMappedSip();
     void handleMappedPuff();
@@ -466,7 +469,7 @@ struct SemanticSpeedProfile {
     int navigationBoostMs    = -150;
     int predictionBoostMs    = -120;
     int minMs                = 100;
-    int maxMs                = 2000;
+    int maxMs                = 4500;
 };
 
 SemanticSpeedProfile semanticSpeed;   // Semantic‑Aware Scan Speed
@@ -709,6 +712,9 @@ private:
 
     bool onOwnThread(void (AACInputController::*step)());
     void resumeScanning();
+    void followModes(); // starts and stops scanning
+    int scanStepFor(int ms) const;
+    bool useSwitch(bool second);
     bool m_scanStopped = false; // by an emergency stop
 
 private slots:

@@ -64,7 +64,6 @@ private:
     void activateBle();
     void activateQt();
     void activateThread();
-    void applyDualSwitch(SipPuffEvent ev);
     HidReader*           m_hidReader = nullptr;
 
     void closeDevices();

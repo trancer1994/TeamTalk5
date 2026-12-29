@@ -41,9 +41,18 @@ AACInputController::AACInputController(AACAccessibilityManager* accessibility,
     // If something else moves AACFocus, a dwell that was running must not press the new control
     if (focus()) {
         connect(focus(), &AACFocusManager::focusChanged, this, [this]() {
-            if (!m_movingFocus)
-                stopDwell();
+            if (m_movingFocus)
+                return;
+            stopDwell();
+            if (m_scanStepTimer.isActive())
+                m_scanStepTimer.start(); // the new place gets its whole time
         });
+    }
+
+    if (m_accessibility) {
+        connect(m_accessibility, &AACAccessibilityManager::modesChanged, this, &AACInputController::followModes);
+        // What was saved, once the app is ready
+        QTimer::singleShot(0, this, &AACInputController::followModes);
     }
 
     m_core.onHighlightChanged = [this](AACNode* node) {
@@ -729,8 +738,18 @@ void AACInputController::setScanMode(ScanMode mode)
             m_dwellTimer.start(30);
         }
         } else {
-m_scanStepTimer.start(m_core.scanProfile.scanStepMs);
+m_scanStepTimer.start(scanStepFor(m_core.scanProfile.scanStepMs));
     }
+}
+
+// Step scanning only moves when a switch is pressed, so it needs no timer
+void AACInputController::followModes()
+{
+    const AACModeFlags m = modes();
+    m_core.scanProfile.scanStepMs = AACModeFlags::scanStepMs(m.autoScanSpeed);
+    const bool byItself = m.scanning && !m.stepScanning;
+    if (byItself != (m_core.scanMode != ScanOff))
+        setScanMode(byItself ? ScanLinear : ScanOff);
 }
 
 void AACInputController::setDwellEnabled(bool enabled)
@@ -928,15 +947,30 @@ float p = float(m_dwellElapsed.elapsed()) / float(dwellMs);
     }
 }
 
+// The chosen speed, and slower when somebody is tired
+int AACInputController::scanStepFor(int ms) const
+{
+    if (modes().fatigueMode)
+        ms = qMax(300, int(ms * 1.35));
+    return ms;
+}
+
 void AACInputController::onScanStepTimeout()
 {
+    // Not while they use another program, or are holding a key down
+    if (!focus() || focus()->isHolding() || QGuiApplication::applicationState() != Qt::ApplicationActive)
+        return;
+
     m_dwellTimer.stop();
     if (!readFocus()) {
         moveFocus(&AACFocusManager::next); // a control outside this layout
+        m_scanStepTimer.start(scanStepFor(m_core.scanProfile.scanStepMs));
         return;
     }
 
     // Move on from where AACFocus is, passing anything that cannot be used now
+    const int oldRow = m_core.row;
+    const int oldCol = m_core.col;
     int tries = 0;
     for (const auto& cells : m_core.layout)
         tries += int(cells.size());
@@ -946,6 +980,14 @@ void AACInputController::onScanStepTimeout()
     } while (--tries > 0
              && !(m_core.col < m_core.layout[m_core.row].size()
                   && focus()->canFocus(nodeToWidget(m_core.layout[m_core.row][m_core.col]))));
+
+    // After the last key come the controls around the keyboard, or nobody with one switch could
+    // send a message or go back
+    if (m_core.row < oldRow || (m_core.row == oldRow && m_core.col <= oldCol)) {
+        moveFocus(&AACFocusManager::next);
+        m_scanStepTimer.start(scanStepFor(m_core.scanProfile.scanStepMs));
+        return;
+    }
     m_core.updateHighlight();
 
     // --- Semantic‑Aware Scan Speed ---
@@ -982,16 +1024,7 @@ void AACInputController::onScanStepTimeout()
     }
 
     // --- Fatigue‑Aware Scan Timing ---
-    if (m_accessibility &&
-        m_accessibility->modes().fatigueMode) {
-
-        // Slow scanning by 30–40%
-        stepMs = int(stepMs * 1.35);
-
-        // Clamp to safe range
-        if (stepMs < 300) stepMs = 300;
-        if (stepMs > 2500) stepMs = 2500;
-    }
+    stepMs = scanStepFor(stepMs);
 
 // --- Motor‑Plan‑Aware Scan Speed ---
 if (m_core.state == AACInputController::Core::ControllerState::MotorPlan) {
@@ -1160,6 +1193,8 @@ void AACInputController::handleActivate()
         return;
     stopDwell();
     resumeScanning();
+    if (m_scanStepTimer.isActive())
+        m_scanStepTimer.start(); // time to let go, or to choose it again
     handleIntent(InputIntent::Activate);
 }
 
@@ -1238,9 +1273,28 @@ bool AACInputController::screenTakes(bool puff)
     return true;
 }
 
+// False when nobody is scanning, so that the sip and puff choice decides
+bool AACInputController::useSwitch(bool second)
+{
+    const AACModeFlags m = modes();
+    if (m.stepScanning) {
+        const bool secondMoves = m.dualSwitchAssignment == 1;
+        if (second == secondMoves)
+            handleNext();
+        else
+            handleActivate();
+        return true;
+    }
+    if (m.scanning) { // it moves by itself, so either switch chooses
+        handleActivate();
+        return true;
+    }
+    return false;
+}
+
 void AACInputController::handleMappedSip()
 {
-    if (!onOwnThread(&AACInputController::handleMappedSip) || screenTakes(false))
+    if (!onOwnThread(&AACInputController::handleMappedSip) || screenTakes(false) || useSwitch(false))
         return;
     switch (modes().sipPuffMapping) {
         case SipPuffMapping::SipNext_PuffActivate:
@@ -1256,7 +1310,7 @@ void AACInputController::handleMappedSip()
 
 void AACInputController::handleMappedPuff()
 {
-    if (!onOwnThread(&AACInputController::handleMappedPuff) || screenTakes(true))
+    if (!onOwnThread(&AACInputController::handleMappedPuff) || screenTakes(true) || useSwitch(true))
         return;
     switch (modes().sipPuffMapping) {
         case SipPuffMapping::SipNext_PuffActivate:
@@ -2057,12 +2111,6 @@ void AACInputController::Core::adaptScanningAndDwell()
     default:
         if (dwellTimeMs < 500) dwellTimeMs = 500;
         break;
-    }
-// Adaptive scan speed
-if (usage.totalActivations > 0 &&
-    usage.totalActivations % 10 == 0) {
-    if (scanProfile.scanStepMs > 300)
-        scanProfile.scanStepMs -= 50;
     }
 }
 

@@ -368,7 +368,7 @@ Each stage is checked before the next one starts.
 6. Written and tested separately, but not yet run in the app: `AACTextField` is finished and has replaced every Qt text box. Still to do: test it with NVDA. Add sliders, drop-down lists and lists, each with its description.
 7. Build the channel screen in the order above, with the AAC keyboard opening from the message box. Fix private messages at the same time.
 8. Move the other screens over, a few at a time.
-9. Connect switches, eye gaze and head tracking, which have code that nothing calls yet.
+9. Connect eye gaze and head tracking, which have code that nothing calls yet.
 10. Update `aac_navigation.md`, `aac_fkeys.md` and `aac_accessibility_architecture.md`.
 
 The app doesn't compile yet. Stage 1 can be built separately, but stage 4 needs the app to build and run.
@@ -416,6 +416,8 @@ Recommended: let them work, and have any key press pause the scan or dwell timer
 - Vibration has three strengths: soft for moving around and typing, medium for choosing something or sending a message, and strong for errors (June 2026, confirmed by the project owner on 27 December 2026). Fatigue mode makes medium and strong one step softer, so an error still feels stronger than a choice.
 - There is no "Feedback enabled" setting. "Auditory feedback" and "Haptic feedback" are separate, because many people need one without the other (project owner, 14 August and 29 December 2026).
 - When nothing can vibrate, the control with AAC focus is dimmed for a moment instead, at most every 400 ms and without fading. There is also a click if no earcon plays.
+- Scanning moves by itself at the chosen speed whenever it is on, from setup, AAC Settings or a preset. After the last key of the keyboard it goes on to the controls around it. It waits while a key is held or another program is in front, and nothing makes it faster than the person chose. Step scanning only moves when a switch is pressed, and wins when both are on (project owner, 29 December 2026).
+- Switch 1 is A, joystick button 1 or a sip. Switch 2 is B, joystick button 2 or a puff. With step scanning, "Dual switch assignment" says which one moves and which one chooses. With scanning that moves by itself, either one chooses. With neither, Sip-and-Puff Settings decide (project owner, 29 December 2026).
 - On Windows, the controller somebody is using for sips and puffs is the one that vibrates. If it says it has no motors, the click and dimming are used (project owner, 29 December 2026).
 - On a game controller, A is a sip and B is a puff. Holding one for a second does what "Sip/Puff hold behaviour" says; only a button with a hold waits until it is let go. A quick B counts before A is let go, and the other way round, but both within 80 milliseconds are one press. The other buttons do nothing (project owner, 29 December 2026).
 - Theme in App Settings makes the whole app light or dark, or follows the computer, as soon as it is saved. High contrast wins while it is on. Do not give words a fixed colour without a fixed background, because one of the themes would hide them. Language is hidden (`languageShown()`) until there are translations; its saved setting stays (project owner, 29 December 2026).

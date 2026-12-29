@@ -175,7 +175,7 @@ bool helpMode = false;
 
     // Timing
     int dwellTimeMs        = 800;
-    int scanningSpeedMs    = 1100;
+    int scanningSpeedMs    = 1100; // follows autoScanSpeed
     int touchHoldDelayMs   = 0;
 
     // How loud and how high the earcons are, for people with hearing loss
@@ -186,6 +186,12 @@ bool helpMode = false;
 
 // --- NEW ADVANCED ACCESS FIELDS ---
 int autoScanSpeed = 5;          // 1–10
+// How long scanning stays on each control. The slow ones leave time to hear long names.
+static int scanStepMs(int speed)
+{
+    static constexpr int ms[] = {3000, 2400, 1900, 1500, 1100, 950, 800, 650, 500, 400};
+    return ms[qBound(1, speed, 10) - 1];
+}
 int stepScanSpeed = 5;          // 1–10
 
 int sipThreshold = 50;          // 1–100

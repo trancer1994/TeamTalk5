@@ -65,6 +65,8 @@ public:
     void focusOn(QWidget* control);
     // True if the control is on the current screen or panel and can be used now.
     bool canFocus(QWidget* control);
+    // A key is being held, to see whether it is a long press
+    bool isHolding() const { return m_holding; }
 
     void next();
     void previous();
