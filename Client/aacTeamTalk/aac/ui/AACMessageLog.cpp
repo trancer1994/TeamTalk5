@@ -3,7 +3,6 @@
 #include "AACFocusManager.h"
 #include "AACFramework.h"
 
-#include <QAccessible>
 #include <QKeyEvent>
 
 AACMessageLog::AACMessageLog(AACAccessibilityManager* aac, QWidget* parent)
@@ -17,12 +16,6 @@ AACMessageLog::AACMessageLog(AACAccessibilityManager* aac, QWidget* parent)
     setWordWrap(true);
     setSpacing(4);
     showCurrent();
-
-    // Say what AACFocus reaches. A screen reader says it itself.
-    connect(this, &AACMessageLog::focused, this, [this]() {
-        if (!QAccessible::isActive())
-            say(accessibleName());
-    });
 }
 
 void AACMessageLog::addMessage(const QString& shown, const QString& spoken)

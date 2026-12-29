@@ -31,6 +31,12 @@ AACSlider::AACSlider(Qt::Orientation ori,
     });
 }
 
+void AACSlider::choose()
+{
+    if (m_aac)
+        emit m_aac->changeValueRequested(this);
+}
+
 // In words, because some voices leave out a minus sign
 void AACSlider::keepValue()
 {
@@ -41,7 +47,7 @@ void AACSlider::keepValue()
 void AACSlider::sayValue()
 {
     if (m_aac && m_aac->speechEngine() && m_aac->registry() && AACFocusManager::hasFocus(this))
-        m_aac->speechEngine()->speakValue(property("aacValue").toString(), m_aac->registry()->metadata(this).label);
+        m_aac->speechEngine()->speakValue(property("aacValue").toString(), m_aac->registry()->nameOf(this));
 }
 
 void AACSlider::enterEvent(QEnterEvent* event)

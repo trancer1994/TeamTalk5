@@ -204,6 +204,7 @@ QWidget* AACKeyboardScreen::buildPopupForKey(AACKeyButton* btn)
     for (QChar v : variants) {
         auto* opt = new AACKeyButton(QString(v), m_accessibility, popup);
         opt->setObjectName("popupKey");
+        AACElementRegistry::setWrites(opt);
         opt->setFixedSize(64, 64);
 
         connect(opt, &AACKeyButton::keyActivated, this, [this, v, popup]() {
@@ -424,6 +425,7 @@ m_lettersModeButton->setObjectName("lettersModeButton");
 m_numbersModeButton->setObjectName("numbersModeButton");
     m_symbolsModeButton = new AACKeyButton(tr("#+="), m_accessibility, m_topRowWidget);
 m_symbolsModeButton->setObjectName("symbolsModeButton");
+m_symbolsModeButton->setAccessibleName(tr("Symbols"));
     m_gridModeButton    = new AACKeyButton(tr("Grid"), m_accessibility, m_topRowWidget);
 m_gridModeButton->setObjectName("gridModeButton");
 
@@ -478,6 +480,7 @@ void AACKeyboardScreen::buildCuratedSymbolStrip()
 
         const QString tag = semanticTagForSymbol(sym);
 btn->setObjectName("curatedSymbol_" + tag);
+        AACElementRegistry::setWrites(btn);
         btn->setPressEarcon(AACEvent::Action);
 
 connect(btn, &AACKeyButton::keyActivated,
@@ -536,6 +539,9 @@ m_doneButton->setObjectName("doneButton");
             this, &AACKeyboardScreen::handleNewLineActivated);
 connect(m_doneButton, &AACKeyButton::keyActivated,
         this, &AACKeyboardScreen::doneRequested);
+
+    for (AACKeyButton* key : {m_backspaceButton, m_spaceButton, m_enterButton, m_newLineButton})
+        AACElementRegistry::setWrites(key);
 
     // Backspace repeat (non-animated)
     m_backspaceRepeatTimer = new QTimer(this);
@@ -974,6 +980,7 @@ void AACKeyboardScreen::buildLettersLayout()
         if (isLastRow) {
             auto* leftShift = new AACKeyButton(tr("Shift"), m_accessibility, this);
 leftShift->setObjectName("shiftButtonLeft");
+            AACElementRegistry::setWrites(leftShift);
             m_shiftButtonLeft = leftShift;
             connect(leftShift, &AACKeyButton::keyActivated,
                     this, &AACKeyboardScreen::toggleShift);
@@ -984,6 +991,7 @@ leftShift->setObjectName("shiftButtonLeft");
         for (const QString& key : rowKeys) {
             auto* btn = new AACKeyButton(key, m_accessibility, this);
 btn->setObjectName("key_" + key);
+            AACElementRegistry::setWrites(btn);
 
             connect(btn, &AACKeyButton::keyActivated,
                     this, &AACKeyboardScreen::handleKeyButtonActivated);
@@ -998,6 +1006,7 @@ connect(btn, &AACKeyButton::hovered,
         if (isLastRow) {
             auto* rightShift = new AACKeyButton(tr("Shift"), m_accessibility, this);
 rightShift->setObjectName("shiftButtonRight");
+            AACElementRegistry::setWrites(rightShift);
             m_shiftButtonRight = rightShift;
             connect(rightShift, &AACKeyButton::keyActivated,
                     this, &AACKeyboardScreen::toggleShift);
@@ -1017,6 +1026,7 @@ void AACKeyboardScreen::buildNumbersLayout()
         for (const QString& key : rowKeys) {
             auto* btn = new AACKeyButton(key, m_accessibility, this);
 btn->setObjectName("key_" + key);
+            AACElementRegistry::setWrites(btn);
 
             connect(btn, &AACKeyButton::keyActivated,
                     this, &AACKeyboardScreen::handleKeyButtonActivated);
@@ -1040,6 +1050,7 @@ void AACKeyboardScreen::buildSymbolsLayout()
         for (const QString& key : rowKeys) {
             auto* btn = new AACKeyButton(key, m_accessibility, this);
 btn->setObjectName("key_" + key);
+            AACElementRegistry::setWrites(btn);
 
             connect(btn, &AACKeyButton::keyActivated,
                     this, &AACKeyboardScreen::handleKeyButtonActivated);
@@ -1077,6 +1088,8 @@ connect(btn, &AACKeyButton::keyActivated,
 // ⭐ AAC metadata
 AAC::setSemanticTag(btn, tag);
 const QString editing = helpForEditingKey(item);
+if (editing.isEmpty())
+    AACElementRegistry::setWrites(btn);
 AAC::setElementHelp(btn, editing.isEmpty() ? helpForSymbol(item) : editing);
 AAC::setRole(btn, editing.isEmpty() ? "gridSymbol" : "control");
 

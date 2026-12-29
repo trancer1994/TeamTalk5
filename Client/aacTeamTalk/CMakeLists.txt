@@ -140,6 +140,8 @@ set (AAC_SOURCES
   aac/ui/AACEventSeekButton.h
   aac/ui/AACCalibrateScreen.cpp
   aac/ui/AACCalibrateScreen.h
+  aac/ui/AACChangeValueScreen.cpp
+  aac/ui/AACChangeValueScreen.h
   aac/ui/AACExportOptionsScreen.cpp
   aac/ui/AACExportOptionsScreen.h
   aac/ui/AACJumpHistoryScreen.cpp

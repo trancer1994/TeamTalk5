@@ -334,6 +334,8 @@ signals:
     void activeCategoryChanged(const QString& category);
     void profileChanged(AACProfile profile);
     void modesChanged(const AACModeFlags& modes);
+    // Somebody chose a slider or a drop-down list, to change it with keys
+    void changeValueRequested(QWidget* control);
     void speechConfigChanged(const AACSpeechConfig& config);
     void speakAsYouTypeChanged(AACSpeechConfig::SpeakAsYouTypeMode mode);
     void predictionEnabledChanged(bool enabled);
@@ -645,6 +647,7 @@ bool shouldSpeakScanning() const;
     // What scanning has reached. Like a name, it waits for a message, and only the newest is said.
     void speakScanningRow(const QString& label);
     void speakScanningItem(const QString& label);
+    void speakScanningHelp(const QString& help); // after the name of the control it came to
     // The name of the control AACFocus is on. Never talks over a message or a screen reader:
     // it waits for the message, and only the newest name is kept.
     void speakFocusName(const QString& name);

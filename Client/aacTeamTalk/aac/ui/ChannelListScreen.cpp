@@ -3,7 +3,6 @@
 #include "AACFramework.h"
 #include "AACKeyButton.h"
 #include "AACPagedArea.h"
-#include <QAccessible>
 #include <QVBoxLayout>
 #include <QLabel>
 
@@ -93,12 +92,6 @@ void ChannelListScreen::setChannels(const QList<ChannelInfo>& channels, bool say
 
         connect(btn, &AACKeyButton::keyActivated, this, [this, ch]() {
             emit channelChosen(ch.id);
-        });
-
-        // Say the channel's name when AACFocus reaches it. A screen reader says it itself.
-        connect(btn, &AACKeyButton::focused, this, [this, ch]() {
-            if (!QAccessible::isActive() && m_aac && m_aac->speechEngine())
-                m_aac->speechEngine()->speakFocusName(ch.name);
         });
     }
 

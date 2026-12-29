@@ -65,7 +65,7 @@ AACInputController::AACInputController(AACAccessibilityManager* accessibility,
             // Fatigue suppression
             if (!(m_accessibility->modes().fatigueMode && md.suppressInFatigue)) {
                 if (!md.helpText.isEmpty() && m_accessibility->speechEngine()) {
-                    m_accessibility->speechEngine()->speakScanningItem(md.helpText);
+                    m_accessibility->speechEngine()->speakScanningHelp(md.helpText);
                 }
             }
         }

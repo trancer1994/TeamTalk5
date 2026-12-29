@@ -21,6 +21,8 @@ public:
     void setLargeTarget(bool on) { m_largeTarget = on; }
     void showPopup() override;
 
+    Q_INVOKABLE void choose(); // opens AACChangeValueScreen
+
 signals:
     void focused(); // AAC focus, sent by AACFocusManager
     void hovered(AACComboBox* self);

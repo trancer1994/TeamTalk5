@@ -145,6 +145,10 @@ AppSettingsScreen::AppSettingsScreen(AACAccessibilityManager* aac, QWidget* pare
     connect(m_saveButton, &AACKeyButton::keyActivated, this, &AppSettingsScreen::applySettings);
     // Auto-reconnect is also in AAC Settings
     connect(m_aac, &AACAccessibilityManager::modesChanged, this, &AppSettingsScreen::showToggles);
+    // Coming back must not undo what has not been saved yet
+    connect(m_aac, &AACAccessibilityManager::changeValueRequested, this, [this](QWidget* control) {
+        m_changing = isAncestorOf(control);
+    });
     showToggles();
 }
 
@@ -173,13 +177,15 @@ QLayout* AppSettingsScreen::rootLayout() const
 // Shows what is really saved each time the screen is opened
 void AppSettingsScreen::showEvent(QShowEvent* event)
 {
-    if (!event->spontaneous()) { // not when the window was only minimised
+    if (!event->spontaneous() && !m_changing) { // not when the window was only minimised
         const auto& profile = m_aac->userProfile();
         m_nickname->setText(profile.nickname);
         m_theme->setCurrentIndex(profile.theme);
         if (m_language)
             m_language->setCurrentIndex(profile.language);
     }
+    if (!event->spontaneous())
+        m_changing = false;
     AACScreenBase::showEvent(event);
 }
 

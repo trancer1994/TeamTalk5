@@ -105,7 +105,7 @@ m_audioEngine = new AACAudioEngine(this);
     connect(m_focusManager, &AACFocusManager::controlReached, this, [this](QWidget* control) {
         const AACElementMetadata md = m_registry->metadata(control);
         const bool quiet = m_modes.fatigueMode && md.suppressInFatigue;
-        QString name = md.label;
+        QString name = m_registry->nameOf(control);
         // A slider or list says what it is set to
         const QString value = control->property("aacValue").toString();
         if (!name.isEmpty() && !value.isEmpty())
@@ -2786,6 +2786,17 @@ void AACSpeechEngine::speakScanningRow(const QString& label)
 void AACSpeechEngine::speakScanningItem(const QString& label)
 {
     speakScanning(label, 0.05, 0.9);
+}
+
+void AACSpeechEngine::speakScanningHelp(const QString& help)
+{
+    if (QAccessible::isActive()) {
+        speakScanningItem(help); // the screen reader has already said the name
+        return;
+    }
+    const QString name = takeFocusName();
+    speakScanningItem(name.isEmpty() || help.contains(name, Qt::CaseInsensitive)
+                          ? help : name + QStringLiteral(". ") + help);
 }
 
 void AACSpeechEngine::speakScanning(const QString& label, double faster, double volume)

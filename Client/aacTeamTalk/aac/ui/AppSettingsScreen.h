@@ -40,6 +40,7 @@ private slots:
 
 private:
     QVBoxLayout* m_column = nullptr;
+    bool m_changing = false; // one of these is being changed on a screen of its own
 
     // --- Interactive fields ---
     AACTextField* m_nickname      = nullptr;

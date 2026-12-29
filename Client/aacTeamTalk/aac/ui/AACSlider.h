@@ -34,6 +34,7 @@ private:
     bool m_largeTarget = false;
 
 public:
+    Q_INVOKABLE void choose(); // opens AACChangeValueScreen
     Q_INVOKABLE void setHighlighted(bool on) { m_highlighted = on; update(); }
     bool isHighlighted() const { return m_highlighted; }
 

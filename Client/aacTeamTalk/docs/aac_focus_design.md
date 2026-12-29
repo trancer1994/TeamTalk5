@@ -151,7 +151,7 @@ Still to do: show the question, build the scanning confirmation, and decide whic
 
 ### Sliders and drop-down lists
 
-They join the same order as buttons. Someone using one switch can choose a slider, change it with next and previous, then choose again to finish. An open drop-down list works as a list.
+They join the same order as buttons. Choosing one opens `AACChangeValueScreen`, because somebody with one or two switches has no "previous". A slider gets More, Less and Back. A drop-down list gets a key for each choice, starting on the one chosen now. The arrow keys, mouse and touch still change them where they are (project owner, 29 December 2026).
 
 ### Text boxes
 
@@ -321,8 +321,10 @@ Two voices must not talk over each other. There are three kinds of speech:
 
 ### Saying a control's name
 
-When no screen reader is running, the app says the `label` from a control's `AACElementMetadata` as AAC focus reaches it (project owner, 26 December 2026). Controls without a label are not spoken yet.
+When no screen reader is running, the app says the `label` from a control's `AACElementMetadata` as AAC focus reaches it (project owner, 26 December 2026). A control without a label is called what a screen reader calls it, so every control has a name (project owner, 29 December 2026). Always ask `AACElementRegistry::nameOf`.
 
+- Keys that write, delete the last letter or change capitals keep quiet, and are marked with `AACElementRegistry::setWrites`. The keyboard's other keys, such as Done, Symbols and Clear sentence, say their names.
+- While scanning, a control's name comes before its help, so the help never cuts it off.
 - A name never cuts off a message. It waits, and only the newest name is said.
 - `AACSlider` and `AACComboBox` say what they are set to: the name and value on arriving, and then each new value, also while going through an open list. They follow the same rules as names, so they are silent with a screen reader. A change made by a preset or another screen says nothing (project owner, 27 December 2026).
 - On Windows the app makes and plays its own speech, without Qt, because Qt could lose sentences, or stop the app, when they came right behind each other (project owner, 27 December 2026). `AACSpeechMaker` makes it, with the newer voices and with the older SAPI ones that many blind people have bought. `AACSoundOutput` plays it, and the earcons too. Other systems still use Qt, inside `AACSpeechOutput`, until each has its own way, and there the output can't be chosen yet.

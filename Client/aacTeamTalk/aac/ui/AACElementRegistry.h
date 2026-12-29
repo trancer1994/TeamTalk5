@@ -1,6 +1,7 @@
 #pragma once
 
 #include <QObject>
+#include <QAccessible>
 #include <QHash>
 #include <QWidget>
 
@@ -27,6 +28,20 @@ public:
     {
         return m_map.value(w);
     }
+
+    // What to call a control aloud. One without a label is called what a screen reader calls it,
+    // so its name is always the one it has now. Keys that write say nothing (setWrites).
+    QString nameOf(QWidget* w) const
+    {
+        const QString label = metadata(w).label;
+        if (!label.isEmpty() || !w || w->property("aacWrites").toBool())
+            return label;
+        const QAccessibleInterface* control = QAccessible::queryAccessibleInterface(w);
+        return control ? control->text(QAccessible::Name) : QString();
+    }
+
+    // Letters are heard as they are typed, so a key that also said its name would say them twice
+    static void setWrites(QWidget* key) { key->setProperty("aacWrites", true); }
 
 signals:
     void metadataChanged(QWidget* w);

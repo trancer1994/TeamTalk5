@@ -33,11 +33,17 @@ AACComboBox::AACComboBox(AACAccessibilityManager* aac,
     });
 }
 
+void AACComboBox::choose()
+{
+    if (m_aac && count() > 0)
+        emit m_aac->changeValueRequested(this);
+}
+
 // Only when the person changes it here, not when a preset or another screen does
 void AACComboBox::sayValue(const QString& value)
 {
     if (m_aac && m_aac->speechEngine() && m_aac->registry() && AACFocusManager::hasFocus(this))
-        m_aac->speechEngine()->speakValue(value, m_aac->registry()->metadata(this).label);
+        m_aac->speechEngine()->speakValue(value, m_aac->registry()->nameOf(this));
 }
 
 void AACComboBox::enterEvent(QEnterEvent* event)

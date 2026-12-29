@@ -13,6 +13,7 @@
 #include "AACSaveScreen.h"
 #include "AACKeepSettingScreen.h"
 #include "AACCalibrateScreen.h"
+#include "AACChangeValueScreen.h"
 #include "AACSpeechSound.h"
 #include "AACTextField.h"
 #include "SipPuffManager.h"
@@ -1473,10 +1474,18 @@ connect(m_settingsScreen, &AACSettingsScreen::calibrateRequested,
             openOnTop(screen);
         });
 
+connect(m_aac, &AACAccessibilityManager::changeValueRequested, this, [this](QWidget* control) {
+    // Only from the screen in front
+    if (control && m_stack->currentWidget()->isAncestorOf(control))
+        openOnTop(new AACChangeValueScreen(control, m_aac, this));
+});
+
 // The sip and puff sliders save as they move, so someone could shut themselves out
 m_strengthGuard = new AACStrengthGuard(m_aac, this);
 m_strengthGuard->inSettings = [this]() {
     QWidget* now = m_stack->currentWidget();
+    if (qobject_cast<AACChangeValueScreen*>(now) && !m_onTop.isEmpty())
+        now = m_onTop.last().under; // a strength is being changed for that screen
     return now == m_settingsScreen || qobject_cast<AACSipPuffConfigScreen*>(now);
 };
 m_strengthGuard->canAsk = [this]() {

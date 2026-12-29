@@ -5,7 +5,6 @@
 #include "AACKeyButton.h"
 #include "aac/backend/BackendAdapter.h"
 
-#include <QAccessible>
 #include <QEvent>
 #include <QHBoxLayout>
 #include <QLabel>
@@ -61,12 +60,6 @@ public:
             });
         }
 
-        // Say what AACFocus reaches. A screen reader says it itself.
-        for (AACKeyButton* button : controls())
-            connect(button, &AACKeyButton::focused, this, [this, button]() {
-                if (!QAccessible::isActive() && m_aac && m_aac->speechEngine())
-                    m_aac->speechEngine()->speakFocusName(button->accessibleName());
-            });
         setUser(user);
     }
 
