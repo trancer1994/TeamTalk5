@@ -270,7 +270,8 @@ QString AACMessageHistoryViewer::contextualHelp() const
         "History:\n"
         "Up and Down go from message to message.\n"
         "Left and Right go to the keys of a message.\n"
-        "Press Enter on a message to hear it.\n"
+        "Press Enter on a message, or choose Replay, to hear who wrote it and what it says.\n"
+        "Speak says only the words.\n"
         "Press Escape to go back."
     );
 }

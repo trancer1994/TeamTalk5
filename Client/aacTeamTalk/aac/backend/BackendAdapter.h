@@ -38,6 +38,10 @@ public:
     // True if the connection was lost by accident, and the person wants it back. Not after
     // they disconnected, were removed, or were refused.
     bool shouldReconnect() const;
+    // The same, whether or not reconnecting by itself is turned on
+    bool lostByAccident() const { return m_worthRetrying; }
+    // True if the server they are connecting to is the last one which let them in
+    bool isLastServer() const;
     void disconnectFromServer();
     void shutdown();
 

@@ -64,6 +64,7 @@ public slots:
 signals:
     // Somebody wants this list. Answer with setServerList().
     void lanRequested();
+    void reconnectRequested();
     void publicServersRequested();
     void recentServersRequested();
     void serverChosen(const UnifiedServerEntry& server);
@@ -79,6 +80,7 @@ signals:
 
 protected:
     void keyPressEvent(QKeyEvent* e) override;
+    void showEvent(QShowEvent* event) override;
 
 private:
     void showList(bool list);
@@ -86,6 +88,7 @@ private:
     void showServers();
     void showStatus();
     void showListKeys();
+    void showReconnect();
     // Recent servers only. Choosing one then removes it, and Back keeps them all.
     void setRemoving(bool removing);
     void removeServer(const UnifiedServerEntry& server);
@@ -113,6 +116,7 @@ private:
     AACPagedArea* m_area = nullptr;
 
     // The ways of finding a server
+    AACKeyButton* m_reconnectBtn = nullptr; // only when there is a server to go back to
     AACKeyButton* m_lanBtn = nullptr;
     AACKeyButton* m_publicBtn = nullptr;
     AACKeyButton* m_recentBtn = nullptr;
@@ -127,7 +131,8 @@ private:
     AACKeyButton* m_removeBtn = nullptr;
     AACKeyButton* m_putBackBtn = nullptr;
     AACKeyButton* m_againBtn = nullptr;
-    AACKeyButton* m_manualBtn = nullptr;
+
+    AACKeyButton* m_manualBtn = nullptr; // with the ways, and with a list
 
     AACKeyButton* m_backBtn = nullptr;
 };

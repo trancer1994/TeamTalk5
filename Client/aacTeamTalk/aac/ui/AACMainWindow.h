@@ -9,6 +9,7 @@
 #include "backend/BackendAdapter.h"
 #include "core/AACSetupConfig.h"
 
+class QHBoxLayout;
 class QVBoxLayout;
 class AACTitleBar;
 class AACEarconRouter;
@@ -84,6 +85,7 @@ Screen_QRScanner,
 protected:
     void closeEvent(QCloseEvent* event) override;
     void keyPressEvent(QKeyEvent* e) override;
+    void resizeEvent(QResizeEvent* e) override;
     void useSavedTransmitMode();
     void stopReconnecting();
     bool m_transmitModeUsed = false; // since the app started
@@ -152,6 +154,8 @@ AACEarconRouter* m_earcons = nullptr;
     // Window structure
     QWidget*      m_central = nullptr;
     QVBoxLayout*  m_layout = nullptr;
+    QHBoxLayout*  m_screenRow = nullptr; // the screens, and in one-hand mode the space beside them
+    void arrangeForOneHand();
     AACTitleBar*  m_titleBar = nullptr;
 
     // Screen stack
@@ -182,6 +186,7 @@ ChannelPasswordScreen* m_channelPasswordScreen = nullptr;
     void createScreens();
     void wireNavigation();
     void showSetupSummary();
+    void showSetupAgain(); // with what they chose before
     // Settings can be opened from anywhere, and Back goes to the screen before, such as the channel
     void rememberBeforeSettings(ScreenId opening);
     void backFromSettings();

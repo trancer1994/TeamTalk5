@@ -114,7 +114,7 @@ struct AACSpeechConfig {
     double rate  = 0.0;    // from -1 to 1, and 0 is the voice's own speed. See aacSpeechSpeed.
     double pitch = 0.0;    // from -1 to 1, and 0 is the voice's own pitch
     double volume = 1.0;   // from 0 to 1
-    QString outputDevice;  // where speech is played. Empty means wherever the computer plays sound.
+    QString outputDevice;  // where speech and earcons are played. Empty means wherever the computer plays sound.
     QList<QPair<QString, QString>> pronunciations; // a word, and how it should sound
     double intonationRange = 1.0;    // how much the voice rises and falls
     double sibilanceSmoothing = 0.0; // how much "s" sounds are softened
@@ -137,8 +137,9 @@ struct AACModeFlags
     bool auditoryFeedback  = true;   // on from the start, or a blind person may never find it
     bool hapticFeedback    = false;
     bool deepWells         = false;
-bool feedbackEnabled = true;
     bool oneHandLayout     = false;
+    static constexpr int OneHandLeft = 0, OneHandRight = 1;
+    int oneHandSide        = OneHandLeft; // the hand that everything moves towards
     bool ultraMinimal      = false;
     bool predictiveStrip   = false;
     bool highContrast      = false;
@@ -241,6 +242,9 @@ AACProfile profile() const              { return m_profile; }
     const AACSetupConfig& setup() const { return m_setup; }
     bool isSetUp() const { return m_setUp; }
 AACModeFlags modes() const              { return m_modes; }
+    // Fatigue mode leaves out what is only said to confirm something. A person who uses a
+    // screen reader may have no other way to know it, so then it is still said.
+    bool saysNotices() const;
 AACSpeechConfig speechConfig() const    { return m_speechConfig; }
     // The one speak-as-you-type setting. Speech Settings and the message bar both use it.
     AACSpeechConfig::SpeakAsYouTypeMode speakAsYouType() const { return m_speechConfig.speakAsYouTypeMode; }
@@ -261,7 +265,10 @@ const ServerRoute& lastRoute() const    { return m_lastRoute; }
 bool voiceOverDetected() const          { return m_voiceOverDetected; }
 bool switchControlDetected() const      { return m_switchControlDetected; }
 
-    void setLastHost(const QString& h)      { m_lastHost = h; }
+    void setLastHost(const QString& h)      { m_lastHost = h; m_hasConnected = m_hasConnected || !h.isEmpty(); }
+    // True once a server has let them in, even if they have removed it since. The connection
+    // hub is only for before that.
+    bool hasConnected() const               { return m_hasConnected; }
     void setLastPort(quint16 p)            { m_lastPort = p; }
     void setLastUsername(const QString& u) { m_lastUsername = u; }
     void setLastPassword(const QString& p) { m_lastPassword = p; }
@@ -344,6 +351,7 @@ private:
     AACModeFlags m_modes;
 UserProfile m_userProfile;
 
+    bool m_hasConnected = false;
     QString m_lastHost;
     quint16 m_lastPort = 0;
     QString m_lastUsername;
@@ -408,7 +416,9 @@ public:
 
     void applyLayout(AACScreenAdapter* screen);
     void applyLargeTargets(AACScreenAdapter* screen);
-    void applyOneHandLayout(AACScreenAdapter* screen);
+    // How wide the screens are in a window this wide. In one-hand mode a wide display keeps
+    // them close to the hand; on a phone a thumb reaches all of it, and keys never shrink.
+    int screenWidth(int windowWidth) const;
     void applyUltraMinimal(AACScreenAdapter* screen);
     void applyPredictiveStrip(AACScreenAdapter* screen);
     void applyProfile(const AACProfileConfig& cfg);
@@ -442,10 +452,13 @@ public:
     ~AACTonePlayer();
 
     void play(const AACTone& tone, float volume);
+    // Where they are played, as for speech. Empty means wherever the computer plays sound.
+    void setDevice(const QString& id);
 
 private:
     struct Output;
     std::unique_ptr<Output> m_output;
+    QString m_device;
 };
 
 class AACFeedbackEngine : public QObject
@@ -506,6 +519,7 @@ void playAction();
     bool isScanningSound(const AACTone& tone) const;
     AACAccessibilityManager* m_mgr = nullptr;
     AACTonePlayer m_tonePlayer;
+    QElapsedTimer m_sinceSound;
     int m_pitch = -1; // the pitch the tones were made for
 
     AACTone m_clickSound;
@@ -751,6 +765,7 @@ public:
     void addMessage(const AACMessageEvent& ev);
     QList<AACMessageEvent> history() const;
 
+    // Says who wrote it, and then the message
     void replayMessage(int index);
     void replayLast();
 
@@ -761,6 +776,8 @@ signals:
     void historyChanged(const QList<AACMessageEvent>& history);
 
 private:
+    void replay(const QString& who, const QString& text);
+
     AACAccessibilityManager* m_mgr;
     QList<AACMessageEvent> m_history;
 };

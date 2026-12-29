@@ -298,9 +298,10 @@ AACSpeechOutputBlock::AACSpeechOutputBlock(AACAccessibilityManager *aac, QWidget
     m_combo = new AACComboBox(m_aac, this);
     m_combo->setWordWrap(true); // the names of devices can be long
     addNamed(layout, m_aac, tr("Speech output"), m_combo);
+    m_combo->setAccessibleDescription(tr("Where you hear your speech and the app's sounds."));
 
-    m_missingLabel = new QLabel(tr("It is not connected, so speech plays where the computer plays sound. "
-                                   "It goes back when it is connected again."), this);
+    m_missingLabel = new QLabel(tr("It is not connected, so speech and sounds play where the computer plays sound. "
+                                   "They go back when it is connected again."), this);
     m_missingLabel->setWordWrap(true);
     m_missingLabel->hide();
     layout->addWidget(m_missingLabel);
@@ -865,6 +866,8 @@ AACSpeechResetBlock::AACSpeechResetBlock(AACAccessibilityManager *aac, QWidget *
     layout->addWidget(title);
 
     m_resetButton = new AACKeyButton(tr("AAC-safe reset"), m_aac, this);
+    m_resetButton->setAccessibleDescription(
+        tr("Puts the speech settings back to normal and clears your pronunciations. Your voice stays the same."));
     layout->addWidget(m_resetButton);
 
     connect(m_resetButton, &AACKeyButton::keyActivated,
@@ -1748,6 +1751,7 @@ void AACSpeechSettingsScreen::onResetRequested()
     m_shapingBlock->setRate(0);
     m_shapingBlock->setPitch(0);
     m_shapingBlock->setVolume(100);
+    m_pronunciationBlock->setEntries({});
     m_outputBlock->setDevice(QString(), QString());
     m_typingBlock->setMode(AACSpeechConfig::SpeakNone);
     m_typingBlock->setFatigueMode(false);

@@ -4,10 +4,11 @@
 #include "AACElementRegistry.h"
 #include "AACFocusManager.h"
 #include "AACInputController.h"
+#include <QElapsedTimer>
 #include <QGraphicsOpacityEffect>
 #include <QKeyEvent>
 #include <QLayout>
-#include <QPropertyAnimation>
+#include <QTimer>
 
 AACScreenBase::AACScreenBase(AACAccessibilityManager* aac,
                              QWidget* parent)
@@ -69,20 +70,19 @@ void AACScreenBase::applyVisualPulseTo(QWidget* target, int strength)
     if (!target)
         return;
 
+    // Quick typing or scanning must never flash. More than three times in a second can
+    // cause a seizure.
+    static QElapsedTimer sinceLast;
+    if (sinceLast.isValid() && sinceLast.elapsed() < 400)
+        return;
+    sinceLast.start();
+
     const int duration = (strength == 1 ? 80 : strength == 2 ? 120 : 160);
 
     auto* eff = new QGraphicsOpacityEffect(target);
+    eff->setOpacity(0.6); // dimmer for a moment, without fading, and it can still be read
     target->setGraphicsEffect(eff);
-
-    auto* anim = new QPropertyAnimation(eff, "opacity");
-    anim->setParent(eff);
-    anim->setDuration(duration);
-    anim->setStartValue(0.0);
-    anim->setEndValue(1.0);
-    anim->setEasingCurve(QEasingCurve::OutQuad);
-
-    connect(anim, &QPropertyAnimation::finished, eff, &QObject::deleteLater);
-    anim->start(QAbstractAnimation::DeleteWhenStopped);
+    QTimer::singleShot(duration, eff, &QObject::deleteLater);
 }
 
 bool AACScreenBase::eventFilter(QObject* obj, QEvent* event)

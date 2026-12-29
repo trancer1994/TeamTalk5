@@ -45,6 +45,7 @@ AACServerDiscoveryScreen::AACServerDiscoveryScreen(AACAccessibilityManager* aac,
         column->addWidget(key);
         return key;
     };
+    m_reconnectBtn = addMethod(tr("Reconnect to last server"));
     m_lanBtn = addMethod(tr("LAN Servers"));
     m_publicBtn = addMethod(tr("Public Servers"));
     m_recentBtn = addMethod(tr("Recent Servers"));
@@ -84,6 +85,8 @@ AACServerDiscoveryScreen::AACServerDiscoveryScreen(AACAccessibilityManager* aac,
     m_backBtn = addMethod(tr("Back"));
     column->addStretch();
 
+    connect(m_reconnectBtn, &AACKeyButton::keyActivated,
+            this, &AACServerDiscoveryScreen::reconnectRequested);
     connect(m_lanBtn, &AACKeyButton::keyActivated,
             this, [this]() { requestServers(ServerListKind::Lan); });
     connect(m_publicBtn, &AACKeyButton::keyActivated,
@@ -159,13 +162,16 @@ QString AACServerDiscoveryScreen::contextualHelp() const
                   "Press F2 for Speech Settings. "
                   "Press F3 for App Settings.");
 
-    return tr("Server discovery. "
-              "Press LAN Servers to find servers on your network. "
+    return tr("Server discovery. ")
+        + (m_reconnectBtn->isVisibleTo(this)
+               ? tr("Press Reconnect to last server to go back to the server you were on. ") : QString())
+        + tr("Press LAN Servers to find servers on your network. "
               "Press Public Servers to browse public servers. "
               "Press Recent Servers to view your history. "
               "Press Join Code to enter a code. "
               "Press Scan QR Code to scan a TeamTalk QR code. "
               "Press Deep Link to enter a TeamTalk link. "
+              "Press Connect manually to type in a server address. "
               "Press Escape to go back. "
               "Press F1 for AAC Settings. "
               "Press F2 for Speech Settings. "
@@ -185,10 +191,23 @@ void AACServerDiscoveryScreen::showList(bool list)
     }
     for (AACKeyButton* key : {m_lanBtn, m_publicBtn, m_recentBtn, m_joinCodeBtn, m_qrBtn, m_deepLinkBtn})
         key->setVisible(!list);
+    showReconnect();
     m_heading->setVisible(list);
     m_status->setVisible(list);
     m_serverList->setVisible(list && !m_servers.isEmpty());
     showListKeys();
+}
+
+void AACServerDiscoveryScreen::showReconnect()
+{
+    m_reconnectBtn->setVisible(!m_showingList && m_aac && !m_aac->lastHost().isEmpty());
+}
+
+// They may have connected to a server since it was last open
+void AACServerDiscoveryScreen::showEvent(QShowEvent* event)
+{
+    showReconnect();
+    AACScreenBase::showEvent(event);
 }
 
 void AACServerDiscoveryScreen::showListKeys()
@@ -199,7 +218,7 @@ void AACServerDiscoveryScreen::showListKeys()
     if (!m_removed.host.isEmpty())
         m_putBackBtn->setText(tr("Put %1 back").arg(nameOf(m_removed)));
     m_againBtn->setVisible(m_showingList && !m_removing);
-    m_manualBtn->setVisible(m_showingList && !m_removing);
+    m_manualBtn->setVisible(!m_removing);
     m_heading->setText(m_removing ? tr("Choose a server to remove")
                      : m_list == ServerListKind::Lan ? tr("Servers on your network")
                      : m_list == ServerListKind::Public ? tr("Public servers")
@@ -465,7 +484,8 @@ bool AACServerDiscoveryScreen::goBack()
         setRemoving(false);
         return true;
     }
-    if (m_showingList && !m_openedDirectly) {
+    // Also if the hub opened the list, once it is not there to go back to
+    if (m_showingList && (!m_openedDirectly || m_aac->hasConnected())) {
         showMethods(); // to choose another way
         return true;
     }

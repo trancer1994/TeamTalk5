@@ -224,6 +224,7 @@ void AACStorage::hydrate(AACAccessibilityManager& mgr)
         m.earconPitch     = o["earconPitch"].toInt(m.earconPitch);
         m.deepWells       = o["deepWells"].toBool();
         m.oneHandLayout   = o["oneHandLayout"].toBool();
+        m.oneHandSide     = qBound(0, o["oneHandSide"].toInt(m.oneHandSide), AACModeFlags::OneHandRight);
         m.ultraMinimal    = o["ultraMinimal"].toBool();
         m.predictiveStrip = o["predictiveStrip"].toBool();
         mgr.setModes(m);
@@ -286,6 +287,7 @@ void AACStorage::persist(const AACAccessibilityManager& mgr)
         o["hapticFeedback"]   = m.hapticFeedback;
         o["deepWells"]        = m.deepWells;
         o["oneHandLayout"]    = m.oneHandLayout;
+        o["oneHandSide"]      = m.oneHandSide;
         o["ultraMinimal"]     = m.ultraMinimal;
         o["predictiveStrip"]  = m.predictiveStrip;
         root["modes"] = o;

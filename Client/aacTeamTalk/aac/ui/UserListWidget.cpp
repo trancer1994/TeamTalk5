@@ -165,7 +165,7 @@ private:
 
     void say(const QString& text)
     {
-        if (m_aac && m_aac->speechEngine() && !m_aac->modes().fatigueMode)
+        if (m_aac && m_aac->speechEngine() && m_aac->saysNotices())
             m_aac->speechEngine()->speakNotification(text);
     }
 

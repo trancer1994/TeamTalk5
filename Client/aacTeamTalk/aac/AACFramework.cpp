@@ -174,6 +174,8 @@ void AACAccessibilityManager::loadProfile()
     m_modes.hapticFeedback    = s.value("aac/modes/hapticFeedback", false).toBool();
     m_modes.deepWells         = s.value("aac/modes/deepWells", false).toBool();
     m_modes.oneHandLayout     = s.value("aac/modes/oneHandLayout", false).toBool();
+    m_modes.oneHandSide       = qBound(0, s.value("aac/modes/oneHandSide", AACModeFlags::OneHandLeft).toInt(),
+                                       AACModeFlags::OneHandRight);
     m_modes.ultraMinimal      = s.value("aac/modes/ultraMinimal", false).toBool();
     m_modes.predictiveStrip   = s.value("aac/modes/predictiveStrip", false).toBool();
     m_modes.highContrast      = s.value("aac/modes/highContrast", false).toBool();
@@ -187,7 +189,6 @@ void AACAccessibilityManager::loadProfile()
     m_setup.helpMode          = m_modes.helpMode;
 
     // The rest of the settings screen
-    m_modes.feedbackEnabled = s.value("aac/modes/feedbackEnabled", m_modes.feedbackEnabled).toBool();
     m_modes.stepScanning = s.value("aac/modes/stepScanning", m_modes.stepScanning).toBool();
     m_modes.reduceScanningSoundIntensity = s.value("aac/modes/reduceScanningSoundIntensity", m_modes.reduceScanningSoundIntensity).toBool();
     m_modes.autoReconnect = s.value("aac/modes/autoReconnect", m_modes.autoReconnect).toBool();
@@ -237,6 +238,7 @@ m_userProfile.nickname = s.value("aac/profile/nickname", "").toString();
 m_userProfile.theme    = s.value("aac/profile/theme", 0).toInt();
 m_userProfile.language = s.value("aac/profile/language", 0).toInt();
     m_lastHost     = s.value("aac/connection/host", "").toString();
+    m_hasConnected = s.value("aac/connection/hasConnected", !m_lastHost.isEmpty()).toBool();
     m_lastPort     = s.value("aac/connection/port", 0).toUInt();
     m_lastUsername = s.value("aac/connection/username", "").toString();
     m_lastPassword = s.value("aac/connection/password", "").toString();
@@ -300,6 +302,7 @@ void AACAccessibilityManager::saveProfile()
     s.setValue("aac/modes/hapticFeedback",    m_modes.hapticFeedback);
     s.setValue("aac/modes/deepWells",         m_modes.deepWells);
     s.setValue("aac/modes/oneHandLayout",     m_modes.oneHandLayout);
+    s.setValue("aac/modes/oneHandSide",       m_modes.oneHandSide);
     s.setValue("aac/modes/ultraMinimal",      m_modes.ultraMinimal);
     s.setValue("aac/modes/predictiveStrip",   m_modes.predictiveStrip);
     s.setValue("aac/modes/highContrast",      m_modes.highContrast);
@@ -314,7 +317,6 @@ void AACAccessibilityManager::saveProfile()
     s.setValue("aac/modes/helpMode",          m_modes.helpMode);
 
     // The rest of the settings screen
-    s.setValue("aac/modes/feedbackEnabled", m_modes.feedbackEnabled);
     s.setValue("aac/modes/stepScanning", m_modes.stepScanning);
     s.setValue("aac/modes/reduceScanningSoundIntensity", m_modes.reduceScanningSoundIntensity);
     s.setValue("aac/modes/autoReconnect", m_modes.autoReconnect);
@@ -347,6 +349,7 @@ void AACAccessibilityManager::saveProfile()
 s.setValue("aac/profile/nickname", m_userProfile.nickname);
 s.setValue("aac/profile/theme",    m_userProfile.theme);
 s.setValue("aac/profile/language", m_userProfile.language);
+    s.setValue("aac/connection/hasConnected", m_hasConnected);
     s.setValue("aac/connection/host",     m_lastHost);
     s.setValue("aac/connection/port",     m_lastPort);
     s.setValue("aac/connection/username", m_lastUsername);
@@ -484,6 +487,11 @@ bool AACAccessibilityManager::highContrastEnabled() const
 bool AACAccessibilityManager::dwellEnabled() const
 {
     return m_modes.dwell;
+}
+
+bool AACAccessibilityManager::saysNotices() const
+{
+    return !m_modes.fatigueMode || QAccessible::isActive();
 }
 
 AACFeedbackEngine* AACAccessibilityManager::feedbackEngine() const
@@ -717,6 +725,7 @@ void AACAccessibilityManager::setModes(const AACModeFlags& modes)
         old.hapticFeedback    == corrected.hapticFeedback    &&
         old.deepWells         == corrected.deepWells         &&
         old.oneHandLayout     == corrected.oneHandLayout     &&
+        old.oneHandSide       == corrected.oneHandSide       &&
         old.ultraMinimal      == corrected.ultraMinimal      &&
         old.predictiveStrip   == corrected.predictiveStrip   &&
         old.highContrast      == corrected.highContrast      &&
@@ -732,7 +741,6 @@ void AACAccessibilityManager::setModes(const AACModeFlags& modes)
         old.touchHoldDelayMs  == corrected.touchHoldDelayMs  &&
         old.earconVolume == corrected.earconVolume &&
         old.earconPitch == corrected.earconPitch &&
-        old.feedbackEnabled == corrected.feedbackEnabled &&
         old.reduceScanningSoundIntensity == corrected.reduceScanningSoundIntensity &&
         old.autoReconnect == corrected.autoReconnect &&
         old.speakIncomingMessages == corrected.speakIncomingMessages &&
@@ -868,10 +876,9 @@ void AACAccessibilityManager::onVisualPulseRequested(int strength)
         return;
     }
 
-    // Try the AACKeyButton that has AAC focus first
-    QWidget* focus = m_focusManager->current();
-    if (auto* key = qobject_cast<AACKeyButton*>(focus)) {
-        screen->applyVisualPulseTo(key, strength);
+    // Only the control that has AAC focus, so that the whole screen does not flash
+    if (QWidget* focus = m_focusManager->current()) {
+        screen->applyVisualPulseTo(focus, strength);
         return;
     }
 
@@ -919,9 +926,6 @@ void AACLayoutEngine::applyLayout(AACScreenAdapter* screen)
     const AACModeFlags modes = m_mgr->modes();
 
     applyLargeTargets(screen);
-
-    if (modes.oneHandLayout)
-        applyOneHandLayout(screen);
 
     applyUltraMinimal(screen); // also brings controls back when it is off
 
@@ -1039,19 +1043,13 @@ void AACLayoutEngine::applyLargeTargets(AACScreenAdapter* screen)
     }
 }
 
-void AACLayoutEngine::applyOneHandLayout(AACScreenAdapter* screen)
+int AACLayoutEngine::screenWidth(int windowWidth) const
 {
-    QLayout* lay = screen->rootLayout();
-    if (!lay)
-        return;
-
-    QMargins m = lay->contentsMargins();
-if (m_mgr->modes().oneHandLayout) {
-        m.setBottom(m.bottom() + 40);
-    } else {
-        m.setBottom(m.bottom() + 40);
-    }
-    lay->setContentsMargins(m);
+    constexpr int phone = 600;
+    constexpr int reach = 900;
+    if (!m_mgr->modes().oneHandLayout || windowWidth <= phone)
+        return windowWidth;
+    return qBound(phone, windowWidth * 2 / 3, reach);
 }
 
 void AACLayoutEngine::applyUltraMinimal(AACScreenAdapter* screen)
@@ -1661,6 +1659,8 @@ struct AACTonePlayer::Output
         sink->start(buffer);
     }
 
+    void setDevice(const QString&) {} // speech can't be played anywhere else there yet either
+
 private:
     QObject owner;
 };
@@ -1678,6 +1678,14 @@ void AACTonePlayer::play(const AACTone& tone, float volume)
 {
     if (!tone.samples.isEmpty() && volume > 0.0f)
         m_output->add(tone.samples, volume);
+}
+
+void AACTonePlayer::setDevice(const QString& id)
+{
+    if (id == m_device)
+        return;
+    m_device = id;
+    m_output->setDevice(id);
 }
 
 // -----------------------------
@@ -1747,6 +1755,7 @@ void AACFeedbackEngine::playEffectWithFatigue(const AACTone& tone,
 {
     if (!m_mgr || !m_mgr->modes().auditoryFeedback)
         return;
+    m_sinceSound.start();
 
     if (m_pitch != m_mgr->modes().earconPitch)
         initSounds();
@@ -1775,6 +1784,7 @@ if (speed < 700)
     // loudest is never distorted.
     static constexpr float steps[AACModeFlags::EarconSteps] = { 0.35f, 0.6f, 1.0f, 2.0f, 4.0f };
     const int chosen = qBound(0, m_mgr->modes().earconVolume, AACModeFlags::EarconSteps - 1);
+    m_tonePlayer.setDevice(m_mgr->speechConfig().outputDevice); // where they hear their speech
     m_tonePlayer.play(tone, volume * 0.25f * steps[chosen]);
 }
 bool AACFeedbackEngine::isScanningSound(const AACTone& tone) const
@@ -1869,8 +1879,7 @@ void AACFeedbackEngine::doHaptic(int strength)
     }
     // If WinRT didn't deliver, try XInput (controllers, rumble motors)
     else {
-        HapticBackend_Windows::perform(strength);
-        delivered = true; // XInput always "delivers" if a controller exists
+        delivered = HapticBackend_Windows::perform(strength);
     }
 
 #elif defined(Q_OS_IOS)
@@ -1891,8 +1900,12 @@ void AACFeedbackEngine::doHaptic(int strength)
 
     // --- Fallback: visual pulse + click ---
     if (!delivered) {
-    if (m_mgr->modes().auditoryFeedback)
-        playEffectWithFatigue(m_clickSound);
+        // Most things that vibrate have an earcon too, which may be asked for just after.
+        // The click is only for those that would otherwise be silent.
+        QTimer::singleShot(0, this, [this]() {
+            if (!m_sinceSound.isValid() || m_sinceSound.elapsed() > 200)
+                playEffectWithFatigue(m_clickSound);
+        });
         emit visualPulseRequested(strength);
     }
 }
@@ -3213,22 +3226,13 @@ QList<AACMessageEvent> AACMessageHistory::history() const
 
 void AACMessageHistory::replayMessage(int index)
 {
-    if (!m_mgr || index < 0 || index >= m_history.size())
-        return;
-
-    const AACMessageEvent& ev = m_history.at(index);
-    if (AACSpeechEngine* s = m_mgr->speechEngine())
-        s->speak(ev.text);
+    if (index >= 0 && index < m_history.size())
+        replay(m_history.at(index).fromUser, m_history.at(index).text);
 }
 
 void AACMessageHistory::replayLast()
 {
-    if (!m_mgr || m_history.isEmpty())
-        return;
-
-    const AACMessageEvent& ev = m_history.last();
-    if (AACSpeechEngine* s = m_mgr->speechEngine())
-        s->speak(ev.text);
+    replayMessage(int(m_history.size()) - 1);
 }
 void AACMessageHistory::deleteEvent(const AACMessageHistoryEvent& ev)
 {
@@ -3245,14 +3249,14 @@ void AACMessageHistory::deleteEvent(const AACMessageHistoryEvent& ev)
 }
 void AACMessageHistory::replayEvent(const AACMessageHistoryEvent& ev)
 {
-    if (!m_mgr)
-        return;
+    replay(ev.msg.fromUsername, ev.msg.text);
+}
 
-    auto* speech = m_mgr->speechEngine();
-    if (!speech)
-        return;
-
-    speech->speak(ev.msg.text);
+void AACMessageHistory::replay(const QString& who, const QString& text)
+{
+    // Joined with +, because a name or a message can have a %1 of its own
+    if (AACSpeechEngine* speech = m_mgr ? m_mgr->speechEngine() : nullptr)
+        speech->speak(who.isEmpty() ? text : who + QStringLiteral(": ") + text);
 }
 #include "AACFramework.h"
 #include "AACKeyboardScreen.h"

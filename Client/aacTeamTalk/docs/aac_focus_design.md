@@ -230,7 +230,7 @@ This is the first screen to plan in full. The order is:
 
 The channel screen fits every display by moving a screenful at a time, like the settings and recorder screens. Up and Down keys appear only when something does not fit, and AAC focus brings its own control into view. Every key is at least 60 pixels high, and none is made smaller to fit. In a narrow row, keys go below each other. When everything fits, the message log gets the spare room (project owner, 26 December 2026).
 
-Speech Settings moves by screenfuls too, and Back is always last. Its pronunciation table is made of pairs of `AACTextField`: a word, and how it should sound. There is always an empty pair at the end, so it never runs out. The words are saved with the person's speech profile.
+Speech Settings moves by screenfuls too, and Back is always last. Its pronunciation table is made of pairs of `AACTextField`: a word, and how it should sound. There is always an empty pair at the end, so it never runs out. The words are saved with the person's speech profile. Reset clears them (project owner, 29 December 2026).
 
 Speech Settings decides the voice of everything the app says: voice, rate, pitch, volume and pronunciations count at once, and again after a restart (project owner, 27 December 2026).
 
@@ -240,7 +240,7 @@ Speech Settings decides the voice of everything the app says: voice, rate, pitch
 - Pronunciations change only what is heard, here and in the channel. Messages, the log and the transcript keep the words as they were written. Whole words only, and a letter being typed stays a letter.
 - The voice is who somebody is. Presets, importing, "Recheck voices" and starting the app never swap it for another one, except a regional preset when their voice is from somewhere else. A locked voice always stays.
 - The app has one voice, in `AACSpeechEngine`. Previews use it too, and wait for a message to finish.
-- Speech is played on the device the person chooses under "Speech output", never on one fixed device (project owner, 27 December 2026). It starts as "Same as the computer". The choice also counts for speech that is being said.
+- Speech is played on the device the person chooses under "Speech output", never on one fixed device (project owner, 27 December 2026). Earcons follow the same choice (project owner, 29 December 2026). It starts as "Same as the computer". The choice also counts for speech that is being said.
 - While the chosen device is not connected, or another program keeps it for itself, speech plays where the computer plays sound, because in another place is better than not at all. It goes back when the device does. The list says that it is not connected.
 - The choice belongs to this device, so exporting leaves it out.
 - Changes are saved within a quarter of a second, not when the app closes, so nobody loses their voice when a battery runs out.
@@ -262,7 +262,7 @@ These are two screens, with no dialogs (project owner, 10 June 2026). Each shows
 
 `AACServerDiscoveryScreen` is the home of every way of finding a server.
 
-- **The ways**: network, public and recent servers, join code, QR code and TeamTalk link.
+- **The ways**: Reconnect when there is a server to go back to, network, public and recent servers, join code, QR code, TeamTalk link and Connect manually.
 - **Lists**: network, public and recent servers are listed on this screen. Each server is a big key, and arrows, Home and End stay in the list. The app says how many were found. A new list keeps the person on their server. Back goes to the ways of finding a server.
 - If a list does not arrive within 20 seconds, the app says so. Look again tries once more.
 
@@ -285,7 +285,7 @@ Settings can be opened from anywhere with F1, F2 and F3. Back and Escape return 
 
 The QR scanner's keys are 140 pixels high too. F5 on it scans. Back from it goes to the screen that opened it.
 
-`ConnectionHubScreen` is only for the first run. It does not replace either of these. Choosing a list there opens it straight away on `AACServerDiscoveryScreen`, and Back returns to the hub. Reconnect, Connect manually and join code go straight to `ConnectScreen`, and Back from there returns to the hub too. Its keys are 140 pixels high, two beside each other where there is room.
+`ConnectionHubScreen` is only for the first run, which lasts until a server has let the person in (project owner, 29 December 2026). After that the app starts on `AACServerDiscoveryScreen` instead. Back from there goes to the channel they are in, or else to the setup summary, as it does from the hub. The hub does not replace either of these. Choosing a list there opens it straight away on `AACServerDiscoveryScreen`, and Back returns to the hub. Reconnect, Connect manually and join code go straight to `ConnectScreen`, and Back from there returns to the hub too. Its keys are 140 pixels high, two beside each other where there is room.
 
 ### Labels
 
@@ -414,6 +414,9 @@ Recommended: let them work, and have any key press pause the scan or dwell timer
 ## 15. Decided
 
 - Vibration has three strengths: soft for moving around and typing, medium for choosing something or sending a message, and strong for errors (June 2026, confirmed by the project owner on 27 December 2026).
+- There is no "Feedback enabled" setting. "Auditory feedback" and "Haptic feedback" are separate, because many people need one without the other (project owner, 14 August and 29 December 2026).
+- When nothing can vibrate, the control with AAC focus is dimmed for a moment instead, at most every 400 ms and without fading. There is also a click if no earcon plays.
+- Fatigue mode leaves out notices, but not when a screen reader is running. Being taken out of a channel is always said (project owner, 29 December 2026).
 - `AACConversationRecorder` replaces TeamTalk's own recording. Nothing is recorded until Start. Everyone is mixed together, media files are included, and channels that forbid recording are respected. Each recording is saved as MP3 or WAV with a transcript, which leaves out private messages (project owner, 26 December 2026).
 - `AACSaveScreen` replaces the standard save dialog. It uses AAC focus, big keys and the one shared AAC keyboard, and it never replaces a file that is already there (project owner, 26 December 2026).
 - "Speak" always plays on the person's own device. It also goes into the channel if they turn on "Speak into the channel too". Private messages never do (project owner, 26 December 2026).

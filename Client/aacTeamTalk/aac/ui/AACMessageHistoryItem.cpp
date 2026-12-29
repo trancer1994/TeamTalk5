@@ -54,7 +54,7 @@ AACMessageHistoryItem::AACMessageHistoryItem(const AACMessageHistoryEvent& ev,
     m_messageKey->setBreaksLongWords(true);
     m_messageKey->setAccessibleName((who.isEmpty() ? QString() : who + QStringLiteral(": "))
                                     + ev.msg.text + QStringLiteral(". ") + when);
-    m_messageKey->setAccessibleDescription(tr("Replays this message."));
+    m_messageKey->setAccessibleDescription(tr("Says who wrote this message, and then the message."));
     wordsLayout->addWidget(m_messageKey);
 
     // --- Semantic tag ---
@@ -67,8 +67,8 @@ AACMessageHistoryItem::AACMessageHistoryItem(const AACMessageHistoryEvent& ev,
     m_copyBtn   = new AACKeyButton(tr("Copy"), aac, this);
     m_deleteBtn = new AACKeyButton(tr("Delete"), aac, this);
 
-    m_replayBtn->setAccessibleDescription(tr("Replays this message."));
-    m_speakBtn->setAccessibleDescription(tr("Speaks this message aloud. Only you hear it."));
+    m_replayBtn->setAccessibleDescription(tr("Says who wrote this message, and then the message. Only you hear it."));
+    m_speakBtn->setAccessibleDescription(tr("Speaks only the words of this message. Only you hear it."));
     m_copyBtn->setAccessibleDescription(tr("Copies this message to the clipboard."));
     m_deleteBtn->setAccessibleDescription(tr("Deletes this message from the history."));
 

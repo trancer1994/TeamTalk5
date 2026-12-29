@@ -190,7 +190,7 @@ m_leaveButton->setDeepWell(true);
                 const int percent = m_backend->listeningVolume();
                 m_aac->setGlobalListeningVolume(percent);
                 m_aac->saveProfile();
-                if (m_aac->speechEngine() && !m_aac->modes().fatigueMode)
+                if (m_aac->speechEngine() && m_aac->saysNotices())
                     m_aac->speechEngine()->speakNotification(
                         tr("%1 percent is now your normal volume").arg(percent));
             });
@@ -273,7 +273,7 @@ void InChannelScreen::keyPressEvent(QKeyEvent* e)
 {
 // ⭐ F2: Speak current recipient
 if (e->key() == Qt::Key_F2) {
-    if (m_aac && m_aac->speechEngine() && !m_aac->modes().fatigueMode) {
+    if (m_aac && m_aac->speechEngine() && m_aac->saysNotices()) {
         QString rec = m_currentUserRecipient.isEmpty()
             ? tr("Sending to channel")
             : tr("Sending to %1").arg(m_currentUserRecipient);
@@ -283,7 +283,7 @@ if (e->key() == Qt::Key_F2) {
 }
     // ⭐ F4: Speak channel status (speaking + transmit + presence)
     if (e->key() == Qt::Key_F4) {
-        if (m_aac && m_aac->speechEngine() && !m_aac->modes().fatigueMode) {
+        if (m_aac && m_aac->speechEngine() && m_aac->saysNotices()) {
             QString status = QString("%1. %2. %3.")
                 .arg(m_speakingLabel->text())
                 .arg(m_transmitStatusLabel->text())
@@ -296,7 +296,7 @@ if (e->key() == Qt::Key_F2) {
     // ⭐ F5: Speak last message without entering the log
     if (e->key() == Qt::Key_F5) {
         if (m_messageLog && m_messageLog->count() > 0 &&
-            m_aac && m_aac->speechEngine() && !m_aac->modes().fatigueMode) {
+            m_aac && m_aac->speechEngine() && m_aac->saysNotices()) {
             auto* item = m_messageLog->item(m_messageLog->count() - 1);
             m_aac->speechEngine()->speakNotification(item->data(Qt::AccessibleTextRole).toString());
         }
@@ -308,7 +308,7 @@ if (e->key() == Qt::Key_F2) {
         if (m_messageLog) {
 
             // Announce BEFORE resetting
-            if (m_aac && m_aac->speechEngine() && !m_aac->modes().fatigueMode) {
+            if (m_aac && m_aac->speechEngine() && m_aac->saysNotices()) {
                 if (m_newMessageCount > 0) {
                     m_aac->speechEngine()->speakNotification(
                         tr("Message log: %1 new messages").arg(m_newMessageCount)
@@ -327,7 +327,7 @@ if (e->key() == Qt::Key_F2) {
 if (e->key() == Qt::Key_F7) {
     if (isHistoryOpen()) {
         closeHistory();
-        if (m_aac && m_aac->speechEngine() && !m_aac->modes().fatigueMode)
+        if (m_aac && m_aac->speechEngine() && m_aac->saysNotices())
             m_aac->speechEngine()->speakNotification(tr("Closed history"));
     } else {
         openHistory();
@@ -430,7 +430,7 @@ void InChannelScreen::setTransmitStatus(bool enabled)
     // On the switch, a screen reader says that it has changed
     if (QAccessible::isActive() && m_aac->focusManager()->current() == m_microphone)
         return;
-    if (m_aac && m_aac->speechEngine() && !m_aac->modes().fatigueMode)
+    if (m_aac && m_aac->speechEngine() && m_aac->saysNotices())
         m_aac->speechEngine()->speakEvent(status);
 }
 
@@ -490,7 +490,7 @@ void InChannelScreen::onUserJoined(const QString& username)
     // The main window asks for the earcon
 
     // ⭐ Optional: speech announcement
-    if (m_aac && m_aac->speechEngine() && !m_aac->modes().fatigueMode) {
+    if (m_aac && m_aac->speechEngine() && m_aac->saysNotices()) {
         m_aac->speechEngine()->speakEvent(
             tr("%1 joined the channel").arg(username)
         );
@@ -502,7 +502,7 @@ void InChannelScreen::onUserLeft(const QString& username)
     // The main window asks for the earcon
 
     // ⭐ Optional: speech announcement
-    if (m_aac && m_aac->speechEngine() && !m_aac->modes().fatigueMode) {
+    if (m_aac && m_aac->speechEngine() && m_aac->saysNotices()) {
         m_aac->speechEngine()->speakEvent(
             tr("%1 left the channel").arg(username)
         );
@@ -511,7 +511,7 @@ void InChannelScreen::onUserLeft(const QString& username)
 void InChannelScreen::changeListeningVolume(int step)
 {
     m_backend->setListeningVolume(m_backend->listeningVolume() + step);
-    if (m_aac->speechEngine() && !m_aac->modes().fatigueMode)
+    if (m_aac->speechEngine() && m_aac->saysNotices())
         m_aac->speechEngine()->speakNotification(
             tr("Channel volume %1 percent").arg(m_backend->listeningVolume()));
 }
@@ -576,7 +576,7 @@ QString InChannelScreen::transmitModeText(BackendAdapter::AACTransmitMode mode)
 void InChannelScreen::setTransmitModeLabel(BackendAdapter::AACTransmitMode mode)
 {
     m_transmitModeLabel->setText(transmitModeText(mode));
-    if (m_aac && m_aac->speechEngine() && !m_aac->modes().fatigueMode) {
+    if (m_aac && m_aac->speechEngine() && m_aac->saysNotices()) {
         // This interrupts the transmit status, so say both
         m_aac->speechEngine()->speakEvent(
             tr("%1. %2").arg(m_transmitModeLabel->text(), m_transmitStatusLabel->text()));
@@ -597,7 +597,7 @@ void InChannelScreen::onAACMessageReceived(const AACMessage& msg)
         }
 
         // Speech announcement
-        if (m_aac->speechEngine() && !m_aac->modes().fatigueMode) {
+        if (m_aac->speechEngine() && m_aac->saysNotices()) {
             m_aac->speechEngine()->speakEvent(
                 msg.isPrivate ? tr("Private message from %1").arg(msg.fromUsername)
                               : tr("Message from %1").arg(msg.fromUsername));
@@ -656,7 +656,7 @@ void InChannelScreen::openHistory()
 {
     if (isHistoryOpen())
         return;
-    if (m_aac->speechEngine() && !m_aac->modes().fatigueMode)
+    if (m_aac->speechEngine() && m_aac->saysNotices())
         m_aac->speechEngine()->speakNotification(tr("Conversation history"));
 
     m_historyContainer->setVisible(true); // the messages are there from now on
@@ -694,7 +694,7 @@ void InChannelScreen::onSendToClicked()
         closeSendToPanel();
         return;
     }
-    if (m_aac->speechEngine() && !m_aac->modes().fatigueMode)
+    if (m_aac->speechEngine() && m_aac->saysNotices())
         m_aac->speechEngine()->speakNotification(tr("Choose message recipient"));
     m_aac->focusManager()->openPanel(m_sendToPanel, sendToRows());
 }

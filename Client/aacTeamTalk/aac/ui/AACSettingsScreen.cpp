@@ -567,6 +567,8 @@ accessBlock->addLayout(dualRow);
     accessBlock->addLayout(holdRow);
 
     m_oneHand = makeToggle(tr("One-hand mode"));
+    m_oneHand->setAccessibleDescription(
+        tr("On a wide display, keeps everything on one side, close to your hand. Phones stay the same."));
     accessBlock->addWidget(m_oneHand);
 
     // One-hand side
@@ -575,8 +577,9 @@ accessBlock->addLayout(dualRow);
     oneHandRow->addWidget(new QLabel(tr("One-hand side"), this));
     m_oneHandSide = new AACComboBox(m_aac, this);
     m_oneHandSide->setAccessibleName(tr("One-hand side"));
-    m_oneHandSide->addItem(tr("Left"), 0);
-    m_oneHandSide->addItem(tr("Right"), 1);
+    m_oneHandSide->setAccessibleDescription(tr("Choose the side that everything moves to in One-hand mode."));
+    m_oneHandSide->addItem(tr("Left"), AACModeFlags::OneHandLeft);
+    m_oneHandSide->addItem(tr("Right"), AACModeFlags::OneHandRight);
     oneHandRow->addWidget(m_oneHandSide);
     accessBlock->addLayout(oneHandRow);
 
@@ -600,8 +603,6 @@ accessBlock->addLayout(dualRow);
     feedbackLabel->setProperty("aacBlockTitle", true);
     feedbackBlock->addWidget(feedbackLabel);
 
-m_feedbackEnabled = makeToggle(tr("Feedback enabled"));
-feedbackBlock->addWidget(m_feedbackEnabled);
     m_auditory = makeToggle(tr("Auditory feedback"));
     m_haptics  = makeToggle(tr("Haptic feedback"));
     feedbackBlock->addWidget(m_auditory);
@@ -854,7 +855,7 @@ presetBlock->addWidget(m_presetSipPuff);
                   << m_sipPuffHold << m_sipPuffCalibrate << m_sipPuffSettingsButton
                   << m_dualSwitchAssign << m_touchHoldDelay
                   << m_oneHand << m_oneHandSide << m_ultraMinimal
-                  << m_feedbackEnabled << m_auditory << m_earconVolume << m_earconPitch << m_haptics << m_highlightStyle
+                  << m_auditory << m_earconVolume << m_earconPitch << m_haptics << m_highlightStyle
                   << m_predictive << m_coreSymbolsFirst << m_curatedStripDwell
                   << m_gridSize
                   << m_sipPuffTransport << m_autoReconnect << m_speakIncoming << m_speakIntoChannel << m_transmitMode;
@@ -894,8 +895,6 @@ connect(m_stepScanning, &AACToggle::toggled,
         this, &AACSettingsScreen::applyToManager);
 
 connect(m_reduceScanSound, &AACToggle::toggled,
-        this, &AACSettingsScreen::applyToManager);
-connect(m_feedbackEnabled, &AACToggle::toggled,
         this, &AACSettingsScreen::applyToManager);
     connect(m_auditory,       &AACToggle::toggled, this, &AACSettingsScreen::applyToManager);
     for (AACComboBox* list : {m_earconVolume, m_earconPitch}) {
@@ -1014,13 +1013,13 @@ void AACSettingsScreen::onModesChanged(const AACModeFlags& modes)
     m_scanning->setChecked(modes.scanning);
     m_stepScanning->setChecked(modes.stepScanning);
     m_reduceScanSound->setChecked(modes.reduceScanningSoundIntensity);
-    m_feedbackEnabled->setChecked(modes.feedbackEnabled);
     m_auditory->setChecked(modes.auditoryFeedback);
     m_earconVolume->setCurrentIndex(modes.earconVolume);
     m_earconPitch->setCurrentIndex(modes.earconPitch);
     m_haptics->setChecked(modes.hapticFeedback);
     m_ultraMinimal->setChecked(modes.ultraMinimal);
     m_oneHand->setChecked(modes.oneHandLayout);
+    m_oneHandSide->setCurrentIndex(modes.oneHandSide);
     m_predictive->setChecked(modes.predictiveStrip);
 
     m_coreSymbolsFirst->setChecked(modes.coreSymbolsFirst);
@@ -1060,13 +1059,13 @@ void AACSettingsScreen::applyToManager()
     modes.scanning          = m_scanning->isChecked();
 modes.stepScanning = m_stepScanning->isChecked();
 modes.reduceScanningSoundIntensity = m_reduceScanSound->isChecked();
-modes.feedbackEnabled = m_feedbackEnabled->isChecked();
     modes.auditoryFeedback  = m_auditory->isChecked();
     modes.earconVolume      = m_earconVolume->currentIndex();
     modes.earconPitch       = m_earconPitch->currentIndex();
     modes.hapticFeedback    = m_haptics->isChecked();
     modes.ultraMinimal      = m_ultraMinimal->isChecked();
     modes.oneHandLayout     = m_oneHand->isChecked();
+    modes.oneHandSide       = m_oneHandSide->currentIndex();
     modes.predictiveStrip   = m_predictive->isChecked();
 
     modes.coreSymbolsFirst  = m_coreSymbolsFirst->isChecked();
@@ -1117,6 +1116,8 @@ void AACSettingsScreen::applyPreset(const AACModeFlags& modes)
     // Nor decide who hears them
     chosen.speakIntoChannel = m_aac->modes().speakIntoChannel;
     chosen.transmitMode = m_aac->modes().transmitMode;
+    // Nor which hand they use
+    chosen.oneHandSide = m_aac->modes().oneHandSide;
     // Nor whether a lost connection comes back by itself
     chosen.autoReconnect = m_aac->modes().autoReconnect;
 

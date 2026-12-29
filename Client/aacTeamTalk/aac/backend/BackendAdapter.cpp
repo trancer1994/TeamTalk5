@@ -150,6 +150,13 @@ void BackendAdapter::reconnectQuietly()
     startConnecting(login);
 }
 
+bool BackendAdapter::isLastServer() const
+{
+    const Login last = lastLogin();
+    return !last.host.isEmpty() && m_login.port == last.port && m_login.username == last.username
+        && m_login.host.compare(last.host, Qt::CaseInsensitive) == 0;
+}
+
 bool BackendAdapter::shouldReconnect() const
 {
     // The last server is forgotten when the person removes it from their servers

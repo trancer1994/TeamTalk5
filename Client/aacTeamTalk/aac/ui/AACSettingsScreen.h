@@ -107,7 +107,6 @@ private:
     //
     // FEEDBACK
     //
-    AACToggle* m_feedbackEnabled = nullptr;
     AACToggle* m_auditory       = nullptr;
     AACComboBox* m_earconVolume = nullptr;
     AACComboBox* m_earconPitch  = nullptr;

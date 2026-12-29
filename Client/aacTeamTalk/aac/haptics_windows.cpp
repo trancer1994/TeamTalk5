@@ -12,7 +12,8 @@ namespace HapticBackend_Windows {
 // ---------------------------
 // XInput rumble (gamepads)
 // ---------------------------
-void perform(int strength)
+// False when there is no controller to vibrate
+bool perform(int strength)
 {
     WORD level = (strength == 1 ? 15000 :
                   strength == 2 ? 30000 :
@@ -23,12 +24,14 @@ void perform(int strength)
     vib.wLeftMotorSpeed  = level;
     vib.wRightMotorSpeed = level;
 
-    XInputSetState(0, &vib);
+    if (XInputSetState(0, &vib) != ERROR_SUCCESS)
+        return false;
 
     QTimer::singleShot(40, [](){
         XINPUT_VIBRATION stop = {0, 0};
         XInputSetState(0, &stop);
     });
+    return true;
 }
 
 // ---------------------------

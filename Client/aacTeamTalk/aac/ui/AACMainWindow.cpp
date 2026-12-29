@@ -114,7 +114,14 @@ AACMainWindow::AACMainWindow(AACFramework* framework,
     m_titleBar = new AACTitleBar(this);
 
     m_layout->addWidget(m_titleBar);
-    m_layout->addWidget(m_stack);
+    m_screenRow = new QHBoxLayout();
+    m_screenRow->setContentsMargins(0, 0, 0, 0);
+    m_screenRow->setSpacing(0);
+    m_screenRow->addWidget(m_stack, 1);
+    m_screenRow->addStretch(0); // only gets what the screens leave
+    m_layout->addLayout(m_screenRow);
+    arrangeForOneHand();
+    connect(m_aac, &AACAccessibilityManager::modesChanged, this, &AACMainWindow::arrangeForOneHand);
 
     createScreens();
     initHelpRegistry();
@@ -655,12 +662,12 @@ m_skipNextContextualHelp = true;
     const AACModeFlags modes = m_aac->modes();
     if (m_aac->speechEngine()) {
         QStringList changes{tr("Setup complete. You can start communicating now.")};
-        if (!modes.fatigueMode)
+        if (m_aac->saysNotices())
             changes << (modes.scanning ? tr("Scanning enabled.") : tr("Scanning disabled."))
                 << (modes.dwell ? tr("Dwell enabled.") : tr("Dwell disabled."))
                 << (m_aac->predictionEnabled() ? tr("Prediction enabled.") : tr("Prediction disabled."));
         // First‑time orientation (only if Help Mode enabled)
-        if (modes.helpMode && !modes.fatigueMode)
+        if (modes.helpMode && m_aac->saysNotices())
             changes << tr("You are now on the Connect screen. Press Shift+F12 at any time for help.");
         m_aac->speechEngine()->speakNotification(changes.join(QLatin1Char(' ')), SpeechPriority::System);
     }
@@ -699,11 +706,10 @@ connect(m_connectionHubScreen, &ConnectionHubScreen::qrScanRequested,
     showScreen(Screen_QRScanner);
 });
 connect(m_connectionHubScreen, &ConnectionHubScreen::backRequested,
-        this, [this]() {
-    m_pendingSetup = m_aac->setup();
-    m_pendingSetup.helpMode = m_aac->modes().helpMode; // it can also be changed in App Settings
-    showSetupSummary();
-});
+        this, &AACMainWindow::showSetupAgain);
+
+connect(m_AACServerDiscoveryScreen, &AACServerDiscoveryScreen::reconnectRequested,
+        this, &AACMainWindow::reconnect);
 
 connect(m_AACServerDiscoveryScreen, &AACServerDiscoveryScreen::qrScanRequested,
         this, [this]() {
@@ -741,7 +747,12 @@ connect(m_AACServerDiscoveryScreen, &AACServerDiscoveryScreen::deepLinkRequested
 
 connect(m_AACServerDiscoveryScreen, &AACServerDiscoveryScreen::backRequested,
         this, [this]() {
-    showScreen(Screen_ConnectionHub);
+    if (m_backend->currentChannelId() > 0)
+        showScreen(Screen_InChannel); // F12 opened it, and a channel is only left on purpose
+    else if (m_aac->hasConnected())
+        showSetupAgain(); // as from the hub, which it is now instead of
+    else
+        showScreen(Screen_ConnectionHub);
 });
     //
     // CONNECT (ConnectScreen → BackendAdapter)
@@ -884,8 +895,7 @@ connect(m_ConnectScreen, &ConnectScreen::reconnectCancelled,
 
         connect(m_serverService, &ServerService::joinCodeResolved,
                 this, [this](const ServerInfo& s) {
-const AACModeFlags modes = m_aac->modes();
-if (m_aac->speechEngine() && !modes.fatigueMode)
+if (m_aac->speechEngine() && m_aac->saysNotices())
     m_aac->speechEngine()->speakNotification(
         tr("Join code resolved"),
         SpeechPriority::System
@@ -905,8 +915,7 @@ if (m_aac->speechEngine() && !modes.fatigueMode)
 
         connect(m_serverService, &ServerService::joinCodeFailed,
                 this, [this](const QString& reason) {
-const AACModeFlags modes = m_aac->modes();
-if (m_aac->speechEngine() && !modes.fatigueMode)
+if (m_aac->speechEngine() && m_aac->saysNotices())
     m_aac->speechEngine()->speakNotification(
         tr("Join code failed"),
         SpeechPriority::System
@@ -1011,7 +1020,6 @@ connect(m_backend, &BackendAdapter::connectionStateChanged,
 
     case BackendAdapter::ConnectionState::Connected:
     {
-        const AACModeFlags modes = m_aac->modes();
 
         // The backend has just kept the details of the login that was accepted
         if (m_serverService) {
@@ -1026,7 +1034,7 @@ connect(m_backend, &BackendAdapter::connectionStateChanged,
         }
 
         // If the connection had been lost, the backend asks for the earcon
-    if (m_aac->speechEngine() && !modes.fatigueMode)
+    if (m_aac->speechEngine() && m_aac->saysNotices())
         m_aac->speechEngine()->speakNotification(tr("Connected"), SpeechPriority::System);
 
 m_ConnectScreen->setErrorMessage(QString());
@@ -1058,7 +1066,7 @@ m_ConnectScreen->setErrorMessage(QString());
             this, [this](const QList<ChannelInfo>& channels) {
         if (m_channelListScreen) {
             // After reconnecting, their own channel comes next instead
-            const bool show = !m_stateMachine->isReconnecting();
+            const bool show = !m_stateMachine->isGoingBack();
             m_channelListScreen->setChannels(channels, show);
             if (show)
                 showScreen(Screen_ChannelList);
@@ -1125,7 +1133,7 @@ connect(m_backend, &BackendAdapter::channelJoined,
     if (m_earcons && !modes.fatigueMode)
         m_earcons->channelJoin();
 
-    if (m_aac->speechEngine() && !modes.fatigueMode) {
+    if (m_aac->speechEngine() && m_aac->saysNotices()) {
         QString joined = tr("Joined %1. %2").arg(name, m_inChannelScreen->whoIsHere());
         // TeamTalk leaves the microphone on between channels, so people can hear you already
         if (m_backend->transmitEnabled())
@@ -1181,7 +1189,8 @@ connect(m_backend, &BackendAdapter::channelForcedLeave,
     if (m_earcons && !modes.fatigueMode)
         m_earcons->channelLeave();
 
-    if (m_aac->speechEngine() && !modes.fatigueMode)
+    // Nobody may be taken out of a channel without being told, so fatigue mode says it too
+    if (m_aac->speechEngine())
         m_aac->speechEngine()->speakNotification(
             reason,
             SpeechPriority::System
@@ -1474,6 +1483,31 @@ connect(m_aacMainScreen, &AACMainScreen::recorderRequested,
             showConversationRecorder();
         });
 }
+void AACMainWindow::resizeEvent(QResizeEvent* e)
+{
+    QMainWindow::resizeEvent(e);
+    arrangeForOneHand();
+}
+
+// Every screen moves together, so each control is in the same place whichever screen it is on
+void AACMainWindow::arrangeForOneHand()
+{
+    const AACModeFlags modes = m_aac->modes();
+    const int wide = m_aac->layoutEngine()->screenWidth(width());
+    m_stack->setMaximumWidth(wide < width() ? wide : QWIDGETSIZE_MAX);
+
+    // A row turns round by itself in languages read from right to left, but hands do not
+    const bool right = modes.oneHandLayout && modes.oneHandSide == AACModeFlags::OneHandRight;
+    m_screenRow->setDirection(right != isRightToLeft() ? QBoxLayout::RightToLeft : QBoxLayout::LeftToRight);
+}
+
+void AACMainWindow::showSetupAgain()
+{
+    m_pendingSetup = m_aac->setup();
+    m_pendingSetup.helpMode = m_aac->modes().helpMode; // it can also be changed in App Settings
+    showSetupSummary();
+}
+
 void AACMainWindow::showSetupSummary()
 {
     m_aacSummaryScreen->setConfig(m_pendingSetup);
@@ -1525,6 +1559,10 @@ void AACMainWindow::backFromSettings()
 
 void AACMainWindow::showScreen(ScreenId id)
 {
+    // The hub is only for the first run. After that, finding servers is where they start.
+    if (id == Screen_ConnectionHub && m_aac->hasConnected())
+        id = Screen_AACServerDiscovery;
+
     rememberBeforeSettings(id);
     QWidget* screen = m_stack->widget(static_cast<int>(id));
 
@@ -1670,10 +1708,10 @@ void AACMainWindow::keyPressEvent(QKeyEvent* e)
     const AACModeFlags modes = m_aac->modes();
 
     //
-    // Helper: Navigation speech (suppressed in fatigue mode)
+    // Helper: Navigation speech (in fatigue mode only with a screen reader)
     //
     auto speakNav = [&](const QString& text) {
-        if (m_aac && m_aac->speechEngine() && !modes.fatigueMode) {
+        if (m_aac && m_aac->speechEngine() && m_aac->saysNotices()) {
             // Suppress prediction speech during navigation
             m_aac->predictionEngine()->suspendForNavigation();
 
@@ -1715,7 +1753,7 @@ void AACMainWindow::keyPressEvent(QKeyEvent* e)
             return;
         if (m_backend->currentChannelId() > 0)
             m_inChannelScreen->toggleTransmit();
-        else if (m_aac->speechEngine() && !modes.fatigueMode)
+        else if (m_aac->speechEngine()) // or F8 would seem to do nothing
             m_aac->speechEngine()->speakNotification(tr("You are not in a channel."));
         return;
     }

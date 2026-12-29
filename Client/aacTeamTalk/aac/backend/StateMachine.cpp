@@ -99,12 +99,12 @@ void StateMachine::attachBackend(BackendAdapter* backend)
             this, [this]() { m_channelPath.clear(); });
 
     connect(backend, &BackendAdapter::joinFailed, this, [this]() {
-        if (finishReconnecting())
+        if (stopGoingBack())
             emit rejoinFailed();
     });
     // It is asked for on its own screen
     connect(backend, &BackendAdapter::channelPasswordRequired,
-            this, [this]() { finishReconnecting(); });
+            this, &StateMachine::stopGoingBack);
 
     connect(backend, &BackendAdapter::backendError,
             this, &StateMachine::onErrorOccurred);
@@ -133,11 +133,14 @@ void StateMachine::onConnectionStateChanged(ConnectionState state)
         // Somebody chose a server themself, so that one comes first
         if (m_reconnecting && !m_reconnectInProgress)
             stopAutoReconnect();
+        m_goingBack = !m_lostChannelPath.isEmpty() && m_backend->isLastServer();
         break;
 
     case ConnectionState::Connected:
         // AACMainWindow refreshes the channels, once it has saved the server
         emit notifyUser(QStringLiteral("Connected to server"));
+        if (!m_goingBack)
+            forgetLostChannel(); // it was on another server
         // Otherwise it stops once they are back in their channel
         if (!m_reconnecting || m_channelPath.isEmpty())
             finishReconnecting();
@@ -157,6 +160,14 @@ void StateMachine::onConnectionStateChanged(ConnectionState state)
             emit notifyUser(QStringLiteral("Disconnected from server"));
         else if (m_reconnecting)
             emit notifyUser(QStringLiteral("Reconnect failed"));
+
+        // Kept even if it does not reconnect by itself, for when they do
+        m_goingBack = false;
+        if (state == ConnectionState::Disconnected && m_backend->lostByAccident()) {
+            if (m_channelPath.isEmpty())
+                m_channelPath = m_lostChannelPath; // lost again on the way back to it
+            m_lostChannelPath = m_channelPath;
+        }
 
         // A server that never let them in is not tried again by itself
         m_reconnectInProgress = false;
@@ -200,6 +211,7 @@ void StateMachine::onChannelEvent(const ChannelEvent& event)
     if (event.type == ChannelEventType::Joined) {
         m_state.currentChannelId = event.channelId;
         m_channelPath = m_backend->channelPath(event.channelId);
+        forgetLostChannel();
         finishReconnecting();
         emit channelChanged(event.channelId);
     } else if (event.type == ChannelEventType::Left) {
@@ -255,8 +267,25 @@ bool StateMachine::reconnectNow()
 
 void StateMachine::rejoinChannel()
 {
-    if (m_reconnecting)
-        m_backend->rejoinChannel(m_channelPath);
+    if (m_goingBack)
+        m_backend->rejoinChannel(m_lostChannelPath);
+}
+
+// Connected, but the channel could not be opened. False if they were not on the way back to it.
+bool StateMachine::stopGoingBack()
+{
+    if (!isGoingBack())
+        return false;
+    finishReconnecting();
+    forgetLostChannel();
+    m_channelPath.clear();
+    return true;
+}
+
+void StateMachine::forgetLostChannel()
+{
+    m_lostChannelPath.clear();
+    m_goingBack = false;
 }
 
 void StateMachine::stopAutoReconnect()
@@ -266,6 +295,7 @@ void StateMachine::stopAutoReconnect()
         return;
 
     m_channelPath.clear();
+    m_goingBack = false;
     // Also on the way back to the channel, or it would open after they left
     if (trying)
         m_backend->disconnectFromServer();

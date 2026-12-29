@@ -12,8 +12,10 @@ public:
     explicit StateMachine(QObject* parent = nullptr);
     // After the connection was lost by accident, it tries the last server again until it
     // answers, somebody stops it, or it has tried often enough. It also goes back to the
-    // channel they were in.
+    // channel they were in, and so does the person if they connect again themself.
     bool isReconnecting() const { return m_reconnecting; }
+    // True while their own channel comes next, so the channel list is not shown first
+    bool isGoingBack() const { return m_reconnecting || m_goingBack; }
     void stopAutoReconnect();
     // Tries now instead of waiting. False if it is not reconnecting.
     bool reconnectNow();
@@ -62,6 +64,8 @@ private slots:
 private:
     void tryAgainLater();
     void giveUp();
+    void forgetLostChannel();
+    bool stopGoingBack();
     bool finishReconnecting(); // false if it was not
 
     QTimer* m_reconnectTimer = nullptr;
@@ -71,6 +75,8 @@ private:
     BackendAdapter* m_backend = nullptr;
     BackendState m_state;
     QString m_channelPath;              // the channel they are in, kept while reconnecting
+    QString m_lostChannelPath;          // the channel an accident took them out of, until they are back
+    bool m_goingBack = false;           // connecting to the server which that channel is on
     bool m_reconnecting = false;        // from losing the connection until it stops
     bool m_reconnectInProgress = false; // one try, while it is waiting for the server
 };
