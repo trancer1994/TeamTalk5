@@ -165,6 +165,8 @@ private:
     bool    m_cursorVisible = true;
 
     // Metrics
+    int borderRoom() const; // the border is thicker in high contrast
+
     int m_leftPadding   = 6;
     int m_rightPadding  = 6;
     int m_topPadding    = 4;

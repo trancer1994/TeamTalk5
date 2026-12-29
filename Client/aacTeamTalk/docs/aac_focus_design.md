@@ -413,7 +413,7 @@ Recommended: let them work, and have any key press pause the scan or dwell timer
 
 ## 15. Decided
 
-- Vibration has three strengths: soft for moving around and typing, medium for choosing something or sending a message, and strong for errors (June 2026, confirmed by the project owner on 27 December 2026).
+- Vibration has three strengths: soft for moving around and typing, medium for choosing something or sending a message, and strong for errors (June 2026, confirmed by the project owner on 27 December 2026). Fatigue mode makes medium and strong one step softer, so an error still feels stronger than a choice.
 - There is no "Feedback enabled" setting. "Auditory feedback" and "Haptic feedback" are separate, because many people need one without the other (project owner, 14 August and 29 December 2026).
 - When nothing can vibrate, the control with AAC focus is dimmed for a moment instead, at most every 400 ms and without fading. There is also a click if no earcon plays.
 - Fatigue mode leaves out notices, but not when a screen reader is running. Being taken out of a channel is always said (project owner, 29 December 2026).

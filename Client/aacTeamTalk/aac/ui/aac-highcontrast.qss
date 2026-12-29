@@ -101,6 +101,26 @@ AACComboBox {
     min-height: 44px;        /* matches AACSpeechSettingsScreen */
 }
 
+/* TEXT BOXES — black, with the words you select the other way round */
+AACTextField {
+    background-color: #000000;
+    color: #FFFFFF;
+    border: 2px solid #FFFFFF;
+    border-radius: 8px;
+    selection-background-color: #FFFFFF;
+    selection-color: #000000;
+    placeholder-text-color: #CCCCCC;
+}
+
+/* Only for reading, such as the address of a chosen server */
+AACTextField[aacReadOnly="true"] {
+    background-color: #333333;
+}
+
+AACTextField[aacFocus="true"] {
+    border: 5px solid #FFC107;
+}
+
 /* SLIDERS — AAC-native thick groove + large handle */
 AACSlider::groove:horizontal {
     height: 6px;

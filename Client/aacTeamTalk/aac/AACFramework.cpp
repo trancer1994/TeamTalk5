@@ -1797,25 +1797,6 @@ bool AACFeedbackEngine::isScanningSound(const AACTone& tone) const
 // Haptics
 // -----------------------------
 
-static int mapSemanticToStrength(HapticSemantic semantic,
-                                 bool fatigue,
-                                 bool talkBack)
-{
-    int base = 0;
-    switch (semantic) {
-    case HapticSemantic::Background: base = 1; break;
-    case HapticSemantic::Confirm:   base = 2; break;
-    case HapticSemantic::Error:     base = 3; break;
-    }
-
-    if (fatigue && !talkBack && base > 1)
-        base -= 1;
-
-    if (talkBack)
-        base = qMin(base + 1, 3);
-
-    return qBound(1, base, 3);
-}
 void AACFeedbackEngine::doHaptic(int strength, HapticSemantic semantic)
 {
     const auto& m = m_mgr->modes();
@@ -1835,14 +1816,8 @@ void AACFeedbackEngine::doHaptic(int strength, HapticSemantic semantic)
     if (m.globalFeedback)
         return;
 
-    // --- Map semantic → numeric strength (fatigue + TalkBack shaping) ---
-    strength = mapSemanticToStrength(
-        semantic,
-        m.fatigueMode,
-        m.talkBackMode
-    );
-
     // --- Platform-specific dispatch ---
+    // Fatigue mode and TalkBack change the strength there, and only once
     doHaptic(strength);
 }
 void AACFeedbackEngine::doHaptic(int strength)

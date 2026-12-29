@@ -127,6 +127,9 @@ void AACTextField::setDoubleSpaceFullStop(bool on)
 void AACTextField::setReadOnly(bool readOnly)
 {
     m_readOnly = readOnly;
+    setProperty("aacReadOnly", readOnly); // for aac-highcontrast.qss
+    style()->unpolish(this);
+    style()->polish(this);
     update();
 }
 
@@ -162,18 +165,23 @@ void AACTextField::setCursorPosition(int pos)
     goTo(pos, false);
 }
 
+int AACTextField::borderRoom() const
+{
+    return m_mgr && m_mgr->highContrastEnabled() ? 3 : 0;
+}
+
 QRect AACTextField::textRect() const
 {
-    return QRect(m_leftPadding,
-                 m_topPadding,
+    const int more = borderRoom();
+    return QRect(m_leftPadding, m_topPadding,
                  width() - m_leftPadding - m_rightPadding,
-                 height() - m_topPadding - m_bottomPadding);
+                 height() - m_topPadding - m_bottomPadding).adjusted(more, more, -more, -more);
 }
 
 QSize AACTextField::sizeHint() const
 {
     const int lines = m_severalLines ? 3 : 1;
-    const int wanted = fontMetrics().lineSpacing() * lines + m_topPadding + m_bottomPadding + 2;
+    const int wanted = fontMetrics().lineSpacing() * lines + m_topPadding + m_bottomPadding + 2 * borderRoom() + 2;
     return QSize(200, qMax(32, wanted));
 }
 
@@ -943,14 +951,20 @@ void AACTextField::paintEvent(QPaintEvent* event)
 
     const QRect r = textRect();
 
+    // In high contrast, aac-highcontrast.qss has just drawn the box, and says which colours to use
+    const bool highContrast = m_mgr && m_mgr->highContrastEnabled();
+    const bool tinted = !m_semanticTag.isEmpty() && !highContrast;
+
     // Background, with a strong border when AAC focus is here
-    const bool focused = AACFocusManager::hasFocus(this);
-    p.setBrush(isEnabled() && !m_readOnly ? QColor("#ffffff") : QColor("#eeeeee"));
-    p.setPen(QPen(QColor(focused ? "#0078d7" : "#767676"), focused ? 3 : 1));
-    p.drawRoundedRect(r.adjusted(-3, -2, 3, 2), 4, 4);
+    if (!highContrast) {
+        const bool focused = AACFocusManager::hasFocus(this);
+        p.setBrush(isEnabled() && !m_readOnly ? QColor("#ffffff") : QColor("#eeeeee"));
+        p.setPen(QPen(QColor(focused ? "#0078d7" : "#767676"), focused ? 3 : 1));
+        p.drawRoundedRect(r.adjusted(-3, -2, 3, 2), 4, 4);
+    }
 
     // Semantic background highlight (optional)
-    if (!m_semanticTag.isEmpty())
+    if (tinted)
         p.fillRect(r.adjusted(1, 1, -1, -1), semanticColor(m_semanticTag).lighter(150));
 
     p.setClipRect(r);
@@ -961,11 +975,13 @@ void AACTextField::paintEvent(QPaintEvent* event)
     const QPointF at = origin(layout);
 
     QColor textColor(isEnabled() ? "#000000" : "#595959");
-    if (!m_semanticTag.isEmpty())
+    if (highContrast)
+        textColor = opt.palette.color(QPalette::Text);
+    else if (tinted)
         textColor = semanticColor(m_semanticTag).darker(120);
 
     if (m_text.isEmpty() && m_building.isEmpty()) {
-        p.setPen(QColor("#595959"));
+        p.setPen(highContrast ? opt.palette.color(QPalette::PlaceholderText) : QColor("#595959"));
         p.drawText(r, (m_severalLines ? Qt::AlignTop : Qt::AlignVCenter) | Qt::AlignLeft, m_hint);
     }
 
@@ -974,7 +990,12 @@ void AACTextField::paintEvent(QPaintEvent* event)
         QTextLayout::FormatRange selected;
         selected.start = drawnPos(selectionStart());
         selected.length = drawnPos(selectionEnd()) - selected.start;
-        selected.format.setBackground(QColor(0, 120, 215, 60)); // soft blue
+        if (highContrast) {
+            selected.format.setBackground(opt.palette.color(QPalette::Highlight));
+            selected.format.setForeground(opt.palette.color(QPalette::HighlightedText));
+        } else {
+            selected.format.setBackground(QColor(0, 120, 215, 60)); // soft blue
+        }
         marks << selected;
     }
     if (!m_building.isEmpty()) {
@@ -992,7 +1013,7 @@ void AACTextField::paintEvent(QPaintEvent* event)
     // Cursor
     if (showsCursor() && m_cursorVisible) {
         const QRect c = cursorRect(m_cursorPos);
-        p.setPen(QPen(QColor("#0078d7"), 2));
+        p.setPen(QPen(highContrast ? textColor : QColor("#0078d7"), highContrast ? 3 : 2));
         p.drawLine(c.left(), c.top(), c.left(), c.bottom());
     }
 }
