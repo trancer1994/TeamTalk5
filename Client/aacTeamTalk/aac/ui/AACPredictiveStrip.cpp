@@ -60,7 +60,7 @@ void PredictiveStrip::setManager(AACAccessibilityManager* mgr)
 // Turned on in the settings, and used by the way of writing chosen in setup
 bool PredictiveStrip::isWanted() const
 {
-    return m_mgr && m_mgr->predictionEnabled() && m_mgr->modes().predictiveStrip;
+    return m_mgr && m_mgr->suggestionsOn();
 }
 
 void PredictiveStrip::showOrHide()

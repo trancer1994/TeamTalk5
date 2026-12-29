@@ -1962,6 +1962,9 @@ void AACMainWindow::speakContextualHelp(const QString& name, bool arrived)
 
     // In fatigue mode help is only said when they ask for it
     const bool quiet = arrived && m_aac->modes().fatigueMode;
+    // Help they ask for is said at once, so what was waiting must not come after it
+    if (!arrived)
+        m_aac->speechEngine()->takeFocusName();
     // Then it is short: what the control does, or else what the screen is for
     const bool brief = !arrived && m_aac->modes().fatigueMode;
 
@@ -1983,7 +1986,7 @@ void AACMainWindow::speakContextualHelp(const QString& name, bool arrived)
         } else if (keyboardHelp.isEmpty() || keyId.startsWith(QLatin1String("key_"))) {
             // The keys for writing stay quiet when they are reached, or nobody could write
             if (!name.isEmpty())
-                m_aac->speechEngine()->speakNotification(name, SpeechPriority::Navigation);
+                m_aac->speechEngine()->speakHelp(name, false);
             return;
         }
     }
@@ -1999,17 +2002,20 @@ void AACMainWindow::speakContextualHelp(const QString& name, bool arrived)
     if (onKeyboard) {
         if (!name.isEmpty())
             keyboardHelp = name + QStringLiteral(". ") + keyboardHelp;
-        if (!quiet)
+        if (!quiet && arrived)
+            m_aac->speechEngine()->speakHelp(keyboardHelp, false);
+        else if (!quiet)
             m_aac->speechEngine()->speakNotification(keyboardHelp, SpeechPriority::Navigation);
         return;
     }
 
     auto* screen = currentAACScreen();
     if (!screen) {
-        m_aac->speechEngine()->speakNotification(
-            name.isEmpty() ? tr("Help not available for this screen.") : name,
-            SpeechPriority::Navigation
-        );
+        const QString words = name.isEmpty() ? tr("Help not available for this screen.") : name;
+        if (arrived)
+            m_aac->speechEngine()->speakHelp(words, false);
+        else
+            m_aac->speechEngine()->speakNotification(words, SpeechPriority::Navigation);
         return;
     }
 
@@ -2057,12 +2063,10 @@ void AACMainWindow::speakContextualHelp(const QString& name, bool arrived)
     // Suppress prediction speech
     m_aac->predictionEngine()->suspendForNavigation();
 
-    if (!quiet) {
-        m_aac->speechEngine()->speakNotification(
-            text,
-            SpeechPriority::Navigation
-        );
-    }
+    if (!quiet && arrived)
+        m_aac->speechEngine()->speakHelp(text, false);
+    else if (!quiet)
+        m_aac->speechEngine()->speakNotification(text, SpeechPriority::Navigation);
 }
 void AACMainWindow::startWriting(int userId, const QString& username, AACInput input)
 {

@@ -128,12 +128,14 @@ private:
 
 signals:
     void semanticContextChanged(const QString& tag);
+    void learned(); // there is something new to keep
 
 private:
     AACAccessibilityManager* m_mgr = nullptr;
 
     // Stage 2: unigrams, bigrams
     std::unordered_map<std::string, int> m_unigram;
+    std::unordered_map<std::string, int> m_vocabularyBoost; // the part of it that nobody has said
     std::unordered_map<std::string,
         std::unordered_map<std::string, int>> m_bigram;
 

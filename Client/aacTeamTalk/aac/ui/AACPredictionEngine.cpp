@@ -3,6 +3,7 @@
 
 #include <QRegularExpression>
 #include <QFile>
+#include <QSaveFile>
 #include <QTextStream>
 
 #include <algorithm>
@@ -129,6 +130,10 @@ void AACPredictionEngine::learnUtterance(const QString& text)
     auto tokens = tokenize(text);
     if (tokens.empty())
         return;
+    if (m_mgr && !m_mgr->suggestionsOn()) {
+        inferSemanticFromUtterance(text); // symbols still follow what is said
+        return;
+    }
     noteWriting(text);
 
     // Unigrams + word seen counts (Stage 2 + 10)
@@ -191,6 +196,7 @@ void AACPredictionEngine::learnUtterance(const QString& text)
 
     // Reverse semantic mapping from utterance
     inferSemanticFromUtterance(text);
+    emit learned();
 }
 
 // -------------------------
@@ -205,6 +211,7 @@ void AACPredictionEngine::boostToken(const QString& token)
         return;
 
     m_unigram[w] += 10;
+    m_vocabularyBoost[w] += 10;
     m_cachedTotalUnigrams = -1;
 }
 
@@ -982,6 +989,7 @@ void AACPredictionEngine::reinforceChoice(const std::string& before,
         m_sessionBigramBoost[prev][chosen] += 1.5f;
 
     ++m_recencyCounter;
+    emit learned();
 }
 
 // -------------------------
@@ -1126,37 +1134,40 @@ void AACPredictionEngine::unfreezePredictions()
 
 bool AACPredictionEngine::saveToFile(const QString& path) const
 {
-    QFile f(path);
-    if (!f.open(QIODevice::WriteOnly | QIODevice::Text))
+    // The old file stays until the new one is complete
+    QSaveFile f(path);
+    if (!f.open(QIODevice::WriteOnly))
         return false;
+    f.setPermissions(QFileDevice::ReadOwner | QFileDevice::WriteOwner); // it is what somebody has said
 
+    // Tabs, because symbols and phrases can have spaces
     QTextStream out(&f);
+    const auto text = [](const std::string& s) { return QString::fromStdString(s); };
 
     // Unigrams
     out << "UNIGRAM\n";
-    for (const auto& kv : m_unigram)
-        out << QString::fromStdString(kv.first) << " " << kv.second << "\n";
+    for (const auto& kv : m_unigram) {
+        // The vocabulary is boosted again whenever it changes, so that is not kept
+        const auto boost = m_vocabularyBoost.find(kv.first);
+        const int count = kv.second - (boost == m_vocabularyBoost.end() ? 0 : boost->second);
+        if (count > 0)
+            out << text(kv.first) << '\t' << count << '\n';
+    }
 
     // Bigrams
     out << "BIGRAM\n";
     for (const auto& pkv : m_bigram) {
-        QString prev = QString::fromStdString(pkv.first);
-        for (const auto& nkv : pkv.second) {
-            QString next = QString::fromStdString(nkv.first);
-            out << prev << " " << next << " " << nkv.second << "\n";
-        }
+        for (const auto& nkv : pkv.second)
+            out << text(pkv.first) << '\t' << text(nkv.first) << '\t' << nkv.second << '\n';
     }
 
     // Trigrams
     out << "TRIGRAM\n";
     for (const auto& w1kv : m_trigram) {
-        QString w1 = QString::fromStdString(w1kv.first);
         for (const auto& w2kv : w1kv.second) {
-            QString w2 = QString::fromStdString(w2kv.first);
-            for (const auto& w3kv : w2kv.second) {
-                QString w3 = QString::fromStdString(w3kv.first);
-                out << w1 << " " << w2 << " " << w3 << " " << w3kv.second << "\n";
-            }
+            for (const auto& w3kv : w2kv.second)
+                out << text(w1kv.first) << '\t' << text(w2kv.first) << '\t'
+                    << text(w3kv.first) << '\t' << w3kv.second << '\n';
         }
     }
 
@@ -1164,39 +1175,34 @@ bool AACPredictionEngine::saveToFile(const QString& path) const
     out << "PHRASE\n";
     for (const auto& kv : m_phrases) {
         const auto& e = kv.second;
-        out << QString::fromStdString(e.phrase)
-            << " " << e.count
-            << " " << e.recencyTick << "\n";
+        out << text(e.phrase) << '\t' << e.count << '\t' << e.recencyTick << '\n';
     }
 
-    // Personal dictionary
+    // Personal dictionary, and words on their way into it
     out << "CUSTOM\n";
-    for (const auto& w : m_customWords) {
-        int seen = 0;
-        auto it = m_wordSeenCount.find(w);
-        if (it != m_wordSeenCount.end())
-            seen = it->second;
-        out << QString::fromStdString(w) << " " << seen << "\n";
-    }
+    for (const auto& kv : m_wordSeenCount)
+        out << text(kv.first) << '\t' << kv.second << '\n';
+
+    // Words that have capitals, such as names
+    out << "WRITTEN\n";
+    for (const auto& kv : m_written)
+        out << text(kv.first) << '\t' << text(kv.second) << '\n';
 
     // Semantic symbol phrases (per-user)
     out << "SYMBOL\n";
     for (const auto& kv : m_symbolPhrases) {
-        QString tag = QString::fromStdString(kv.first);
-        for (const auto& phrase : kv.second) {
-            QString qPhrase = QString::fromStdString(phrase);
-            // Use '|' as separator to allow spaces in phrase
-            out << tag << "|" << qPhrase << "\n";
-        }
+        for (const auto& phrase : kv.second)
+            out << text(kv.first) << '\t' << text(phrase) << '\n';
     }
 
-    return true;
+    out.flush();
+    return out.status() == QTextStream::Ok && f.commit();
 }
 
 bool AACPredictionEngine::loadFromFile(const QString& path)
 {
     QFile f(path);
-    if (!f.open(QIODevice::ReadOnly | QIODevice::Text))
+    if (!f.open(QIODevice::ReadOnly))
         return false;
 
     m_unigram.clear();
@@ -1219,92 +1225,62 @@ bool AACPredictionEngine::loadFromFile(const QString& path)
     m_currentSemanticTag.clear();
     m_semanticSetTick = 0;
     m_symbolPhrases.clear();
+    m_written.clear();
+    m_vocabularyBoost.clear();
+    loadDefaultSemanticPhrases(); // what was learned is added to these
 
     QTextStream in(&f);
     QString section;
 
     while (!in.atEnd()) {
-        QString line = in.readLine().trimmed();
-        if (line.isEmpty())
-            continue;
-
-        if (line == "UNIGRAM" || line == "BIGRAM" || line == "TRIGRAM" ||
-            line == "PHRASE" || line == "CUSTOM" || line == "SYMBOL") {
+        const QString line = in.readLine();
+        const QStringList parts = line.split('\t');
+        if (parts.size() == 1) {
             section = line;
             continue;
         }
 
-        if (section == "SYMBOL") {
-            int idx = line.indexOf('|');
-            if (idx <= 0)
-                continue;
-            QString tag = line.left(idx).trimmed().toLower();
-            QString phrase = line.mid(idx + 1).trimmed();
-            if (tag.isEmpty() || phrase.isEmpty())
-                continue;
+        std::vector<std::string> words;
+        for (const QString& part : parts)
+            words.push_back(part.toStdString());
+        if (words[0].empty())
+            continue;
 
-            std::string key = tag.toStdString();
-            std::string p   = phrase.toStdString();
-            auto& vec = m_symbolPhrases[key];
-            if (std::find(vec.begin(), vec.end(), p) == vec.end())
-                vec.push_back(p);
+        if (section == "SYMBOL") {
+            auto& vec = m_symbolPhrases[words[0]];
+            if (!words[1].empty() && std::find(vec.begin(), vec.end(), words[1]) == vec.end())
+                vec.push_back(words[1]);
+            continue;
+        }
+        if (section == "WRITTEN") {
+            if (!words[1].empty())
+                m_written[words[0]] = words[1];
             continue;
         }
 
-        QStringList parts = line.split(' ', Qt::SkipEmptyParts);
+        // The others end with a number
+        bool isNumber = false;
+        const int number = parts.last().toInt(&isNumber);
+        if (!isNumber || number < 0)
+            continue;
 
-        if (section == "UNIGRAM") {
-            if (parts.size() != 2)
-                continue;
-            std::string word = parts[0].toLower().toStdString();
-            int count = parts[1].toInt();
-            m_unigram[word] = count;
-        } else if (section == "BIGRAM") {
-            if (parts.size() != 3)
-                continue;
-            std::string prev = parts[0].toLower().toStdString();
-            std::string next = parts[1].toLower().toStdString();
-            int count = parts[2].toInt();
-            m_bigram[prev][next] = count;
-        } else if (section == "TRIGRAM") {
-            if (parts.size() != 4)
-                continue;
-            std::string w1 = parts[0].toLower().toStdString();
-            std::string w2 = parts[1].toLower().toStdString();
-            std::string w3 = parts[2].toLower().toStdString();
-            int count = parts[3].toInt();
-            m_trigram[w1][w2][w3] = count;
-        } else if (section == "PHRASE") {
-            if (parts.size() < 3)
-                continue;
-            bool okCount = false;
-            bool okRec = false;
-            int count = parts[parts.size() - 2].toInt(&okCount);
-            int rec = parts[parts.size() - 1].toInt(&okRec);
-            if (!okCount || !okRec)
-                continue;
-
-            QString phrase;
-            for (int i = 0; i < parts.size() - 2; ++i) {
-                if (i > 0) phrase += " ";
-                phrase += parts[i];
-            }
-
-            std::string key = phrase.toLower().toStdString();
+        if (section == "UNIGRAM" && parts.size() == 2) {
+            m_unigram[words[0]] = number;
+        } else if (section == "BIGRAM" && parts.size() == 3) {
+            m_bigram[words[0]][words[1]] = number;
+        } else if (section == "TRIGRAM" && parts.size() == 4) {
+            m_trigram[words[0]][words[1]][words[2]] = number;
+        } else if (section == "PHRASE" && parts.size() == 3) {
             PhraseEntry e;
-            e.phrase = phrase.toStdString();
-            e.count = count;
-            e.recencyTick = rec;
-            m_phrases[key] = e;
-            m_recencyCounter = std::max(m_recencyCounter, rec);
-        } else if (section == "CUSTOM") {
-            if (parts.size() != 2)
-                continue;
-            std::string word = parts[0].toLower().toStdString();
-            int seen = parts[1].toInt();
-            m_wordSeenCount[word] = seen;
-            if (seen >= 2)
-                m_customWords.insert(word);
+            e.phrase = words[0];
+            e.count = parts[1].toInt();
+            e.recencyTick = number;
+            m_phrases[parts[0].toLower().toStdString()] = e;
+            m_recencyCounter = std::max(m_recencyCounter, number);
+        } else if (section == "CUSTOM" && parts.size() == 2) {
+            m_wordSeenCount[words[0]] = number;
+            if (number >= 2)
+                m_customWords.insert(words[0]);
         }
     }
 

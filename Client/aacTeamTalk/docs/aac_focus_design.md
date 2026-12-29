@@ -330,6 +330,8 @@ When no screen reader is running, the app says the `label` from a control's `AAC
 - `AACVoiceHelper` ends by itself when the app doesn't need it, and is only ended by force when a voice is stuck. Some voices freeze for a few seconds after they were ended by force while speaking.
 - 16-bit programs can't run on 64-bit Windows, so there are no 16-bit voices. Older AAC devices can still be used where they connect as a keyboard, and planned: over a serial cable.
 - During scanning, the scanning speech settings decide.
+- What scanning says as it moves, and the help said on coming to a control in any way, follow the same rule as names: they never cut off a message, and only the newest is said (project owner, 29 December 2026).
+- Help the person asks for with Shift+F12 is said at once.
 - In help mode the name comes first, then the help. Pointing with dwell or eye gaze does the same.
 
 ### Announcing what is typed

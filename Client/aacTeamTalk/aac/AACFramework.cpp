@@ -14,6 +14,10 @@
 
 #include <QRegularExpression>
 #include <QSettings>
+#include <QDir>
+#include <QFileInfo>
+#include <QStandardPaths>
+#include <QTimer>
 #include <QAccessible>
 #include <QtGlobal>
 #include <QPainter>
@@ -84,6 +88,7 @@ AACAccessibilityManager::AACAccessibilityManager(QObject* parent)
     m_vocabularyManager->initialize();
 
     m_predictionEngine  = new AACPredictionEngine(this, this);
+    loadLearnedWords();
 m_audioEngine = new AACAudioEngine(this);
     m_recorder = new AACConversationRecorder(this, this);
 
@@ -138,6 +143,9 @@ int AACAccessibilityManager::userVolume(const QString& userId) const
 }
 AACAccessibilityManager::~AACAccessibilityManager()
 {
+    if (m_keepLearned && m_keepLearned->isActive())
+        saveLearnedWords();
+
 #if defined(Q_OS_IOS)
     if (m_voiceOverObserver)
         [[NSNotificationCenter defaultCenter] removeObserver:m_voiceOverObserver];
@@ -630,22 +638,36 @@ void AACAccessibilityManager::boostPredictionVocabulary()
         m_predictionEngine->boostToken(w);
 }
 
-void AACAccessibilityManager::loadPredictionForUser(const QString& userId)
+static QString learnedWordsFile()
 {
-    if (!m_predictionEngine)
-        return;
-
-    const QString path = QStringLiteral("pred_%1.dat").arg(userId);
-    m_predictionEngine->loadFromFile(path);
+    return QStandardPaths::writableLocation(QStandardPaths::AppDataLocation) + "/learned_words.txt";
 }
 
-void AACAccessibilityManager::savePredictionForUser(const QString& userId)
+void AACAccessibilityManager::loadLearnedWords()
 {
-    if (!m_predictionEngine)
-        return;
+    const QString path = learnedWordsFile();
+    if (QFile::exists(path) && !m_predictionEngine->loadFromFile(path)) {
+        qWarning("Could not read the learned words");
+        return; // and never write over them
+    }
 
-    const QString path = QStringLiteral("pred_%1.dat").arg(userId);
-    m_predictionEngine->saveToFile(path);
+    // Soon, because a device can be switched off or run out of battery at any time
+    m_keepLearned = new QTimer(this);
+    m_keepLearned->setSingleShot(true);
+    m_keepLearned->setInterval(5000);
+    connect(m_keepLearned, &QTimer::timeout, this, &AACAccessibilityManager::saveLearnedWords);
+    connect(m_predictionEngine, &AACPredictionEngine::learned, this, [this]() {
+        if (!m_keepLearned->isActive())
+            m_keepLearned->start();
+    });
+}
+
+void AACAccessibilityManager::saveLearnedWords()
+{
+    const QString path = learnedWordsFile();
+    QDir().mkpath(QFileInfo(path).path());
+    if (!m_predictionEngine->saveToFile(path))
+        qWarning("Could not save the learned words");
 }
 
 void AACAccessibilityManager::setModes(const AACModeFlags& modes)
@@ -2524,9 +2546,17 @@ void AACSpeechEngine::speak(const QString& text)
 
 void AACSpeechEngine::speak(const QString& text, SpeechPriority priority)
 {
-    if (priority == SpeechPriority::Preview && isSpeaking())
+    if (priority != SpeechPriority::Preview) {
+        speak(text);
         return;
+    }
+    if (isSpeaking() || sayingMessage())
+        return;
+    // It is not a message, so the next name or scanning label does not wait for it
+    m_nameSaidLast = false;
+    m_sayingWaiting = true;
     speak(text);
+    m_sayingWaiting = false;
 }
 
 bool AACSpeechEngine::isSpeaking() const
@@ -2617,35 +2647,28 @@ void AACSpeechEngine::speakNotification(const QString& text, SpeechPriority p)
 }
 void AACSpeechEngine::speakScanningRow(const QString& label)
 {
-    if (!m_mgr || !m_tts)
-        return;
-
-    if (!shouldSpeakScanning())
-        return;
-
-    AACSpeechConfig cfg = m_cfg;
-    cfg.rate += 0.1;
-    cfg.volume *= 0.8;
-    lowIntensityShaping(cfg);
-
-    setRate(cfg.rate);
-    m_tts->setPitch(qBound(-1.0, cfg.pitch, 1.0));
-    m_tts->setVolume(cfg.volume);
-
-    m_tts->say(label.size() == 1 ? label : spokenText(label)); // a key can be one letter
+    speakScanning(label, 0.1, 0.8);
 }
 
 void AACSpeechEngine::speakScanningItem(const QString& label)
 {
-    if (!m_mgr || !m_tts)
-        return;
+    speakScanning(label, 0.05, 0.9);
+}
 
-    if (!shouldSpeakScanning())
+void AACSpeechEngine::speakScanning(const QString& label, double faster, double volume)
+{
+    if (!m_mgr || !m_tts || label.isEmpty() || !shouldSpeakScanning())
         return;
+    m_waitingFaster = faster;
+    m_waitingVolume = volume;
+    sayWhenFree(label, Waiting::Scanning);
+}
 
+void AACSpeechEngine::sayScanning(const QString& label)
+{
     AACSpeechConfig cfg = m_cfg;
-    cfg.rate += 0.05;
-    cfg.volume *= 0.9;
+    cfg.rate += m_waitingFaster;
+    cfg.volume *= m_waitingVolume;
     lowIntensityShaping(cfg);
 
     setRate(cfg.rate);
@@ -2673,7 +2696,7 @@ void AACSpeechEngine::speakFocusName(const QString& name)
 {
     m_focusName = m_mgr && m_tts && shouldSpeakFocus() ? name : QString();
     // Moving to a key without a name must not lose the word just typed
-    if (m_focusName.isEmpty() && m_waitingKind != Waiting::Name)
+    if (m_focusName.isEmpty() && m_waitingKind != Waiting::Name && m_waitingKind != Waiting::Scanning)
         return;
     m_nameSaidLast = true;
     sayWhenFree(m_focusName, Waiting::Name);
@@ -2708,7 +2731,7 @@ QString AACSpeechEngine::takeFocusName()
 {
     const QString name = m_focusName;
     m_focusName.clear();
-    if (m_waitingKind == Waiting::Name)
+    if (m_waitingKind == Waiting::Name || m_waitingKind == Waiting::Scanning)
         m_waiting.clear();
     return name;
 }
@@ -2728,17 +2751,23 @@ void AACSpeechEngine::speakTyped(const QString& text, bool isLetter)
 void AACSpeechEngine::speakHelp(const QString& help, bool withName)
 {
     const QString name = withName ? takeFocusName() : QString();
-    speakNotification(name.isEmpty() ? help : name + QStringLiteral(". ") + help);
+    sayWhenFree(name.isEmpty() ? help : name + QStringLiteral(". ") + help, Waiting::Name);
 }
 
-// Names, values, typing and previews never cut off a message. They wait, and only the newest is said.
+// Windows voices take up to a fifth of a second to say that they are speaking
+bool AACSpeechEngine::sayingMessage() const
+{
+    return m_otherSpeech && (isSpeaking() || m_sinceSpeech.elapsed() < 400);
+}
+
+// Names, help on arriving, values, scanning, typing and previews never cut off a message. They wait, and only the
+// newest is said.
 void AACSpeechEngine::speakWaiting()
 {
     if (m_waiting.isEmpty())
         return;
 
-    // Windows voices take up to a fifth of a second to say that they are speaking
-    if (m_otherSpeech && (isSpeaking() || m_sinceSpeech.elapsed() < 400)) {
+    if (sayingMessage()) {
         m_waitingTimer.start(100);
         return;
     }
@@ -2752,6 +2781,9 @@ void AACSpeechEngine::speakWaiting()
         m_faster = m_waitingFaster;
         speak(words); // the same as a message, so that it is what other people will hear
         m_faster = 0.0;
+    } else if (m_waitingKind == Waiting::Scanning) {
+        if (shouldSpeakScanning()) // it may have been turned off while this waited
+            sayScanning(words);
     } else {
         speakNotification(words);
     }

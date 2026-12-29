@@ -248,6 +248,8 @@ AACSpeechConfig speechConfig() const    { return m_speechConfig; }
     // Off, or back to what was last chosen. Letters if nothing has been.
     void turnSpeakAsYouType(bool on);
 bool predictionEnabled() const          { return m_predictionEnabled; }
+    // Whether the person has suggestions. Nothing is learned from them without.
+    bool suggestionsOn() const              { return m_predictionEnabled && m_modes.predictiveStrip; }
 UserProfile& userProfile()              { return m_userProfile; }
 const UserProfile& userProfile() const  { return m_userProfile; }
 QString lastHost() const                { return m_lastHost; }
@@ -307,8 +309,9 @@ public slots:
     void setPredictionEnabled(bool enabled);
 
     void boostPredictionVocabulary();
-    void loadPredictionForUser(const QString& userId);
-    void savePredictionForUser(const QString& userId);
+    // Learned words are read at the start, and kept a few seconds after learning
+    void loadLearnedWords();
+    void saveLearnedWords();
 
     void setFatigueMode(bool on);
     void onVisualPulseRequested(int strength);
@@ -363,6 +366,7 @@ UserProfile m_userProfile;
     AACVocabularyManager* m_vocabularyManager = nullptr;
 
     AACPredictionEngine* m_predictionEngine = nullptr;
+    QTimer* m_keepLearned = nullptr; // waiting to save them
     bool m_predictionEnabled = true;
 AACAudioEngine* m_audioEngine = nullptr;
     AACConversationRecorder* m_recorder = nullptr;
@@ -606,6 +610,7 @@ bool shouldSpeakScanning() const;
     bool isSpeaking() const;
 void speakNotification(const QString& text);
 void speakNotification(const QString& text, SpeechPriority p);
+    // What scanning has reached. Like a name, it waits for a message, and only the newest is said.
     void speakScanningRow(const QString& label);
     void speakScanningItem(const QString& label);
     // The name of the control AACFocus is on. Never talks over a message or a screen reader:
@@ -622,7 +627,8 @@ void speakNotification(const QString& text, SpeechPriority p);
     void speakPreview(const QString& text, double faster = 0.0);
     // The name just given, for speech that says it together with something else.
     QString takeFocusName();
-    // A control's help. Its name goes first if AACFocus has moved there too.
+    // The help for a control the person has come to. Its name goes first if AACFocus has moved
+    // there too. Like a name, it waits for a message, and only the newest is said.
     void speakHelp(const QString& help, bool withName);
     void stop();
 
@@ -664,17 +670,21 @@ private:
     bool shouldSpeakFocus() const;
     void speakWaiting();
     void speakWaitingNews();
+    bool sayingMessage() const; // or a notice
+    void speakScanning(const QString& label, double faster, double volume);
+    void sayScanning(const QString& label);
     void speakTyped(const QString& text, bool isLetter = false);
     bool screenReaderSaysTyping() const;
 
     AACAccessibilityManager* m_mgr = nullptr;
     AACSpeechOutput* m_tts = nullptr;
     QString m_focusName;
-    enum class Waiting { Name, Word, Letter, Preview }; // a value counts as a name
+    enum class Waiting { Name, Word, Letter, Preview, Scanning }; // a value counts as a name
     void sayWhenFree(const QString& text, Waiting kind);
     QString m_waiting;
     Waiting m_waitingKind = Waiting::Word;
     double m_waitingFaster = 0.0;
+    double m_waitingVolume = 1.0;
     bool m_nameSaidLast = false;
     qsizetype m_nameLength = 0;
     double m_faster = 0.0;
