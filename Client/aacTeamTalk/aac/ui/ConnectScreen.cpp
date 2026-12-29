@@ -18,6 +18,11 @@ ConnectScreen::ConnectScreen(AACAccessibilityManager* aac, QWidget* parent)
 {
     setScreenTitle(tr("Connect to Server"));
 
+    // As big as in aac-highcontrast.qss: 20 pixels. Everything on this screen follows it.
+    QFont words = font();
+    words.setPointSizeF(15);
+    setFont(words);
+
     auto* outer = new QVBoxLayout(this);
     outer->setContentsMargins(0, 0, 0, 0);
     m_area = new AACPagedArea(aac, this);
@@ -52,8 +57,14 @@ ConnectScreen::ConnectScreen(AACAccessibilityManager* aac, QWidget* parent)
     column->addWidget(m_encrypted);
 
     // What went wrong, next to the buttons that try again
+    m_tryAgainPart = new QWidget(this);
+    auto* tryAgain = new QVBoxLayout(m_tryAgainPart);
+    tryAgain->setContentsMargins(0, 0, 0, 0);
+    tryAgain->setSpacing(column->spacing());
+    column->addWidget(m_tryAgainPart);
     m_errorLabel = addLabel();
     m_errorLabel->hide();
+    tryAgain->addWidget(m_errorLabel);
 
     // Back is last on every screen
     m_connectBtn = new AACKeyButton(tr("Connect"), aac, this);
@@ -61,7 +72,12 @@ ConnectScreen::ConnectScreen(AACAccessibilityManager* aac, QWidget* parent)
     m_manualBtn = new AACKeyButton(tr("Connect manually"), aac, this);
     m_backBtn = new AACKeyButton(tr("Back"), aac, this);
     m_backBtn->setDeepWell(true);
-    m_area->addRow({m_connectBtn, m_reconnectBtn});
+    auto* tryAgainKeys = new QBoxLayout(QBoxLayout::LeftToRight);
+    tryAgainKeys->setSpacing(column->spacing());
+    tryAgainKeys->addWidget(m_connectBtn, 1);
+    tryAgainKeys->addWidget(m_reconnectBtn, 1);
+    tryAgain->addLayout(tryAgainKeys);
+    m_area->arrangeRow(tryAgainKeys);
     column->addWidget(m_manualBtn);
     column->addWidget(m_backBtn);
     column->addStretch();
@@ -439,6 +455,22 @@ void ConnectScreen::go()
     emit connectRequested(info);
 }
 
+// The hidden ones too, because another way to connect can show them
+QList<QWidget*> ConnectScreen::interactiveWidgets() const
+{
+    return AACFocusManager::controlsIn(m_area->column()->parentWidget());
+}
+
+QList<QWidget*> ConnectScreen::primaryWidgets() const
+{
+    return interactiveWidgets();
+}
+
+QLayout* ConnectScreen::rootLayout() const
+{
+    return m_area->column();
+}
+
 bool ConnectScreen::goBack()
 {
     emit reconnectCancelled();
@@ -539,12 +571,13 @@ void ConnectScreen::resizeEvent(QResizeEvent* event)
         placeOverlay();
 }
 
-void ConnectScreen::setErrorMessage(const QString& message)
+void ConnectScreen::setErrorMessage(const QString& message, bool alreadySaid)
 {
     m_errorLabel->setText(message);
     m_errorLabel->setVisible(!message.isEmpty());
-    // System waits for the backend's reason, which is Critical, instead of cutting it off
-    if (!message.isEmpty())
+    // The one who tries again also sees why, on every size of display
+    m_tryAgainPart->setProperty("aacTogether", !message.isEmpty()); // see AACPagedArea
+    if (!message.isEmpty() && !alreadySaid)
         tell(message);
 }
 

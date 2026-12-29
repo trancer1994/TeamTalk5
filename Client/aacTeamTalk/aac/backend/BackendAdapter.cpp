@@ -88,8 +88,11 @@ void BackendAdapter::startConnecting(const Login& login)
 
     // Logs in once CLIENTEVENT_CON_SUCCESS arrives
     if (!TT_Connect(m_tt, toText(login.host).c_str(), login.port,
-                    route.udpPort > 0 ? route.udpPort : login.port, 0, 0, route.encrypted))
+                    route.udpPort > 0 ? route.udpPort : login.port, 0, 0, route.encrypted)) {
         connectionFailed(tr("Could not find the server. Please check its address."));
+        return;
+    }
+    m_answerBy.setRemainingTime(ServerAnswerTimeoutMs);
 }
 
 bool BackendAdapter::prepareEncryption(const ServerCertificates& certificates)
@@ -180,6 +183,7 @@ void BackendAdapter::shutdown()
 void BackendAdapter::onLoggedIn()
 {
     m_loginCommand = 0;
+    m_answerBy = QDeadlineTimer::Forever;
     log("Logged in");
 
     // Only remember a server which let us in
@@ -214,6 +218,34 @@ void BackendAdapter::connectionFailed(const QString& reason, bool worthRetrying)
     emit connectionStateChanged(ConnectionState::Error);
 }
 
+void BackendAdapter::onConnectFailed()
+{
+    if (m_answerBy.isForever())
+        return; // they already know, or stopped it themself
+
+    // The number is from OpenSSL if the server was there and the two could not agree, for
+    // example because its certificate is not trusted. Trying again would not change that.
+    // Smaller numbers are from Windows: the server was not reached.
+    constexpr int FirstOpenSslError = 1 << 23;
+    constexpr int HungUp = 294; // SSL_R_UNEXPECTED_EOF_WHILE_READING, as while it restarts
+    if (m_secureError >= FirstOpenSslError)
+        connectionFailed(tr("Could not make a secure connection to the server."),
+                         m_secureError % FirstOpenSslError == HungUp);
+    else
+        connectionFailed(tr("The server did not respond. Please check your connection."));
+}
+
+// Some servers accept the connection and then say nothing. An encrypted one does that while
+// it waits for us to start the encryption.
+void BackendAdapter::onServerSilent()
+{
+    const bool maybeEncrypted = !m_login.route.encrypted && m_loginCommand == 0;
+    connectionFailed(maybeEncrypted
+        ? tr("The server did not answer. If it is an encrypted server, "
+             "turn on Encrypted server under Connect manually.")
+        : tr("The server did not answer. Please try again."));
+}
+
 // Was in, and now is not
 void BackendAdapter::connectionEnded(const QString& reason, bool loggedOut)
 {
@@ -235,6 +267,8 @@ void BackendAdapter::forgetServer()
     if (m_speaking)
         endSpeech(false);
     TT_Disconnect(m_tt);
+    m_answerBy = QDeadlineTimer::Forever;
+    m_secureError = 0;
     m_loginCommand = 0;
     m_joinCommand = 0;
     m_leaveCommand = 0;
@@ -1104,11 +1138,12 @@ void BackendAdapter::processEvents()
         }
 
         case CLIENTEVENT_CON_FAILED:
-            connectionFailed(tr("The server did not respond. Please check your connection."));
+            onConnectFailed();
             break;
 
         case CLIENTEVENT_CON_CRYPT_ERROR:
-            connectionFailed(tr("Could not make a secure connection to the server."), false);
+            // CLIENTEVENT_CON_FAILED always comes next, so that they are only told once
+            m_secureError = msg.clienterrormsg.nErrorNo;
             break;
 
         case CLIENTEVENT_CON_LOST:
@@ -1236,6 +1271,10 @@ void BackendAdapter::processEvents()
     }
     // TeamTalk drops events when too many are waiting, but it keeps the messages
     receiveMessages();
+
+    // Last, so that an answer which has just arrived still counts
+    if (m_answerBy.hasExpired())
+        onServerSilent();
 }
 
 void BackendAdapter::onCommandFailed(int command, const ClientErrorMsg& error)
@@ -1305,7 +1344,7 @@ void BackendAdapter::updateSelfVoice()
 void BackendAdapter::reportError(const QString& message)
 {
     log(message);
-    emit backendError({message});
+    emit backendError({message, true});
     speakProblem(message);
 }
 

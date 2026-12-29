@@ -59,10 +59,14 @@ public:
     void hideReconnectSpinner();
     bool isReconnecting() const;
     void setUiEnabled(bool enabled);
-    // Shows what went wrong and says it. An empty message clears it.
-    void setErrorMessage(const QString& message);
+    // Shows what went wrong and says it, unless somebody has. An empty message clears it.
+    void setErrorMessage(const QString& message, bool alreadySaid = false);
 
 protected:
+    // Large targets enlarges the words in all of these
+    QList<QWidget*> interactiveWidgets() const override;
+    QList<QWidget*> primaryWidgets() const override;
+    QLayout* rootLayout() const override; // the labels too
     void resizeEvent(QResizeEvent* event) override;
     bool eventFilter(QObject* watched, QEvent* event) override;
 
@@ -122,6 +126,7 @@ private:
     AACTextField* m_userEdit = nullptr;
     AACTextField* m_passEdit = nullptr;
     QLabel* m_errorLabel = nullptr;
+    QWidget* m_tryAgainPart = nullptr; // m_errorLabel, Connect and Reconnect
     QWidget* m_reconnectOverlay = nullptr;
     QLabel* m_reconnectLabel = nullptr;
 

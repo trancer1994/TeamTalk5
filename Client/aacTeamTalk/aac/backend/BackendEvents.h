@@ -45,6 +45,7 @@ struct ChannelEvent {
 // ------------------------------------------------------------
 struct ErrorEvent {
     QString message;
+    bool said = false; // out loud, so nobody else has to
 };
 
 // ------------------------------------------------------------

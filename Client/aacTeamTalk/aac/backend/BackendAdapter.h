@@ -4,6 +4,7 @@
 #include <QFile>
 #include <QDateTime>
 #include <QTimer>
+#include <QDeadlineTimer>
 #include <QString>
 #include <QList>
 
@@ -206,6 +207,11 @@ private:
     bool m_connectionLost = false;
     bool m_worthRetrying = false;
     bool m_quietly = false;
+    // For connecting and logging in. Windows needs 21 seconds to give up on an address that
+    // is not there, and a server can have more than one.
+    static constexpr int ServerAnswerTimeoutMs = 30000;
+    QDeadlineTimer m_answerBy{QDeadlineTimer::Forever}; // Forever: not waiting for a server
+    int m_secureError = 0;  // why encryption failed, until TeamTalk says that connecting did
     void startConnecting(const Login& login);
     // Before connecting to an encrypted server. False if its certificates cannot be used.
     bool prepareEncryption(const ServerCertificates& certificates);
@@ -252,6 +258,8 @@ private:
     void onUserLeft(const User& user, int channelId);
     void onUserStateChanged(const User& user);
     void connectionFailed(const QString& reason, bool worthRetrying = true);
+    void onConnectFailed();
+    void onServerSilent();
     void connectionEnded(const QString& reason, bool loggedOut = false);
     void forgetServer();
     void updateSelfVoice();

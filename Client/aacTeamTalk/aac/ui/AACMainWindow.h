@@ -166,6 +166,7 @@ ConnectionHubScreen* m_connectionHubScreen = nullptr;
     AACServerDiscoveryScreen* m_AACServerDiscoveryScreen = nullptr;
     QRScannerScreen* m_qrScannerScreen = nullptr;
     ConnectScreen*    m_ConnectScreen = nullptr;
+    ErrorEvent m_lastProblem; // why connecting failed, if that was the last thing to go wrong
     ScreenId m_backFromConnect = Screen_AACServerDiscovery; // or the hub, if they came from there
 ChannelListScreen* m_channelListScreen = nullptr;
 ChannelPasswordScreen* m_channelPasswordScreen = nullptr;

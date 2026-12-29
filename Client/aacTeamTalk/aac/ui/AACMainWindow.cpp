@@ -992,6 +992,10 @@ connect(m_qrScannerScreen, &QRScannerScreen::qrPayloadDetected,
     //
     // CONNECTION STATE → CHANNEL LIST / CONNECT
     //
+// The backend sends this just before ConnectionState::Error
+connect(m_backend, &BackendAdapter::backendError,
+        this, [this](const ErrorEvent& problem) { m_lastProblem = problem; });
+
 connect(m_backend, &BackendAdapter::connectionStateChanged,
         this, [this](BackendAdapter::ConnectionState st) {
 
@@ -1028,7 +1032,8 @@ m_ConnectScreen->setErrorMessage(QString());
     {
         if (m_stateMachine->isReconnecting())
             break; // it tries again by itself
-        m_ConnectScreen->setErrorMessage(tr("Connection failed"));
+        // While it reconnected by itself, the reason was not said each time
+        m_ConnectScreen->setErrorMessage(m_lastProblem.message, m_lastProblem.said);
         showScreen(Screen_Connect);
         break;
     }
