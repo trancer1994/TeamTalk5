@@ -317,7 +317,15 @@ accessBlock->addWidget(m_reduceScanSound);
     scanRow->addWidget(new QLabel(tr("Scanning speed"), this));
     m_scanningSpeed = new AACSlider(Qt::Horizontal, m_aac, this);
     m_scanningSpeed->setAccessibleName(tr("Scanning speed"));
+    m_scanningSpeed->setAccessibleDescription(tr("How fast scanning moves by itself. Higher is faster."));
+    m_scanningSpeed->setToolTip(m_scanningSpeed->accessibleDescription());
     m_scanningSpeed->setRange(1, 10);
+    if (m_aac->registry()) {
+        AACElementMetadata md;
+        md.label = m_scanningSpeed->accessibleName();
+        md.helpText = m_scanningSpeed->accessibleDescription();
+        m_aac->registry()->setMetadata(m_scanningSpeed, md);
+    }
     scanRow->addWidget(m_scanningSpeed);
     accessBlock->addLayout(scanRow);
 
@@ -328,57 +336,32 @@ accessBlock->addWidget(m_reduceScanSound);
 //
 
 // ------------------------------------------------------------
-// AUTO-SCAN SPEED
-// ------------------------------------------------------------
-accessBlock->addSpacing(4);
-auto* autoScanRow = settingRow(32);
-autoScanRow->addWidget(new QLabel(tr("Auto-scan speed"), this));
-
-m_autoScanSpeed = new AACSlider(Qt::Horizontal, m_aac, this);
-m_autoScanSpeed->setRange(1, 10);
-m_autoScanSpeed->setSingleStep(1);
-
-m_autoScanSpeed->setAccessibleName(tr("Auto-scan speed"));
-m_autoScanSpeed->setAccessibleDescription(tr("Adjust how fast automatic scanning moves."));
-m_autoScanSpeed->setToolTip(tr("Lower values slow scanning. Higher values speed it up."));
-
-if (m_aac->registry()) {
-    AACElementMetadata md;
-    md.label = tr("Auto-scan speed");
-    md.helpText = tr("Adjust how fast automatic scanning moves.");
-    md.speechText = tr("Auto-scan speed");
-    m_aac->registry()->setMetadata(m_autoScanSpeed, md);
-}
-
-autoScanRow->addWidget(m_autoScanSpeed);
-accessBlock->addLayout(autoScanRow);
-
-
-// ------------------------------------------------------------
 // STEP SCANNING SPEED
 // ------------------------------------------------------------
-accessBlock->addSpacing(4);
-auto* stepRow = settingRow(32);
-stepRow->addWidget(new QLabel(tr("Step scanning speed"), this));
+if (stepRepeatShown()) {
+    accessBlock->addSpacing(4);
+    auto* stepRow = settingRow(32);
+    stepRow->addWidget(new QLabel(tr("Step scanning speed"), this));
 
-m_stepScanSpeed = new AACSlider(Qt::Horizontal, m_aac, this);
-m_stepScanSpeed->setRange(1, 10);
-m_stepScanSpeed->setSingleStep(1);
+    m_stepScanSpeed = new AACSlider(Qt::Horizontal, m_aac, this);
+    m_stepScanSpeed->setRange(1, 10);
+    m_stepScanSpeed->setSingleStep(1);
 
-m_stepScanSpeed->setAccessibleName(tr("Step scanning speed"));
-m_stepScanSpeed->setAccessibleDescription(tr("Adjust how fast step scanning repeats when held."));
-m_stepScanSpeed->setToolTip(tr("Controls repeat rate when holding the step switch."));
+    m_stepScanSpeed->setAccessibleName(tr("Step scanning speed"));
+    m_stepScanSpeed->setAccessibleDescription(tr("Adjust how fast step scanning repeats when held."));
+    m_stepScanSpeed->setToolTip(tr("Controls repeat rate when holding the step switch."));
 
-if (m_aac->registry()) {
-    AACElementMetadata md;
-    md.label = tr("Step scanning speed");
-    md.helpText = tr("Adjust how fast step scanning repeats when held.");
-    md.speechText = tr("Step scanning speed");
-    m_aac->registry()->setMetadata(m_stepScanSpeed, md);
+    if (m_aac->registry()) {
+        AACElementMetadata md;
+        md.label = tr("Step scanning speed");
+        md.helpText = tr("Adjust how fast step scanning repeats when held.");
+        md.speechText = tr("Step scanning speed");
+        m_aac->registry()->setMetadata(m_stepScanSpeed, md);
+    }
+
+    stepRow->addWidget(m_stepScanSpeed);
+    accessBlock->addLayout(stepRow);
 }
-
-stepRow->addWidget(m_stepScanSpeed);
-accessBlock->addLayout(stepRow);
 
 
 // ------------------------------------------------------------
@@ -850,8 +833,10 @@ presetBlock->addWidget(m_presetSipPuff);
     // Top to bottom, as they are on the screen, so following AACFocus never jumps about
     m_interactive << m_largeTargets << m_highContrast << m_dwell << m_dwellTime
                   << m_scanning << m_stepScanning << m_reduceScanSound
-                  << m_scanningSpeed << m_autoScanSpeed << m_stepScanSpeed
-                  << m_sipThreshold << m_puffThreshold << m_sipPuffSensitivity
+                  << m_scanningSpeed;
+    if (m_stepScanSpeed)
+        m_interactive << m_stepScanSpeed;
+    m_interactive << m_sipThreshold << m_puffThreshold << m_sipPuffSensitivity
                   << m_sipPuffHold << m_sipPuffCalibrate << m_sipPuffSettingsButton
                   << m_dualSwitchAssign << m_touchHoldDelay
                   << m_oneHand << m_oneHandSide << m_ultraMinimal
@@ -962,10 +947,9 @@ connect(m_presetSipPuff, &AACKeyButton::keyActivated,
             this, &AACSettingsScreen::backRequested);
 connect(m_sipPuffTransport, &AACComboBox::currentIndexChanged,
         this, &AACSettingsScreen::applyToManager);
-connect(m_autoScanSpeed, &AACSlider::valueChanged,
-        this, &AACSettingsScreen::applyToManager);
-connect(m_stepScanSpeed, &AACSlider::valueChanged,
-        this, &AACSettingsScreen::applyToManager);
+if (m_stepScanSpeed)
+    connect(m_stepScanSpeed, &AACSlider::valueChanged,
+            this, &AACSettingsScreen::applyToManager);
 
 connect(m_sipThreshold, &AACSlider::valueChanged,
         this, &AACSettingsScreen::applyToManager);
@@ -1035,8 +1019,8 @@ void AACSettingsScreen::onModesChanged(const AACModeFlags& modes)
         m_sipPuffTransport->setCurrentIndex(idx);
 
 m_scanningSpeed->setValue(modes.autoScanSpeed);
-m_autoScanSpeed->setValue(modes.autoScanSpeed);
-m_stepScanSpeed->setValue(modes.stepScanSpeed);
+if (m_stepScanSpeed)
+    m_stepScanSpeed->setValue(modes.stepScanSpeed);
 
 m_sipThreshold->setValue(modes.sipThreshold);
 m_puffThreshold->setValue(modes.puffThreshold);
@@ -1075,10 +1059,9 @@ modes.speakIntoChannel = m_speakIntoChannel->isChecked();
 modes.sipPuffTransport =
     (SipPuffTransport)m_sipPuffTransport->currentData().toInt();
 
-// "Scanning speed" and "Auto-scan speed" are the same speed, so moving one moves the other
-modes.autoScanSpeed      = m_scanningSpeed->value() != before.autoScanSpeed ? m_scanningSpeed->value()
-                                                                            : m_autoScanSpeed->value();
-modes.stepScanSpeed      = m_stepScanSpeed->value();
+modes.autoScanSpeed      = m_scanningSpeed->value();
+if (m_stepScanSpeed)
+    modes.stepScanSpeed  = m_stepScanSpeed->value();
 
 modes.sipThreshold       = m_sipThreshold->value();
 modes.puffThreshold      = m_puffThreshold->value();
@@ -1121,6 +1104,18 @@ void AACSettingsScreen::applyPreset(const AACModeFlags& modes)
     chosen.oneHandSide = m_aac->modes().oneHandSide;
     // Nor whether a lost connection comes back by itself
     chosen.autoReconnect = m_aac->modes().autoReconnect;
+    // Nor make scanning too fast for them to follow
+    chosen.autoScanSpeed = m_aac->modes().autoScanSpeed;
+    chosen.stepScanSpeed = m_aac->modes().stepScanSpeed;
+    // Nor change what fits their body: how long they rest or hold, how strong
+    // their sips and puffs are, and which switch does what
+    chosen.dwellTimeMs = m_aac->modes().dwellTimeMs;
+    chosen.touchHoldDelayMs = m_aac->modes().touchHoldDelayMs;
+    chosen.sipThreshold = m_aac->modes().sipThreshold;
+    chosen.puffThreshold = m_aac->modes().puffThreshold;
+    chosen.sipPuffSensitivity = m_aac->modes().sipPuffSensitivity;
+    chosen.sipPuffHoldBehaviour = m_aac->modes().sipPuffHoldBehaviour;
+    chosen.dualSwitchAssignment = m_aac->modes().dualSwitchAssignment;
 
     m_aac->setModes(chosen);
     onModesChanged(m_aac->modes());

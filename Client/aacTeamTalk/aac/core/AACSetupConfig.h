@@ -13,6 +13,9 @@ inline bool symbolGridShown() { return false; }
 // Language in App Settings is hidden until the app has translations
 inline bool languageShown() { return false; }
 
+// Step scanning speed is hidden until holding a switch repeats
+inline bool stepRepeatShown() { return false; }
+
 // What somebody chose in the setup screens.
 // AACProfile is something else: a ready-made vocabulary and grid.
 struct AACSetupConfig {

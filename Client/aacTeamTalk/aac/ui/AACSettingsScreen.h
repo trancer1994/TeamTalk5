@@ -165,8 +165,7 @@ AACComboBox* m_sipPuffTransport = nullptr;
     QVector<QWidget*> m_interactive;
 
 // --- Advanced Access ---
-AACSlider*   m_autoScanSpeed      = nullptr;
-AACSlider*   m_stepScanSpeed      = nullptr;
+AACSlider*   m_stepScanSpeed      = nullptr; // only if stepRepeatShown()
 
 AACSlider*   m_sipThreshold       = nullptr;
 AACSlider*   m_puffThreshold      = nullptr;
