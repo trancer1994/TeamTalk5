@@ -1,25 +1,30 @@
 #include "AACPredictiveStrip.h"
+#include "AAC.h"
 #include "AACKeyButton.h"
 #include <QLabel>
 
+#include "AACFocusManager.h"
 #include "AACFramework.h"
 #include "AACEarconRouter.h"
+#include "AACPagedArea.h"
 #include "AACPredictionEngine.h"
 #include "AACTextBar.h"
 
-#include <QHBoxLayout>
+#include <QResizeEvent>
+#include <QScopedValueRollback>
 #include <QSizePolicy>
-#include <QHash>
 #include <QStringList>
+#include <QStyle>
 
 PredictiveStrip::PredictiveStrip(QWidget* parent)
     : QWidget(parent)
 {
 setFocusPolicy(Qt::NoFocus);
 
-    m_layout = new QHBoxLayout(this);
-    m_layout->setContentsMargins(0, 0, 0, 0);
-    m_layout->setSpacing(4);
+    // One line of keys, always as tall, so nothing under a finger or an eye moves while writing
+    setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Fixed);
+    hide(); // until it is turned on
+
 m_semanticPreviewLabel = new QLabel(this);
 m_semanticPreviewLabel->setVisible(false);
 m_semanticPreviewLabel->setStyleSheet(
@@ -29,8 +34,6 @@ m_semanticPreviewLabel->setStyleSheet(
 QPalette previewColor = m_semanticPreviewLabel->palette();
 previewColor.setColor(QPalette::WindowText, QColor("#444444"));
 m_semanticPreviewLabel->setPalette(previewColor);
-
-m_layout->addWidget(m_semanticPreviewLabel);
 
     m_debounceTimer.setSingleShot(true);
     connect(&m_debounceTimer, &QTimer::timeout,
@@ -44,23 +47,37 @@ void PredictiveStrip::setManager(AACAccessibilityManager* mgr)
     if (!m_mgr)
         return;
 
-    // React to AAC global settings
-    connect(m_mgr, &AACAccessibilityManager::largeTargetsChanged,
-            this, [this](bool){ debouncedUpdate(); });
-
-    // The keys are made again, because their colours are set as they are made
+    // React to AAC global settings, after the stylesheet has changed too
+    connect(m_mgr, &AACAccessibilityManager::modesChanged,
+            this, &PredictiveStrip::showOrHide, Qt::QueuedConnection);
     connect(m_mgr, &AACAccessibilityManager::highContrastChanged,
-            this, [this](bool){
-                for (AACKeyButton* btn : m_buttons) {
-                    btn->hide();
-                    btn->deleteLater();
-                }
-                clear();
-                debouncedUpdate();
-            });
+            this, &PredictiveStrip::showOrHide, Qt::QueuedConnection);
+    connect(m_mgr, &AACAccessibilityManager::predictionEnabledChanged,
+            this, &PredictiveStrip::showOrHide);
+    showOrHide();
+}
 
-    connect(m_mgr, &AACAccessibilityManager::dwellChanged,
-            this, [this](bool){ debouncedUpdate(); });
+// Turned on in the settings, and used by the way of writing chosen in setup
+bool PredictiveStrip::isWanted() const
+{
+    return m_mgr && m_mgr->predictionEnabled() && m_mgr->modes().predictiveStrip;
+}
+
+void PredictiveStrip::showOrHide()
+{
+    if (!isWanted()) {
+        clear();
+        hide();
+        return;
+    }
+    makeKeys();
+    for (AACKeyButton* key : std::as_const(m_keys)) {
+        applyAACProperties(key);
+        styleKey(key);
+    }
+    show();
+    place();
+    m_debounceTimer.start(40);
 }
 
 void PredictiveStrip::setTextBar(AACTextBar* tb)
@@ -72,22 +89,22 @@ std::vector<std::string> PredictiveStrip::currentSuggestionList() const
     std::vector<std::string> out;
     out.reserve(m_buttons.size());
 
-    for (AACKeyButton* btn : m_buttons) {
-        if (!btn)
-            continue;
-        out.push_back(btn->text().toStdString());
-    }
+    for (AACKeyButton* btn : m_buttons)
+        out.push_back(wordOn(btn).toStdString()); // the key itself may only show the start
 
     return out;
 }
 
+QString PredictiveStrip::wordOn(const AACKeyButton* key)
+{
+    return key->property("aacSuggestion").toString();
+}
+
 void PredictiveStrip::setContext(const QString& text)
 {
-    if (!m_mgr || !m_mgr->predictionEnabled())
-        return;
-
     m_pendingContext = text;
-    m_debounceTimer.start(40);
+    if (isWanted())
+        m_debounceTimer.start(40);
 }
 
 void PredictiveStrip::onCharacterTyped(const QString& /*ch*/)
@@ -100,177 +117,231 @@ void PredictiveStrip::onCharacterTyped(const QString& /*ch*/)
 
 void PredictiveStrip::debouncedUpdate()
 {
-    if (!m_mgr || !m_mgr->predictionEnabled())
+    if (!isWanted())
         return;
 
     AACPredictionEngine* engine = m_mgr->predictionEngine();
     if (!engine)
         return;
 
-    const std::string prefix = m_pendingContext.toStdString();
-auto words    = engine->Predict(prefix, m_maxSuggestions);
-auto phrases  = engine->phraseSuggestions(prefix, m_maxSuggestions);
+    // Phrases first, then words (AAC users prefer multi-word suggestions)
+    updateButtons(engine->Predict(m_pendingContext.toStdString(), m_maxSuggestions));
+}
 
-// Merge phrases first (AAC users prefer multi‑word suggestions)
-std::vector<std::string> combined;
-combined.reserve(words.size() + phrases.size());
-
-combined.insert(combined.end(), phrases.begin(), phrases.end());
-combined.insert(combined.end(), words.begin(), words.end());
-
-updateButtons(combined);
+void PredictiveStrip::setPredictions(const QStringList& words)
+{
+    std::vector<std::string> suggestions;
+    for (const QString& word : words)
+        suggestions.push_back(word.toStdString());
+    if (isWanted())
+        updateButtons(suggestions);
 }
 
 void PredictiveStrip::updateButtons(const std::vector<std::string>& suggestions)
 {
-    // #2 — Handle empty suggestion lists FIRST
-    if (suggestions.empty()) {
-        while (m_layout->count() > 0)
-            delete m_layout->takeAt(0);
-
-        m_buttons.clear();
-        m_lastSuggestionList.clear();
-        m_layout->addStretch();
-        return;
-    }
-
-    // Build newList ONCE
     QStringList newList;
     for (const auto& s : suggestions)
         newList << QString::fromStdString(s);
 
-    // #3 — Avoid rebuilding identical strips
     if (newList == m_lastSuggestionList)
         return;
 
     m_lastSuggestionList = newList;
+    place();
+}
 
-    // Map existing buttons by text
-    QHash<QString, AACKeyButton*> oldMap;
-    for (AACKeyButton* btn : m_buttons)
-        oldMap.insert(btn->text(), btn);
+// The same keys are used again for new words, so AACFocus, a switch or a dwell on one never
+// loses its place.
+void PredictiveStrip::makeKeys()
+{
+    while (m_keys.size() < m_maxSuggestions) {
+        auto* btn = new AACKeyButton(QString(), m_mgr, this);
+        btn->setObjectName(QStringLiteral("prediction_%1").arg(m_keys.size() + 1));
+        btn->setDeepWell(true);
+        btn->setWordWrap(true);
+        btn->hide();
+        AAC::setRole(btn, "prediction");
+        connect(btn, &AACKeyButton::keyActivated, this, [this, btn]() { choose(btn); });
+        m_keys << btn;
+    }
+}
 
-    // Clear layout (but not widgets yet)
-    while (m_layout->count() > 0) {
-        QLayoutItem* item = m_layout->takeAt(0);
-        delete item;
+void PredictiveStrip::choose(AACKeyButton* btn)
+{
+    const QString word = wordOn(btn);
+    if (word.isEmpty())
+        return;
+
+    const bool highContrast = m_mgr->highContrastEnabled();
+    if (!highContrast) { // aac-highcontrast.qss shows the press in high contrast
+        btn->setStyleSheet(btn->styleSheet() + "AACKeyButton { background-color: #d0ffd0; }");
+        // Stops if the key is deleted first
+        QTimer::singleShot(120, btn, [this, btn]() { styleKey(btn); });
+    }
+    if (m_mgr->feedbackEngine())
+        m_mgr->feedbackEngine()->hapticMedium();
+    // Once, the button may have clicked already
+    if (m_mgr->earcons())
+        m_mgr->earcons()->activate();
+
+    // The word before the one that is being written
+    const QString before = m_pendingContext.left(m_pendingContext.size()
+        - AACPredictionEngine::unfinishedWord(m_pendingContext).size());
+    const QString previous = AACPredictionEngine::unfinishedWord(before.trimmed());
+    const auto shown = currentSuggestionList();
+
+    emit suggestionChosen(word);
+
+    if (AACPredictionEngine* engine = m_mgr->predictionEngine()) {
+        engine->reinforceChoice(previous.toStdString(), word.toStdString());
+        engine->onUserSelected(previous.toStdString(), word.toStdString(), shown);
+        engine->learnUtterance(word);
+    }
+}
+
+QSize PredictiveStrip::sizeHint() const
+{
+    return QSize(320, m_height);
+}
+
+// Any width will do. The suggestions that there is no room for are left out.
+QSize PredictiveStrip::minimumSizeHint() const
+{
+    return QSize(0, m_height);
+}
+
+void PredictiveStrip::resizeEvent(QResizeEvent* event)
+{
+    QWidget::resizeEvent(event);
+    place();
+}
+
+// As many suggestions as there is room for, each on a big key with all of its words
+void PredictiveStrip::place()
+{
+    if (m_placing || m_keys.isEmpty())
+        return;
+    QScopedValueRollback<bool> placing(m_placing, true);
+
+    // What a key needs around its words
+    const AACKeyButton* any = m_keys.first();
+    const QFontMetrics font = any->fontMetrics();
+    const QString now = any->text().isEmpty() ? QStringLiteral("XXXX") : any->text();
+    const QSize around = any->sizeHint() - font.size(0, now);
+    const int height = qMax(int(AACPagedArea::KeyHeight), font.height() + around.height());
+    const int lines = qMax(1, (height - around.height()) / font.lineSpacing());
+    if (height != m_height) {
+        m_height = height;
+        updateGeometry();
     }
 
-    QList<AACKeyButton*> newButtons;
+    const int gap = 4;
+    int left = 0;
+    if (!m_semanticPreviewLabel->isHidden())
+        left = m_semanticPreviewLabel->sizeHint().width() + gap;
+    const int room = width() - left;
+    const auto fits = [&](const QString& words, int wide) {
+        const QString wrapped = AACKeyButton::wrapWords(words, font, wide - around.width());
+        return wrapped.count('\n') < lines && font.size(0, wrapped).width() <= wide - around.width();
+    };
 
-    for (const QString& word : newList) {
-        AACKeyButton* btn = nullptr;
-
-        if (oldMap.contains(word)) {
-            btn = oldMap.value(word);
-            oldMap.remove(word);
-        } else {
-            btn = new AACKeyButton(QString(), m_mgr, this);
-    btn->setObjectName("prediction_" + word);
-btn->setText(word);
-QString elided = btn->fontMetrics().elidedText(word, Qt::ElideRight, 120);
-btn->setText(elided);
-m_mgr->input()->registerInteractive(btn, true);
-int totalWidth = this->width();
-int btnWidth = totalWidth / m_maxSuggestions;
-btn->setMinimumWidth(btnWidth);
-btn->setMaximumWidth(btnWidth);
-            btn->setDeepWell(true);
-
-            applyAACProperties(btn);
-
-            // Dwell override based on word length
-            if (m_mgr) {
-                int base = m_mgr->dwellConfig().dwellDurationMs;
-                int len  = word.length();
-                int overrideMs = base;
-
-                if (len <= 2)      overrideMs = base * 0.65;
-                else if (len <= 4) overrideMs = base * 0.75;
-                else if (len <= 7) overrideMs = base * 0.85;
-
-                btn->setDwellOverrideMs(overrideMs);
-            }
-
-            // Confidence + semantic styling
-            float conf = 0.0f;
-            float sem  = 0.0f;
-            if (m_mgr && m_mgr->predictionEngine()) {
-                AACPredictionEngine* engine = m_mgr->predictionEngine();
-                conf = std::clamp(engine->confidenceFor(word.toStdString()), 0.0f, 1.0f);
-                sem  = std::max(0.0f, engine->semanticWeightForToken(word.toStdString()));
-            }
-
-            applyConfidenceStyling(btn, conf, sem);
-
-connect(btn, &AACKeyButton::focused,
-        this, [this, word]() {
-            if (m_mgr && m_mgr->speechEngine()) {
-                m_mgr->speechEngine()->speak(word, SpeechPriority::Preview);
-            }
-        });
-
-            connect(btn, &AACKeyButton::keyActivated,
-                    this, [this, word]() {
-            //
-            // #6 — VISUAL FLASH (instant)
-            //
-            const bool highContrast = m_mgr && m_mgr->highContrastEnabled();
-            QString originalStyle = btn->styleSheet();
-            if (!highContrast) { // aac-highcontrast.qss shows the press in high contrast
-                btn->setStyleSheet(originalStyle +
-                    "AACKeyButton { background-color: #d0ffd0; }");
-
-                // Stops if the key is deleted first
-                QTimer::singleShot(120, btn, [btn, originalStyle]() {
-                    btn->setStyleSheet(originalStyle);
-                });
-            }
-
-
-            //
-            // #6b — HAPTIC PULSE (if supported)
-            //
-#ifdef Q_OS_ANDROID
-            if (m_mgr && m_mgr->feedbackEngine())
-                m_mgr->feedbackEngine()->hapticMedium();
-#endif
-
-#ifdef Q_OS_IOS
-            UIImpactFeedbackGenerator* generator =
-                [[UIImpactFeedbackGenerator alloc] initWithStyle:UIImpactFeedbackStyleLight];
-            [generator impactOccurred];
-#endif
-
-
-            //
-            // #6c — CLICK SOUND (once, the button may have clicked already)
-            //
-            if (m_mgr && m_mgr->earcons())
-                m_mgr->earcons()->activate();
-
-                        emit suggestionChosen(word);
-                        if (m_mgr && m_mgr->predictionEngine()) {
-                            const QString trimmed = word.trimmed();
-                            if (!trimmed.isEmpty())
-                                m_mgr->predictionEngine()->learnUtterance(trimmed);
-                        }
-                    });
+    struct Shown { QString word; QString text; int width; };
+    QVector<Shown> shown;
+    int used = 0;
+    for (const QString& word : std::as_const(m_lastSuggestionList)) {
+        if (shown.size() == m_keys.size())
+            break;
+        const int free = room - used;
+        int wide = AACPagedArea::KeyHeight;
+        while (wide < free && !fits(word, wide))
+            wide += 4;
+        QString text = word;
+        if (wide > free || !fits(word, wide)) {
+            if (!shown.isEmpty() || free < AACPagedArea::KeyHeight)
+                continue; // a shorter one may still fit
+            wide = free;
+            // Even the whole line is not enough, so the key shows the start and says all of it
+            while (text.contains(' ') && !fits(text + QChar(0x2026), wide))
+                text = text.section(' ', 0, -2);
+            text = fits(text + QChar(0x2026), wide) ? text + QChar(0x2026)
+                : font.elidedText(text, Qt::ElideRight, wide - around.width());
         }
-
-AAC::setElementHelp(btn, tr("Prediction: %1").arg(word));
-AAC::setRole(btn, "prediction");
-
-        m_layout->addWidget(btn);
-        newButtons.append(btn);
+        shown << Shown{word, text, wide};
+        used += wide + gap;
     }
 
-    // Delete leftover buttons (not reused)
-    for (AACKeyButton* leftover : oldMap.values())
-        leftover->deleteLater();
+    // What is left over makes all of them bigger
+    const int more = shown.isEmpty() ? 0 : qMax(0, (room - used + gap) / int(shown.size()));
+    int x = left;
+    QStringList words;
+    m_buttons.clear();
+    m_semanticPreviewLabel->setGeometry(QStyle::visualRect(layoutDirection(), rect(), QRect(0, 0, qMax(0, left - gap), height)));
+    for (int i = 0; i < m_keys.size(); ++i) {
+        AACKeyButton* key = m_keys.at(i);
+        if (i >= shown.size()) {
+            key->hide();
+            key->setProperty("aacSuggestion", QString());
+            continue;
+        }
+        const Shown& one = shown.at(i);
+        const int wide = qMin(one.width + more, room);
+        key->setGeometry(QStyle::visualRect(layoutDirection(), rect(), QRect(x, 0, wide, height)));
+        x += wide + gap;
+        showWord(key, one.word, one.text);
+        key->show();
+        m_buttons << key;
+        words << one.word;
+    }
+    if (words != m_shownWords) {
+        m_shownWords = words;
+        emit suggestionsChanged();
+        if (m_mgr->focusManager())
+            m_mgr->focusManager()->controlsChanged();
+    }
+}
 
-    m_buttons = newButtons;
-    m_layout->addStretch();
+void PredictiveStrip::showWord(AACKeyButton* key, const QString& word, const QString& text)
+{
+    const bool changed = wordOn(key) != word;
+    key->setProperty("aacSuggestion", word);
+    const QString name = text == word ? QString() : word;
+    if (key->accessibleName() != name)
+        key->setAccessibleName(name);
+    key->setText(text);
+    if (!changed)
+        return;
+
+    AACElementMetadata md = m_mgr->registry()->metadata(key);
+    const bool isNew = md.label.isEmpty();
+    md.label = word;
+    m_mgr->registry()->setMetadata(key, md);
+    AAC::setElementHelp(key, tr("Prediction: %1").arg(word));
+
+    // Shorter words can be dwelled on for less time
+    const int base = m_mgr->modes().dwellTimeMs;
+    const auto length = word.length();
+    key->setDwellOverrideMs(int(length <= 2 ? base * 0.65 : length <= 4 ? base * 0.75
+                                : length <= 7 ? base * 0.85 : base));
+    styleKey(key);
+
+    // The person is on this key and it has a new word, so they need to know before they press
+    // it. It waits for the word just chosen to be said. A screen reader says it by itself.
+    if (!isNew && AACFocusManager::hasFocus(key)
+        && !m_mgr->predictionEngine()->isSuspended() && m_mgr->speechEngine())
+        m_mgr->speechEngine()->speakValue(word, QString());
+}
+
+// Confidence + semantic styling
+void PredictiveStrip::styleKey(AACKeyButton* key)
+{
+    float conf = 0.0f;
+    float sem  = 0.0f;
+    if (AACPredictionEngine* engine = m_mgr ? m_mgr->predictionEngine() : nullptr) {
+        const std::string word = wordOn(key).toStdString();
+        conf = std::clamp(engine->confidenceFor(word), 0.0f, 1.0f);
+        sem  = std::max(0.0f, engine->semanticWeightForToken(word));
+    }
+    applyConfidenceStyling(key, conf, sem);
 }
 
 QList<QWidget*> PredictiveStrip::interactiveWidgets() const
@@ -287,16 +358,19 @@ QList<QWidget*> PredictiveStrip::primaryWidgets() const
 }
 void PredictiveStrip::clear()
 {
-    while (m_layout->count() > 0)
-        delete m_layout->takeAt(0);
-
-    m_buttons.clear();
     m_lastSuggestionList.clear();
-    m_layout->addStretch();
+    place();
 }
 void PredictiveStrip::setMaxSuggestions(int n)
 {
     m_maxSuggestions = std::max(1, std::min(n, 12)); // clamp 1–12
+    while (m_keys.size() > m_maxSuggestions) {
+        AACKeyButton* key = m_keys.takeLast();
+        key->hide();
+        key->deleteLater();
+    }
+    if (isWanted())
+        showOrHide();
 }
 void PredictiveStrip::applyAACProperties(AACKeyButton* btn)
 {
@@ -313,7 +387,8 @@ void PredictiveStrip::applyConfidenceStyling(AACKeyButton* btn, float conf, floa
 {
     // aac-highcontrast.qss sets every colour in high contrast
     if (m_mgr && m_mgr->highContrastEnabled()) {
-        btn->setStyleSheet(QString());
+        if (!btn->styleSheet().isEmpty())
+            btn->setStyleSheet(QString());
         return;
     }
 
@@ -329,7 +404,7 @@ void PredictiveStrip::applyConfidenceStyling(AACKeyButton* btn, float conf, floa
     if (shade < 180) shade = 180;
     int focusShade = shade - 8;
 
-    btn->setStyleSheet(QString(
+    const QString look = QString(
         "AACKeyButton { "
         "  background-color: rgb(%1, %1, %1); "
         "  border-radius: 12px; "
@@ -342,7 +417,9 @@ void PredictiveStrip::applyConfidenceStyling(AACKeyButton* btn, float conf, floa
 "  border: 2px solid #555; "
 "  background-color: rgb(%2, %2, %2); "
 "} "
-    ).arg(shade).arg(focusShade));
+    ).arg(shade).arg(focusShade);
+    if (btn->styleSheet() != look)
+        btn->setStyleSheet(look);
 }
 
 void PredictiveStrip::applyAdaptiveSizing(AACKeyButton* btn)
@@ -350,34 +427,22 @@ void PredictiveStrip::applyAdaptiveSizing(AACKeyButton* btn)
     if (!m_mgr)
         return;
 
-    const AACModeFlags modes = m_mgr->modes();
-    if (!modes.largeTargets)
-        return;
-
-    btn->setMinimumSize(AAC_MIN_TARGET, AAC_MIN_TARGET);
-
-    QFont f = btn->font();
-    f.setPointSizeF(f.pointSizeF() * AAC_FONT_SCALE);
-    btn->setFont(f);
+    if (m_mgr->layoutEngine())
+        m_mgr->layoutEngine()->scaleInteractiveWidget(btn, m_mgr->modes().largeTargets);
 }
 void PredictiveStrip::setSemanticContext(const QString& tag)
 {
-    m_currentSemanticTag = tag;
-
     if (tag.isEmpty()) {
-        m_semanticPreviewLabel->clear();
-        m_semanticPreviewLabel->setVisible(false);
+        clearSemanticContext();
         return;
     }
+    m_currentSemanticTag = tag;
 
     // Show a static preview icon or text
-    QString sym = symbolForSemanticTag(tag);
-    if (!sym.isEmpty())
-        m_semanticPreviewLabel->setText(sym);
-    else
-        m_semanticPreviewLabel->setText(tag);
-
+    const QString sym = AACPredictionEngine::symbolForSemanticTag(tag);
+    m_semanticPreviewLabel->setText(sym.isEmpty() ? AACPredictionEngine::wordsForSemanticTag(tag) : sym);
     m_semanticPreviewLabel->setVisible(true);
+    place();
 }
 
 void PredictiveStrip::clearSemanticContext()
@@ -385,4 +450,5 @@ void PredictiveStrip::clearSemanticContext()
     m_currentSemanticTag.clear();
     m_semanticPreviewLabel->clear();
     m_semanticPreviewLabel->setVisible(false);
+    place();
 }

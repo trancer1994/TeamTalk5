@@ -22,63 +22,17 @@
 #include "aac/ui/AACMainWindow.h"
 #include "aac/AACAccessibleControls.h"
 #include "aac/AACFramework.h"
+#include "aac/backend/AACTeamTalk.h"
 #include "aac/backend/BackendAdapter.h"
 #include "aac/services/discovery/aac_server_discovery.h"
 #include "aac/services/serverservice.h"
 
-// Shared with the old interface, from Client/qtTeamTalk
-#include "appinfo.h"
-#include "common.h"
-#include "license.h"
-#include "settings.h"
-#include "utilsound.h"
+#include "license.h" // from Client/qtTeamTalk
 
 #include <QApplication>
-#include <QDebug>
-#include <QDir>
-#include <QFile>
-#include <QSettings>
 #include <QTimer>
 
-#include <memory>
 #include <vector>
-
-// The shared files in Client/qtTeamTalk expect the application to define these.
-// BackendAdapter owns the TeamTalk instance, so ttInst is not used here.
-TTInstance* ttInst = nullptr;
-NonDefaultSettings* ttSettings = nullptr;
-PlaySoundEvent* playsoundevent = nullptr;
-
-// Finds the settings the same way as the old interface, so both use the same ones
-static std::unique_ptr<NonDefaultSettings> openSettings(const QString& cfgfile)
-{
-    QString inipath = QApplication::applicationDirPath() + "/" + QString(APPINIFILE);
-    if (!cfgfile.isEmpty())
-    {
-        inipath = QDir::fromNativeSeparators(cfgfile);
-        if (!QFile::exists(inipath))
-        {
-            QFile f(inipath);
-            if (!f.open(QIODevice::WriteOnly))
-                qWarning() << "Failed to create config file:" << inipath;
-        }
-    }
-
-    if (QFile::exists(inipath))
-        return std::make_unique<NonDefaultSettings>(inipath, QSettings::IniFormat);
-
-    auto settings = std::make_unique<NonDefaultSettings>(QSettings::IniFormat, QSettings::UserScope,
-                                                         QApplication::organizationName(),
-                                                         QApplication::applicationName());
-    if (!QFile::exists(settings->fileName()))
-    {
-        QSettings defaults(QString(APPDEFAULTINIFILE), QSettings::IniFormat);
-        const QStringList keys = defaults.allKeys();
-        for (const QString& key : keys)
-            settings->setValue(key, defaults.value(key));
-    }
-    return settings;
-}
 
 int main(int argc, char* argv[])
 {
@@ -96,19 +50,12 @@ int main(int argc, char* argv[])
     QApplication app(count, args.data());
     installAACAccessibility();
 
-    QApplication::setOrganizationName(COMPANYNAME);
-    QApplication::setApplicationName(APPNAME_SHORT);
-
-    QString cfgfile;
-    int idx = QApplication::arguments().indexOf("-cfg");
-    if (idx >= 0 && ++idx < QApplication::arguments().size())
-        cfgfile = QApplication::arguments()[idx];
-
-    auto settings = openSettings(cfgfile);
-    ttSettings = settings.get();
+    QApplication::setOrganizationName(AACTeamTalk::Company);
+    QApplication::setApplicationName(AACTeamTalk::AppName);
 
     // Must be set before BackendAdapter creates the TeamTalk instance
-    TT_SetLicenseInformation(_W(QString(REGISTRATION_NAME)), _W(QString(REGISTRATION_KEY)));
+    TT_SetLicenseInformation(AACTeamTalk::toText(REGISTRATION_NAME).c_str(),
+                             AACTeamTalk::toText(REGISTRATION_KEY).c_str());
 
     AACFramework framework;
     BackendAdapter backend;
@@ -126,7 +73,5 @@ int main(int argc, char* argv[])
     eventTimer.start(20);
 
     window.show();
-    int ret = app.exec();
-    ttSettings = nullptr;
-    return ret;
+    return app.exec();
 }

@@ -89,6 +89,10 @@ public slots:
     // A message did not arrive. It goes back in the box, or is kept until the box is
     // empty and for the same person. It is never lost, mixed up or sent to anybody else.
     void messageReturned(const AACMessage& msg);
+    // A prediction chosen on the AAC keyboard: the message with it in, and then what to say
+    void replaceMessage(const QString& text, int cursor);
+    void sayPrediction(const QString& word);
+    void tellCursorContext();
     void onBackspace();
     void onSpace();
     void onDoubleSpace();
@@ -137,5 +141,6 @@ QTabWidget* m_tabs = nullptr;
     AACTextBar*        m_textBar        = nullptr;
     AACMessageBar*     m_messageBar     = nullptr; // collects symbols for the text bar
     PredictiveStrip*   m_predictiveStrip = nullptr;
+    int m_lengthBefore = 0; // of the message, before the last change
 QString currentTokenAtCursor() const;
 };

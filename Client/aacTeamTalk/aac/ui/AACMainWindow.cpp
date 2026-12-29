@@ -24,6 +24,7 @@
 
 #include "AACMainScreen.h"
 #include "AACKeyboardScreen.h"
+#include "AACPredictionEngine.h"
 #include "AACSymbolGridScreen.h"
 #include "AACSettingsScreen.h"
 #include "AACSpeechSettingsScreen.h"
@@ -53,6 +54,19 @@
 #endif
 #include <windows.h>
 #endif
+
+// A server that was found, for the lists. The login and how to reach it go with it.
+static UnifiedServerEntry entryFor(const ServerInfo& s)
+{
+    UnifiedServerEntry e;
+    e.name     = s.name;
+    e.host     = s.host;
+    e.port     = QString::number(s.tcpPort);
+    e.username = s.username;
+    e.password = s.password;
+    e.route    = s.route();
+    return e;
+}
 
 AACMainWindow::AACMainWindow(AACFramework* framework,
                        BackendAdapter* backend,
@@ -382,8 +396,13 @@ void AACMainWindow::startTyping(AACTextField* field, const QString& title)
             m_titleBar->setTitle(tr("%1: %2").arg(m_typingTitle, field->text()));
         showWritingOnSymbols();
     });
+    connect(field, &AACTextField::cursorMoved, m_titleBar, [this, field](int position) {
+        if (m_typingIn == field)
+            m_aacKeyboardScreen->updateCursorContext(position, field->text());
+    });
     showWritingOnSymbols();
     field->setCursorPosition(int(field->text().size()));
+    m_aacKeyboardScreen->updateCursorContext(field->cursorPosition(), field->text());
 
     const bool symbols = m_aac->setup().typingMethod == TypingMethod::SymbolGrid;
     QWidget* screen = m_stack->widget(symbols ? Screen_AACSymbolGrid : Screen_AACKeyboard);
@@ -400,6 +419,7 @@ void AACMainWindow::finishTyping()
     m_typingIn = nullptr;
     if (field)
         disconnect(field, nullptr, m_titleBar, nullptr);
+    m_aacMainScreen->tellCursorContext(); // the keyboard is for the message again
     showWritingOnSymbols();
     if (m_earcons) m_earcons->navBack();
     if (!m_onTop.isEmpty())
@@ -471,6 +491,9 @@ void AACMainWindow::initHelpRegistry()
     // In Channel
     m_helpRegistry[Screen_InChannel].screenHelp =
         tr("You are in a channel. Press F8 to talk, or use AAC to communicate.");
+
+m_helpRegistry[Screen_Connect].elementHelp["encryptedToggle"] =
+    tr("Turn this on if whoever runs the server says that it is encrypted.");
 
 m_helpRegistry[Screen_InChannel].elementHelp["messageLog"] =
     tr("Shows recent messages. Up and Down go from message to message.");
@@ -686,7 +709,7 @@ connect(m_AACServerDiscoveryScreen, &AACServerDiscoveryScreen::serverChosen,
     m_ConnectScreen->setErrorMessage(QString());
     showScreen(Screen_Connect);
     m_ConnectScreen->configureForMetadata(server.name, server.host, server.port, server.accountBased,
-                                          server.username, server.password);
+                                          server.username, server.password, server.route);
 });
 
 connect(m_AACServerDiscoveryScreen, &AACServerDiscoveryScreen::manualConnectRequested,
@@ -748,7 +771,7 @@ connect(m_ConnectScreen, &ConnectScreen::connectRequested,
         }
 
         m_ConnectScreen->setErrorMessage(QString());
-    m_backend->connectToServer(info.host, info.port, info.username, info.password);
+    m_backend->connectToServer(info.host, info.port, info.username, info.password, info.route);
     });
 
 connect(m_ConnectScreen, &ConnectScreen::reconnectRequested,
@@ -783,22 +806,25 @@ connect(m_ConnectScreen, &ConnectScreen::reconnectCancelled,
 
         connect(m_serverService, &ServerService::publicServersUpdated,
                 this, [this](const QList<ServerInfo>& servers) {
-const AACModeFlags modes = m_aac->modes();
-if (m_aac->speechEngine() && !modes.fatigueMode)
-    m_aac->speechEngine()->speakNotification(
-        tr("Public servers updated"),
-        SpeechPriority::System
-    );
-
+            // The screen says how many were found
+            const QList<ServerInfo> recents = m_serverService->loadLatestHosts();
             QVector<UnifiedServerEntry> entries;
             entries.reserve(servers.size());
 
             for (const auto& s : servers) {
-                UnifiedServerEntry e;
-                e.name         = s.name;
-                e.host         = s.host;
-                e.port         = QString::number(s.tcpPort);
-                e.accountBased = false;
+                UnifiedServerEntry e = entryFor(s);
+                // Somebody with an account of their own there keeps it. The published login
+                // is for everybody, and may not be allowed to do as much.
+                for (const ServerInfo& r : recents) {
+                    if (r.host.compare(s.host, Qt::CaseInsensitive) == 0 && r.tcpPort == s.tcpPort
+                        && !r.username.isEmpty() && r.username != s.username) {
+                        e.username = r.username;
+                        e.password = r.password;
+                        // A password that was saved with encryption is not sent without it
+                        if (r.encrypted && !s.encrypted)
+                            e.route = r.route();
+                    }
+                }
                 entries.push_back(e);
             }
 
@@ -817,16 +843,8 @@ if (m_aac->speechEngine() && !modes.fatigueMode)
             QVector<UnifiedServerEntry> entries;
             entries.reserve(recents.size());
 
-            for (const auto& s : recents) {
-                UnifiedServerEntry e;
-                e.name         = s.name;
-                e.host         = s.host;
-                e.port         = QString::number(s.tcpPort);
-                e.accountBased = false;
-                e.username     = s.username;
-                e.password     = s.password;
-                entries.push_back(e);
-            }
+            for (const auto& s : recents)
+                entries.push_back(entryFor(s));
 
             m_AACServerDiscoveryScreen->setServerList(entries, ServerListKind::Recent);
         });
@@ -870,7 +888,10 @@ if (m_aac->speechEngine() && !modes.fatigueMode)
                 s.name,
                 s.host,
                 QString::number(s.tcpPort),
-                false
+                false,
+                s.username,
+                s.password,
+                s.route()
             );
         });
 
@@ -899,7 +920,7 @@ if (m_aac->speechEngine() && !modes.fatigueMode)
                 return;
             }
             m_ConnectScreen->setErrorMessage(QString());
-            m_backend->connectToServer(s.host, s.tcpPort, s.username, s.password);
+            m_backend->connectToServer(s.host, s.tcpPort, s.username, s.password, s.route());
         });
     }
 
@@ -919,14 +940,8 @@ if (m_aac->speechEngine() && !modes.fatigueMode)
                 m_AACServerDiscoveryScreen, &AACServerDiscoveryScreen::onLastUpdatedChanged);
 
         connect(m_discovery, &AACServerDiscovery::serversUpdated,
-                this, [this](const QVector<ServerInfo>& servers) {
-const AACModeFlags modes = m_aac->modes();
-if (m_aac->speechEngine() && !modes.fatigueMode)
-    m_aac->speechEngine()->speakNotification(
-        tr("LAN servers updated"),
-        SpeechPriority::System
-    );
-
+                this, [this](const QVector<DiscoveredServer>& servers) {
+            // The screen says how many were found
             QVector<UnifiedServerEntry> entries;
             entries.reserve(servers.size());
 
@@ -934,7 +949,7 @@ if (m_aac->speechEngine() && !modes.fatigueMode)
                 UnifiedServerEntry e;
                 e.name         = s.name;
                 e.host         = s.host;
-                e.port         = QString::number(s.tcpPort);
+                e.port         = QString::number(s.port);
                 e.accountBased = false;
                 entries.push_back(e);
             }
@@ -992,7 +1007,7 @@ connect(m_backend, &BackendAdapter::connectionStateChanged,
             server.name     = m_backend->serverName();
             server.host     = m_aac->lastHost();
             server.tcpPort  = m_aac->lastPort();
-            server.udpPort  = m_aac->lastPort();
+            server.setRoute(m_aac->lastRoute());
             server.username = m_aac->lastUsername();
             server.password = m_aac->lastPassword();
             m_serverService->rememberServer(server);
@@ -1244,7 +1259,28 @@ connect(m_aacKeyboardScreen, &AACKeyboardScreen::characterTyped,
 });
 
 connect(m_aacMainScreen, &AACMainScreen::cursorContextChanged,
-        m_aacKeyboardScreen, &AACKeyboardScreen::updateCursorContext);
+        m_aacKeyboardScreen, [this](int position, const QString& text) {
+    if (!m_typingIn)
+        m_aacKeyboardScreen->updateCursorContext(position, text);
+});
+
+// A prediction chosen on the keyboard. The key has made its own earcon.
+connect(m_aacKeyboardScreen, &AACKeyboardScreen::replaceText,
+        this, [this](const QString& text, int cursor) {
+    if (typeInField([&text, cursor](AACTextField* field) { field->changeText(text, cursor); }))
+        return;
+    m_aacMainScreen->replaceMessage(text, cursor);
+});
+
+connect(m_aacKeyboardScreen, &AACKeyboardScreen::predictionInserted,
+        this, [this](const QString& word) {
+    if (m_typingIn) {
+        m_aac->focusManager()->announceTyped(word);
+        m_aac->speechEngine()->speakLetter(word);
+        return;
+    }
+    m_aacMainScreen->sayPrediction(word);
+});
 
 connect(m_aacKeyboardScreen, &AACKeyboardScreen::backspacePressed,
         this, [this]() {

@@ -68,6 +68,7 @@ signals:
     void shiftStateChanged(bool shiftOn);
     void predictionInserted(const QString& word);
     void replaceText(const QString& text, int cursorPosition);
+    void symbolSemantic(const QString& tag); // what the symbol just written means
 
     // Curated strip semantic context
     void curatedStripSymbolsChanged(const QStringList& symbols);
@@ -115,13 +116,20 @@ protected:
         int gap = 4;
         int margin = 4;
         int keyHeight = 60;
-        bool predictionsBelow = false;
-        int typingLines() const { return int(keys.size() + control.size()); }
-        int lines() const { return int(modes.size() + symbols.size()) + typingLines(); }
+        bool predictions = false;
+        bool predictionsBelow = false;       // on a line of their own
+        bool predictionsWithLetters = false; // which is just above the letters
+        int typingLines() const { return int(keys.size() + control.size()) + (predictionsWithLetters ? 1 : 0); }
+        int lines() const
+        {
+            return int(modes.size() + symbols.size()) + typingLines()
+                + (predictions && predictionsBelow && !predictionsWithLetters ? 1 : 0);
+        }
         bool operator==(const Plan& o) const;
     };
     bool eventFilter(QObject* watched, QEvent* e) override;
     void resizeEvent(QResizeEvent* e) override;
+    void showEvent(QShowEvent* e) override;
     void arrangeRows();
     Plan planFor(QSize display) const;
     bool planKeys(Plan& plan, int width, bool narrow) const;
@@ -198,6 +206,7 @@ private:
     QVector<QPointer<AACKeyButton>> m_curatedKeys;
     Plan m_plan; // what is on the display now
     bool m_arranging = false;
+    bool m_shareWhenShown = false;
     QWidget* m_topRowSpacer = nullptr;
 
     // Buttons

@@ -13,11 +13,7 @@ namespace AACMessageCodec
 
     Text encodeText(const QString& text)
     {
-#if defined(Q_OS_WIN)
-        return text.toStdWString();
-#else
-        return text.toStdString();
-#endif
+        return AACTeamTalk::toText(text);
     }
 
     AACMessage decode(const TextMessage& from,

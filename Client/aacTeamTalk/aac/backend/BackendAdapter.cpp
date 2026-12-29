@@ -2,12 +2,16 @@
 #include "aac/core/AACMessageCodec.h"
 #include "AACFramework.h"
 #include "AACEarconRouter.h"
-#include "utilsound.h"
-#include "utiltt.h"
 #include <QCoreApplication>
+#include <QDir>
+#include <QTemporaryFile>
 #include <QTextStream>
 #include <algorithm>
+#include <cmath>
 #include <utility>
+
+using AACTeamTalk::fromText;
+using AACTeamTalk::toText;
 
 BackendAdapter::BackendAdapter(QObject* parent)
     : QObject(parent)
@@ -54,10 +58,11 @@ BackendAdapter::~BackendAdapter()
 //
 
 void BackendAdapter::connectToServer(const QString& host, int port,
-                                     const QString& username, const QString& password)
+                                     const QString& username, const QString& password,
+                                     const ServerRoute& route)
 {
     m_quietly = false;
-    startConnecting({host, port, username, password});
+    startConnecting({host, port, username, password, route});
 }
 
 void BackendAdapter::startConnecting(const Login& login)
@@ -75,9 +80,45 @@ void BackendAdapter::startConnecting(const Login& login)
 
     emit connectionStateChanged(ConnectionState::Connecting);
 
+    const ServerRoute& route = login.route;
+    if (route.encrypted && !prepareEncryption(route.certificates)) {
+        connectionFailed(tr("Could not make a secure connection to the server."), false);
+        return;
+    }
+
     // Logs in once CLIENTEVENT_CON_SUCCESS arrives
-    if (!TT_Connect(m_tt, _W(login.host), login.port, login.port, 0, 0, FALSE))
+    if (!TT_Connect(m_tt, toText(login.host).c_str(), login.port,
+                    route.udpPort > 0 ? route.udpPort : login.port, 0, 0, route.encrypted))
         connectionFailed(tr("Could not find the server. Please check its address."));
+}
+
+bool BackendAdapter::prepareEncryption(const ServerCertificates& certificates)
+{
+    // TeamTalk reads certificates from files. Only this user can read these, and they are
+    // deleted at the end of this function, when TeamTalk has read them.
+    QTemporaryFile authority, client, clientKey;
+    const auto save = [](QTemporaryFile& file, const QString& pem, TTCHAR (&path)[TT_STRLEN]) {
+        if (pem.isEmpty())
+            return true;
+        const QByteArray data = pem.toUtf8();
+        if (!file.open() || file.write(data) != data.size())
+            return false;
+        file.close();
+        const AACTeamTalk::Text name = toText(QDir::toNativeSeparators(file.fileName()));
+        if (name.size() >= TT_STRLEN)
+            return false;
+        std::copy(name.begin(), name.end(), path);
+        return true;
+    };
+
+    // Always set, or the certificates of the server before this one would be used
+    EncryptionContext context = {};
+    context.bVerifyPeer = certificates.checkServer;
+    context.nVerifyDepth = certificates.checkServer ? 0 : -1; // -1: any certificate will do
+    return save(authority, certificates.authority, context.szCAFile)
+        && save(client, certificates.client, context.szCertificateFile)
+        && save(clientKey, certificates.clientKey, context.szPrivateKeyFile)
+        && TT_SetEncryptionContext(m_tt, &context);
 }
 
 BackendAdapter::Login BackendAdapter::lastLogin() const
@@ -86,14 +127,15 @@ BackendAdapter::Login BackendAdapter::lastLogin() const
         return {};
 
     const auto* acc = m_aacFramework->accessibilityManager();
-    return {acc->lastHost(), acc->lastPort(), acc->lastUsername(), acc->lastPassword()};
+    return {acc->lastHost(), acc->lastPort(), acc->lastUsername(), acc->lastPassword(),
+            acc->lastRoute()};
 }
 
 void BackendAdapter::reconnectLastServer()
 {
     const Login login = lastLogin();
     if (!login.host.isEmpty())
-        connectToServer(login.host, login.port, login.username, login.password);
+        connectToServer(login.host, login.port, login.username, login.password, login.route);
 }
 
 void BackendAdapter::reconnectQuietly()
@@ -147,6 +189,7 @@ void BackendAdapter::onLoggedIn()
         acc->setLastPort(static_cast<quint16>(m_login.port));
         acc->setLastUsername(m_login.username);
         acc->setLastPassword(m_login.password);
+        acc->setLastRoute(m_login.route);
         acc->saveProfile();
     }
 
@@ -266,7 +309,7 @@ void BackendAdapter::joinChannel(int channelId, const QString& password)
     }
 
     log(QString("Joining channel %1").arg(channelId));
-    m_joinCommand = std::max(0, TT_DoJoinChannelByID(m_tt, channelId, _W(password)));
+    m_joinCommand = std::max(0, TT_DoJoinChannelByID(m_tt, channelId, toText(password).c_str()));
     if (m_joinCommand == 0) {
         reportError(mapErrorCode(CMDERR_NOT_LOGGEDIN));
         emit joinFailed();
@@ -278,13 +321,13 @@ QString BackendAdapter::channelPath(int channelId) const
     TTCHAR path[TT_STRLEN] = {};
     if (!m_tt || !TT_GetChannelPath(m_tt, channelId, path))
         return QString();
-    return _Q(path);
+    return fromText(path);
 }
 
 void BackendAdapter::rejoinChannel(const QString& path)
 {
     if (m_tt)
-        joinChannel(TT_GetChannelIDFromPath(m_tt, _W(path)));
+        joinChannel(TT_GetChannelIDFromPath(m_tt, toText(path).c_str()));
 }
 
 void BackendAdapter::leaveChannel()
@@ -307,7 +350,7 @@ QString BackendAdapter::channelName(int channelId) const
     if (!m_tt || !TT_GetChannel(m_tt, channelId, &channel))
         return QString();
     if (channel.szName[0])
-        return _Q(channel.szName);
+        return fromText(channel.szName);
 
     // The first channel has no name of its own, so use the server's
     const QString server = serverName();
@@ -319,7 +362,7 @@ QString BackendAdapter::serverName() const
     ServerProperties server = {};
     if (!m_tt || !TT_GetServerProperties(m_tt, &server))
         return QString();
-    return _Q(server.szServerName);
+    return fromText(server.szServerName);
 }
 
 QList<ChannelUser> BackendAdapter::channelUsers() const
@@ -1051,8 +1094,10 @@ void BackendAdapter::processEvents()
             if (m_aacFramework && m_aacFramework->accessibilityManager())
                 nickname = m_aacFramework->accessibilityManager()->userProfile().nickname;
 
-            m_loginCommand = TT_DoLoginEx(m_tt, _W(nickname), _W(m_login.username), _W(m_login.password),
-                                          _W(QCoreApplication::applicationName()));
+            m_loginCommand = TT_DoLoginEx(m_tt, toText(nickname).c_str(),
+                                          toText(m_login.username).c_str(),
+                                          toText(m_login.password).c_str(),
+                                          toText(QCoreApplication::applicationName()).c_str());
             if (m_loginCommand <= 0)
                 connectionFailed(tr("Could not log in to the server."));
             break;
@@ -1195,7 +1240,7 @@ void BackendAdapter::processEvents()
 
 void BackendAdapter::onCommandFailed(int command, const ClientErrorMsg& error)
 {
-    const QString reason = mapErrorCode(error.nErrorNo, _Q(error.szErrorMsg));
+    const QString reason = mapErrorCode(error.nErrorNo, fromText(error.szErrorMsg));
     log(QString("Error: %1").arg(reason));
 
     AACMessage refused;
@@ -1347,7 +1392,7 @@ int BackendAdapter::findUserIndexByName(const QString& name) const
 
 QString BackendAdapter::nameOf(const User& user) const
 {
-    const QString nickname = _Q(user.szNickname);
+    const QString nickname = fromText(user.szNickname);
     return nickname.isEmpty() ? tr("User %1").arg(user.nUserID) : nickname;
 }
 
@@ -1403,5 +1448,9 @@ int BackendAdapter::resolveUserId(const QString& username) const
 
 int BackendAdapter::refVolume(int percent) const
 {
-    return ::refVolume(std::clamp(percent, 0, 100));
+    // People hear loudness on a curve, so every step has to sound the same size.
+    // The curve is the one that the other TeamTalk apps use: 50% is TeamTalk's normal volume.
+    if (percent <= 0)
+        return 0;
+    return int(82.832 * std::exp(0.0508 * std::min(percent, 100)) - 50);
 }

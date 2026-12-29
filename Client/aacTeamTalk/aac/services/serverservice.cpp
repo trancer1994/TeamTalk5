@@ -1,9 +1,6 @@
 #include "serverservice.h"
 
-#include "appinfo.h"
-#include "settings.h"
-#include "utilxml.h"
-#include "common.h"
+#include "aac/backend/AACTeamTalk.h"
 
 #include <QNetworkReply>
 #include <QUrl>
@@ -15,7 +12,96 @@
 
 #include <utility>
 
-extern NonDefaultSettings* ttSettings;
+static const QString TTFileRoot    = QStringLiteral("teamtalk");
+static const QString TTFileVersion = QStringLiteral("5.0");
+
+// Where the TeamTalk website answers questions about servers. It wants to know which
+// app and version is asking, and nothing about the person.
+static QUrl websiteAddress(const QString& question)
+{
+#if defined(Q_OS_WIN32)
+    const QString system = QStringLiteral("Windows");
+#elif defined(Q_OS_DARWIN)
+    const QString system = QStringLiteral("Mac");
+#else
+    const QString system = QStringLiteral("Linux");
+#endif
+    const QString version = QStringLiteral(TEAMTALK_VERSION);
+    return QUrl(QStringLiteral("https://www.bearware.dk/teamtalk/tt5servers.php?client=")
+                + AACTeamTalk::AppName
+                + "&version=" + version.section('.', 0, 2)
+                + "&dllversion=" + version
+                + "&os=" + system
+                + question);
+}
+
+// Numbers are compared one by one, because 5.10 is newer than 5.9.
+// Where one version has fewer of them, only those are compared.
+static bool versionIsAtLeast(const QString& version, const QString& wanted)
+{
+    const QStringList have = version.split('.');
+    const QStringList want = wanted.split('.');
+    for (int i = 0; i < have.size() && i < want.size(); ++i) {
+        const int a = have.at(i).toInt();
+        const int b = want.at(i).toInt();
+        if (a != b)
+            return a > b;
+    }
+    return true;
+}
+
+// A .tt file, which every TeamTalk app can open. parseServerElement() reads it.
+static QByteArray ttFile(const QList<ServerInfo>& servers)
+{
+    QDomDocument doc(TTFileRoot);
+    doc.appendChild(doc.createProcessingInstruction("xml", "version=\"1.0\" encoding=\"UTF-8\" "));
+
+    const auto part = [&doc](QDomNode in, const QString& name) {
+        return in.appendChild(doc.createElement(name)).toElement();
+    };
+    const auto write = [&](const QDomNode& in, const char* name, const QString& text) {
+        part(in, name).appendChild(doc.createTextNode(text));
+    };
+    const auto yesNo = [](bool yes) {
+        return yes ? QStringLiteral("true") : QStringLiteral("false");
+    };
+
+    QDomElement root = part(doc, TTFileRoot);
+    root.setAttribute("version", TTFileVersion);
+
+    for (const ServerInfo& s : servers) {
+        const QDomElement host = part(root, "host");
+        write(host, "name", s.name);
+        write(host, "address", s.host);
+        write(host, "tcpport", QString::number(s.tcpPort));
+        write(host, "udpport", QString::number(s.udpPort));
+        write(host, "encrypted", yesNo(s.encrypted));
+
+        if (s.encrypted) {
+            const QDomElement trusted = part(host, "trusted-certificate");
+            write(trusted, "certificate-authority-pem", s.certificates.authority);
+            write(trusted, "client-certificate-pem", s.certificates.client);
+            write(trusted, "client-private-key-pem", s.certificates.clientKey);
+            write(trusted, "verify-peer", yesNo(s.certificates.checkServer));
+        }
+        if (!s.username.isEmpty()) {
+            const QDomElement auth = part(host, "auth");
+            write(auth, "username", s.username);
+            write(auth, "password", s.password);
+            write(auth, "nickname", s.nickname);
+            write(auth, "statusmsg", s.statusMessage);
+        }
+        if (!s.channel.isEmpty()) {
+            const QDomElement join = part(host, "join");
+            write(join, "channel", s.channel);
+            write(join, "password", s.channelPassword);
+            write(join, "join-last-channel", yesNo(false));
+        }
+        if (!s.nickname.isEmpty())
+            write(part(host, "clientsetup"), "nickname", s.nickname);
+    }
+    return doc.toByteArray();
+}
 
 ServerService::ServerService(QObject* parent)
     : QObject(parent)
@@ -47,12 +133,8 @@ void ServerService::fetchPublicServers(bool useCache)
                 this, &ServerService::onPublicServersReply);
     }
 
-    bool officialservers   = true;
-    bool publicservers     = true;
-    bool unofficialservers = true;
-
-    QUrl url(URL_FREESERVER(officialservers, publicservers, unofficialservers));
-    QNetworkRequest request(url);
+    // The official servers, and those that other people have listed
+    QNetworkRequest request(websiteAddress("&official=1&unofficial=1"));
     m_publicManager->get(request);
 }
 
@@ -97,39 +179,46 @@ QList<ServerInfo> ServerService::parsePublicXML(const QByteArray& data) const
     return result;
 }
 
-bool ServerService::parseServerElement(const QDomElement& e, ServerInfo& out) const
+bool ServerService::parseServerElement(const QDomElement& host, ServerInfo& out) const
 {
-    if (e.isNull())
-        return false;
+    const auto text = [](const QDomElement& in, const char* name) {
+        return in.firstChildElement(QLatin1String(name)).text();
+    };
 
-    // Reuse the same tags as .tt / server list XML
-    QDomElement hostElem = e.firstChildElement("host");
-    const QDomElement& h = hostElem.isNull() ? e : hostElem;
+    out.name    = text(host, "name");
+    out.host    = text(host, "address").trimmed();
+    out.tcpPort = text(host, "tcpport").toInt();
+    out.udpPort = text(host, "udpport").toInt();
+    const QString encrypted = text(host, "encrypted").toLower();
+    out.encrypted = encrypted == QLatin1String("true") || encrypted == QLatin1String("1");
+    out.joinCode  = text(host, "joincode");
 
-    out.name      = h.firstChildElement("name").text();
-    out.host      = h.firstChildElement("ipaddr").text();
-    out.tcpPort   = h.firstChildElement("tcpport").text().toInt();
-    out.udpPort   = h.firstChildElement("udpport").text().toInt();
-    out.encrypted = (h.firstChildElement("encrypted").text() == "true");
+    const QDomElement trusted = host.firstChildElement("trusted-certificate");
+    out.certificates = {text(trusted, "certificate-authority-pem"), text(trusted, "client-certificate-pem"),
+                        text(trusted, "client-private-key-pem"),
+                        text(trusted, "verify-peer") == QLatin1String("true")};
 
-    out.username      = h.firstChildElement("username").text();
-    out.password      = h.firstChildElement("password").text();
-    out.nickname      = h.firstChildElement("nickname").text();
-    out.statusMessage = h.firstChildElement("statusmsg").text();
+    const QDomElement auth = host.firstChildElement("auth");
+    out.username      = text(auth, "username");
+    out.password      = text(auth, "password");
+    out.nickname      = text(auth, "nickname");
+    out.statusMessage = text(auth, "statusmsg");
 
-    out.channel         = h.firstChildElement("channel").text();
-    out.channelPassword = h.firstChildElement("chanpasswd").text();
+    const QDomElement join = host.firstChildElement("join");
+    out.channel         = text(join, "channel");
+    out.channelPassword = text(join, "password");
 
-    out.joinCode = h.firstChildElement("joincode").text();
+    // Files from other TeamTalk apps have the nickname here
+    const QString nickname = text(host.firstChildElement("clientsetup"), "nickname");
+    if (!nickname.isEmpty())
+        out.nickname = nickname;
 
-    // Stats / listing info
-    QDomElement stats = e.firstChildElement("stats");
-    if (!stats.isNull()) {
-        out.userCount = stats.firstChildElement("user-count").text().toInt();
-        out.country   = stats.firstChildElement("country").text();
-        out.motd      = stats.firstChildElement("motd").text();
-        out.serverName = stats.firstChildElement("servername").text();
-    }
+    // Only in the lists from the TeamTalk website
+    const QDomElement stats = host.firstChildElement("stats");
+    out.userCount  = text(stats, "user-count").toInt();
+    out.country    = text(stats, "country");
+    out.motd       = text(stats, "motd");
+    out.serverName = text(stats, "servername");
 
     out.updateId();
     return out.isValid();
@@ -149,8 +238,8 @@ void ServerService::resolveJoinCode(const QString& code)
         return;
     }
 
-    QUrl url(URL_SERVER_JOINCODE(QString::fromUtf8(QUrl::toPercentEncoding(trimmed))));
-    QNetworkRequest request(url);
+    QNetworkRequest request(websiteAddress(
+        "&action=joincode&joincode=" + QString::fromUtf8(QUrl::toPercentEncoding(trimmed))));
     m_joinManager->get(request);
 }
 
@@ -279,11 +368,11 @@ QList<ServerInfo> ServerService::importTTFile(const QString& path)
         return result;
 
     QDomElement rootElement = doc.documentElement();
-    if (rootElement.tagName() != TTFILE_ROOT)
+    if (rootElement.tagName() != TTFileRoot)
         return result;
 
     QString version = rootElement.attribute("version");
-    if (!versionSameOrLater(version, TTFILE_VERSION))
+    if (!versionIsAtLeast(version, TTFileVersion))
         return result;
 
     QDomElement hostElement = rootElement.firstChildElement("host");
@@ -306,40 +395,11 @@ bool ServerService::exportTTFileSingle(const QString& path, const QList<ServerIn
     if (servers.isEmpty())
         return false;
 
-    QDomDocument doc;
-    QDomProcessingInstruction xmlDecl = doc.createProcessingInstruction("xml", "version=\"1.0\" encoding=\"UTF-8\"");
-    doc.appendChild(xmlDecl);
-
-    QDomElement root = doc.createElement(TTFILE_ROOT);
-    root.setAttribute("version", TTFILE_VERSION);
-    doc.appendChild(root);
-
-    for (const auto& info : servers) {
-        HostEntry entry;
-        entry.name      = info.name;
-        entry.ipaddr    = info.host;
-        entry.tcpport   = info.tcpPort;
-        entry.udpport   = info.udpPort;
-        entry.encrypted = info.encrypted;
-        entry.username  = info.username;
-        entry.password  = info.password;
-        entry.nickname  = info.nickname;
-        entry.statusmsg = info.statusMessage;
-        entry.channel   = info.channel;
-        entry.chanpasswd = info.channelPassword;
-
-        QByteArray xml = generateTTFile(entry);
-        QDomDocument entryDoc;
-        entryDoc.setContent(xml);
-        QDomElement hostElement = entryDoc.documentElement().firstChildElement("host");
-        root.appendChild(doc.importNode(hostElement, true));
-    }
-
     QFile file(path);
     if (!file.open(QIODevice::WriteOnly))
         return false;
 
-    file.write(doc.toByteArray());
+    file.write(ttFile(servers));
     file.close();
     return true;
 }
@@ -354,20 +414,6 @@ bool ServerService::exportTTFileMultiple(const QString& dir, const QList<ServerI
         return false;
 
     for (const auto& info : servers) {
-        HostEntry entry;
-        entry.name      = info.name;
-        entry.ipaddr    = info.host;
-        entry.tcpport   = info.tcpPort;
-        entry.udpport   = info.udpPort;
-        entry.encrypted = info.encrypted;
-        entry.username  = info.username;
-        entry.password  = info.password;
-        entry.nickname  = info.nickname;
-        entry.statusmsg = info.statusMessage;
-        entry.channel   = info.channel;
-        entry.chanpasswd = info.channelPassword;
-
-        QByteArray xml = generateTTFile(entry);
         QString safeName = info.name;
         if (safeName.isEmpty())
             safeName = QStringLiteral("Server");
@@ -377,7 +423,7 @@ bool ServerService::exportTTFileMultiple(const QString& dir, const QList<ServerI
         QFile file(filePath);
         if (!file.open(QIODevice::WriteOnly))
             continue;
-        file.write(xml);
+        file.write(ttFile({info}));
         file.close();
     }
     return true;

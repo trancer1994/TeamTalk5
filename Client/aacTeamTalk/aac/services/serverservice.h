@@ -64,7 +64,7 @@ private:
     ServerInfo m_forgotten; // only until the app closes
     int m_forgottenAt = 0;
 
-    bool parseServerElement(const QDomElement& e, ServerInfo& out) const;
+    bool parseServerElement(const QDomElement& host, ServerInfo& out) const;
     QList<ServerInfo> parsePublicXML(const QByteArray& data) const;
 
     QList<ServerInfo> mergeServerLists(const QList<ServerInfo>& a,

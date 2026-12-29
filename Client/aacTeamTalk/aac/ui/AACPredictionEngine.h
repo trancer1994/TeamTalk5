@@ -4,6 +4,7 @@
 #include <QString>
 #include <QStringList>
 #include <QSet>
+#include <QElapsedTimer>
 
 #include <string>
 #include <vector>
@@ -23,7 +24,8 @@ public:
     void learnUtterance(const QString& text);
     void boostToken(const QString& token);
 
-    // Prediction (Stages 1–20 core prediction path)
+    // Prediction (Stages 1–20 core prediction path). The prefix is the text up to the cursor:
+    // words and phrases that go on from it, or the next word after a space.
     std::vector<std::string> Predict(const std::string& prefix,
                                      int maxSuggestions) const;
 
@@ -62,11 +64,24 @@ public:
     void unfreezePredictions();
 
     // Semantic API (symbol / grid / AAC)
-    void setSemanticContext(const QString& tag);
+    // A tag such as "need_help", or a word or symbol that means the same. Anything else ends it.
+    void setSemanticContext(const QString& tagOrWord);
+    QString semanticTagForToken(const QString& token) const;
+    static QString semanticTagForSymbol(const QString& item);
+    static QString symbolForSemanticTag(const QString& tag);
+    static QString wordsForSemanticTag(const QString& tag);
     void registerSymbolPhrases(const QString& tag,
                                const QStringList& phrases);
 
     QString currentSemanticTag() const { return m_currentSemanticTag; }
+
+    // The part of the text that a chosen suggestion takes the place of
+    static void placeFor(const QString& text, int cursor, const QString& chosen, int* start, int* end);
+    static QString unfinishedWord(const QString& text);
+
+    // Changing suggestions are quiet for a moment after moving to a screen or asking for help
+    void suspendForNavigation();
+    bool isSuspended() const;
 
     // For UI styling: how strongly a token is semantically boosted
     float semanticWeightForToken(const std::string& token) const;
@@ -109,6 +124,7 @@ private:
     float semanticWeightFor(const std::string& candidate) const;
     void  inferSemanticFromUtterance(const QString& text);
     void  loadDefaultSemanticPhrases();
+    void  noteWriting(const QString& text);
 
 signals:
     void semanticContextChanged(const QString& tag);
@@ -138,6 +154,8 @@ private:
     // Stage 10: personal dictionary
     QSet<std::string> m_customWords;
     std::unordered_map<std::string, int> m_wordSeenCount;
+    std::unordered_map<std::string, std::string> m_written; // words that have capitals
+    QElapsedTimer m_navigating;
 
     // Stage 12: cached total for confidence
     mutable int m_cachedTotalUnigrams = -1;
@@ -170,7 +188,7 @@ private:
     bool m_predictionBarVisible = false;
     std::chrono::steady_clock::time_point m_predictionBarShown;
     int  m_ignoreThresholdMs = 2000;
-    std::string m_lastTopPrediction;
+    mutable std::string m_lastTopPrediction;
 
     // Semantic context
     QString m_currentSemanticTag;

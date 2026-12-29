@@ -45,16 +45,10 @@ if (NOT Qt6_FOUND OR NOT hidapi_FOUND)
   return()
 endif()
 
+# Only for license.h, which has the TeamTalk registration.
+# Nothing else of the old interface is used, and none of it is built here.
 set (STANDARD_CLIENT_DIR ${CMAKE_CURRENT_SOURCE_DIR}/../qtTeamTalk)
 set (TEAMTALK_DLL_DIR ${CMAKE_CURRENT_SOURCE_DIR}/../../Library/TeamTalk_DLL)
-
-# Helper files used directly from the old interface. Do not copy them here.
-set (SHARED_SOURCES
-  ${STANDARD_CLIENT_DIR}/common.cpp
-  ${STANDARD_CLIENT_DIR}/utiltt.cpp
-  ${STANDARD_CLIENT_DIR}/utilxml.cpp
-  ${STANDARD_CLIENT_DIR}/utilsound.h
-  ${STANDARD_CLIENT_DIR}/utilsound.cpp)
 
 # Not listed because nothing uses them yet: aac/StateMachine,
 # aac/aac_grid_model, aac/ui/controller, aac/ui/events, AACDangerDialog,
@@ -80,6 +74,7 @@ set (AAC_SOURCES
   aac/events.h
   aac/backend/AACSoundDevices.cpp
   aac/backend/AACSoundDevices.h
+  aac/backend/AACTeamTalk.h
   aac/backend/BackendAdapter.cpp
   aac/backend/BackendAdapter.h
   aac/backend/BackendEvents.h
@@ -111,6 +106,7 @@ set (AAC_SOURCES
   aac/core/AACSetupConfig.h
   aac/models/AACMessage.h
   aac/models/serverinfo.h
+  aac/models/serverroute.h
   aac/services/serverservice.cpp
   aac/services/serverservice.h
   aac/services/discovery/aac_server_discovery.cpp
@@ -253,7 +249,7 @@ if (MSVC OR APPLE)
 else()
   set (AAC_TARGET teamtalk5)
 endif()
-add_executable (${AAC_TARGET} WIN32 main.cpp resources.qrc aac/Symbols/Core/symbols.qrc aac/Symbols/Categories/topics.qrc ${AAC_SOURCES} ${SHARED_SOURCES})
+add_executable (${AAC_TARGET} WIN32 main.cpp resources.qrc aac/Symbols/Core/symbols.qrc aac/Symbols/Categories/topics.qrc ${AAC_SOURCES})
 
 target_include_directories (${AAC_TARGET} PRIVATE
   .

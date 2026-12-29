@@ -3,6 +3,8 @@
 #include <QString>
 #include <QDateTime>
 
+#include "serverroute.h"
+
 enum class ServerSource {
     Local,
     Latest,
@@ -21,6 +23,7 @@ struct ServerInfo {
     int tcpPort = 10333;
     int udpPort = 10333;
     bool encrypted = false;
+    ServerCertificates certificates;
 
     QString username;
     QString password;
@@ -40,6 +43,13 @@ struct ServerInfo {
 
     ServerSource source = ServerSource::Local;
     QDateTime lastSeen;      // for cache / latest hosts
+
+    ServerRoute route() const { return {udpPort, encrypted, certificates}; }
+    void setRoute(const ServerRoute& route) {
+        udpPort = route.udpPort > 0 ? route.udpPort : tcpPort;
+        encrypted = route.encrypted;
+        certificates = route.certificates;
+    }
 
     bool isValid() const {
         return !host.isEmpty() && tcpPort > 0 && udpPort > 0;

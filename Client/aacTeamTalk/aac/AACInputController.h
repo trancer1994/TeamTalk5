@@ -700,6 +700,7 @@ private:
     void stopDwell();
     bool dwellLeft();
     void dwellOutsideLayout();
+    int dwellFor(QWidget* w, int dwellMs) const;
     QPointer<QWidget> m_dwellTarget;
     QElapsedTimer m_dwellAway;
 

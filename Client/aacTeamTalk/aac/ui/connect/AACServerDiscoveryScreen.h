@@ -2,6 +2,7 @@
 
 #include "AACScreenBase.h"
 #include "aac/ui/AACKeyButton.h"
+#include "aac/models/serverroute.h"
 
 #include <QDateTime>
 #include <QTimer>
@@ -16,9 +17,10 @@ struct UnifiedServerEntry {
     QString host;
     QString port;
     bool accountBased = false; // it needs a username and password
-    // Only for a recent server: the login it accepted. Never shown or said here.
+    // The login it accepted before, or the one that was published with it. Never shown or said here.
     QString username;
     QString password;
+    ServerRoute route;
 };
 
 // Which list is asked for, and which one an answer belongs to

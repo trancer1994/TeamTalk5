@@ -1,5 +1,4 @@
 #include "AACPredictionEngine.h"
-#include "AACKeyButton.h"
 #include "AACFramework.h"
 
 #include <QRegularExpression>
@@ -54,12 +53,11 @@ float AACPredictionEngine::semanticWeightFor(const std::string& candidate) const
     // Boost words that appear in symbol phrases for current tag
     auto it = m_symbolPhrases.find(m_currentSemanticTag.toLower().toStdString());
     if (it != m_symbolPhrases.end()) {
+        const QString wanted = QString::fromStdString(candidate);
         for (const auto& phrase : it->second) {
-            QString qPhrase = QString::fromStdString(phrase);
-            QStringList parts = qPhrase.split(QRegularExpression("\\s+"),
-                                              Qt::SkipEmptyParts);
-            for (const QString& p : parts) {
-                if (p.toLower().toStdString() == candidate) {
+            const QString qPhrase = QString::fromStdString(phrase);
+            for (QStringView p : QStringView(qPhrase).split(' ')) {
+                if (p.compare(wanted, Qt::CaseInsensitive) == 0) {
                     score += 1.0f;
                     break;
                 }
@@ -90,49 +88,7 @@ float AACPredictionEngine::semanticWeightFor(const std::string& candidate) const
 
 float AACPredictionEngine::semanticWeightForToken(const std::string& token) const
 {
-    return semanticWeightFor(token);
-}
-void AACPredictionEngine::setSemanticContext(const QString& tag)
-{
-    if (tag.isEmpty())
-    m_currentSemanticTag.clear();
-    m_currentCategory.clear();
-    m_lastSymbolWord.clear();
-    emit semanticContextChanged(QString());
-        return;
-
-    m_currentSemanticTag = tag.trimmed();
-    m_semanticSetTick = m_recencyCounter;
-
-    const QString lower = m_currentSemanticTag.toLower();
-
-    // Category + last-symbol-word mapping
-    if (lower.startsWith("emotion_")) {
-        setCurrentCategory("emotion");
-        setLastSymbolWord(lower.mid(QString("emotion_").length()));
-    }
-    else if (lower.startsWith("need_")) {
-        setCurrentCategory("needs");
-        setLastSymbolWord(lower.mid(QString("need_").length()));
-    }
-    else if (lower.startsWith("social_")) {
-        setCurrentCategory("social");
-        setLastSymbolWord(lower.mid(QString("social_").length()));
-    }
-    else if (lower == "yes" || lower == "no") {
-        setCurrentCategory("response");
-        setLastSymbolWord(lower);
-    }
-    else if (lower == "question") {
-        setCurrentCategory("question");
-        setLastSymbolWord("question");
-    }
-    else {
-        // Fallback: treat tag itself as the last symbol word
-        setLastSymbolWord(lower);
-    }
-
-    emit semanticContextChanged(m_currentSemanticTag);
+    return semanticWeightFor(QString::fromStdString(token).toLower().toStdString());
 }
 
 // -------------------------
@@ -162,21 +118,6 @@ std::vector<std::string> AACPredictionEngine::tokenize(const QString& text) cons
         out.push_back(p.toLower().toStdString());
 
     return out;
-
-// Push semantic tag into AAC metadata for UI
-if (m_mgr && !tag.isEmpty()) {
-    QString sym = symbolForSemanticTag(tag);
-    if (!sym.isEmpty()) {
-        // Find curated strip buttons and tag them
-        QList<AACKeyButton*> keys = m_mgr->layoutEngine()
-            ->currentScreen()->findChildren<AACKeyButton*>();
-
-        for (AACKeyButton* k : keys) {
-            if (k->text() == sym)
-                AAC::setSemanticTag(k, tag);
-        }
-    }
-}
 }
 
 // -------------------------
@@ -188,6 +129,7 @@ void AACPredictionEngine::learnUtterance(const QString& text)
     auto tokens = tokenize(text);
     if (tokens.empty())
         return;
+    noteWriting(text);
 
     // Unigrams + word seen counts (Stage 2 + 10)
     for (const auto& w : tokens) {
@@ -219,11 +161,11 @@ void AACPredictionEngine::learnUtterance(const QString& text)
     }
 
     // Stage 7: phrase memory
-    const QString trimmed = text.trimmed();
+    const QString trimmed = text.simplified();
     if (!trimmed.isEmpty()) {
         std::string key = trimmed.toLower().toStdString();
         auto& entry = m_phrases[key];
-        entry.phrase = key;
+        entry.phrase = trimmed.toStdString();
         entry.count += 1;
         entry.recencyTick = ++m_recencyCounter;
     }
@@ -236,14 +178,15 @@ void AACPredictionEngine::learnUtterance(const QString& text)
     }
 
     // Symbol → next-phrase reinforcement + per-user semantic phrase learning
-    if (semanticActive() && !trimmed.isEmpty()) {
-        std::string tagKey = m_currentSemanticTag.toLower().toStdString();
+    if (semanticActive() && trimmed.contains(' ')) {
+        std::string tagKey = m_currentSemanticTag.toStdString();
         auto& vec = m_symbolPhrases[tagKey];
 
-        std::string phraseKey = trimmed.toLower().toStdString();
-        bool exists = std::find(vec.begin(), vec.end(), phraseKey) != vec.end();
+        bool exists = std::any_of(vec.begin(), vec.end(), [&trimmed](const std::string& phrase) {
+            return QString::fromStdString(phrase).compare(trimmed, Qt::CaseInsensitive) == 0;
+        });
         if (!exists)
-            vec.push_back(phraseKey);
+            vec.push_back(trimmed.toStdString());
     }
 
     // Reverse semantic mapping from utterance
@@ -256,6 +199,7 @@ void AACPredictionEngine::learnUtterance(const QString& text)
 
 void AACPredictionEngine::boostToken(const QString& token)
 {
+    noteWriting(token);
     std::string w = token.trimmed().toLower().toStdString();
     if (w.empty())
         return;
@@ -284,7 +228,8 @@ int AACPredictionEngine::fuzzyDistance(const std::string& a,
 bool AACPredictionEngine::fuzzyCloseEnough(const std::string& typed,
                                            const std::string& candidate) const
 {
-    if (typed.empty())
+    // Two letters could be nearly anything
+    if (typed.size() < 4)
         return false;
     int d = fuzzyDistance(typed, candidate);
     return d <= 2;
@@ -294,35 +239,128 @@ bool AACPredictionEngine::fuzzyCloseEnough(const std::string& typed,
 // Semantic API
 // -------------------------
 
-void AACPredictionEngine::setSemanticContext(const QString& tag)
+void AACPredictionEngine::setSemanticContext(const QString& tagOrWord)
 {
-    if (tag.isEmpty())
-        return;
-
-    m_currentSemanticTag = tag.trimmed();
+    const QString tag = semanticTagForToken(tagOrWord);
     m_semanticSetTick = m_recencyCounter;
+    if (tag == m_currentSemanticTag)
+        return;
+    m_currentSemanticTag = tag;
 
-    const QString lower = m_currentSemanticTag.toLower();
-
-    if (lower.startsWith("emotion_")) {
+    // Category + last-symbol-word mapping
+    if (tag.isEmpty()) {
+        m_currentCategory.clear();
+        m_lastSymbolWord.clear();
+    } else if (tag.startsWith("emotion_")) {
         setCurrentCategory("emotion");
-        setLastSymbolWord(lower.mid(QString("emotion_").length()));
-    } else if (lower.startsWith("need_")) {
+        setLastSymbolWord(tag.mid(QString("emotion_").length()));
+    } else if (tag.startsWith("need_")) {
         setCurrentCategory("needs");
-        setLastSymbolWord(lower.mid(QString("need_").length()));
-    } else if (lower.startsWith("social_")) {
+        setLastSymbolWord(tag.mid(QString("need_").length()));
+    } else if (tag.startsWith("social_")) {
         setCurrentCategory("social");
-        setLastSymbolWord(lower.mid(QString("social_").length()));
-    } else if (lower == "yes" || lower == "no") {
+        setLastSymbolWord(tag.mid(QString("social_").length()));
+    } else if (tag == "yes" || tag == "no") {
         setCurrentCategory("response");
-        setLastSymbolWord(lower);
-    } else if (lower == "question") {
+        setLastSymbolWord(tag);
+    } else if (tag == "question") {
         setCurrentCategory("question");
         setLastSymbolWord("question");
     } else {
         // Fallback: treat tag itself as last symbol word
-        setLastSymbolWord(lower);
+        setLastSymbolWord(tag);
     }
+
+    emit semanticContextChanged(m_currentSemanticTag);
+}
+
+// What a symbol or a word means, or nothing if it is only a word
+QString AACPredictionEngine::semanticTagForToken(const QString& token) const
+{
+    const QString symbol = semanticTagForSymbol(token.trimmed());
+    if (!symbol.isEmpty())
+        return symbol;
+
+    QString word = token.trimmed().toLower();
+    while (!word.isEmpty() && word.back().isPunct())
+        word.chop(1);
+    word.replace(' ', '_');
+    if (word.isEmpty())
+        return QString();
+
+    const auto known = [this](const QString& tag) {
+        return !symbolForSemanticTag(tag).isEmpty() || m_symbolPhrases.count(tag.toStdString()) > 0;
+    };
+    if (known(word))
+        return word;
+    for (const char* group : {"emotion_", "need_", "social_"}) {
+        if (known(group + word))
+            return group + word;
+    }
+    return QString();
+}
+
+QString AACPredictionEngine::semanticTagForSymbol(const QString& item)
+{
+    if (item == "🙂") return "emotion_happy";
+    if (item == "😢") return "emotion_sad";
+    if (item == "😡") return "emotion_angry";
+    if (item == "😱") return "emotion_scared";
+
+    if (item == "👍") return "yes";
+    if (item == "👎") return "no";
+    if (item == "❤️") return "love";
+    if (item == "❓") return "question";
+
+    if (item == "💧") return "need_water";
+    if (item == "🍽️") return "need_food";
+    if (item == "🛏️") return "need_rest";
+    if (item == "🆘") return "need_help";
+
+    if (item == "👋") return "hello";
+    if (item == "🙏") return "please";
+    if (item == "🙇") return "sorry";
+    if (item == "🤝") return "thank_you";
+
+    return QString();
+}
+
+QString AACPredictionEngine::symbolForSemanticTag(const QString& tag)
+{
+    const QString t = tag.toLower();
+
+    if (t == "emotion_happy")  return "🙂";
+    if (t == "emotion_sad")    return "😢";
+    if (t == "emotion_angry")  return "😡";
+    if (t == "emotion_scared") return "😱";
+
+    if (t == "yes")      return "👍";
+    if (t == "no")       return "👎";
+    if (t == "love")     return "❤️";
+    if (t == "question") return "❓";
+
+    if (t == "need_water") return "💧";
+    if (t == "need_food")  return "🍽️";
+    if (t == "need_rest")  return "🛏️";
+    if (t == "need_help")  return "🆘";
+
+    if (t == "hello")      return "👋";
+    if (t == "please")     return "🙏";
+    if (t == "sorry")      return "🙇";
+    if (t == "thank_you")  return "🤝";
+
+    return QString();
+}
+
+// "need_help" is for the app. People get "help".
+QString AACPredictionEngine::wordsForSemanticTag(const QString& tag)
+{
+    QString words = tag;
+    for (const char* group : {"emotion_", "need_", "social_"}) {
+        if (words.startsWith(QLatin1String(group)))
+            words.remove(0, int(qstrlen(group)));
+    }
+    return words.replace('_', ' ');
 }
 
 void AACPredictionEngine::registerSymbolPhrases(const QString& tag,
@@ -337,30 +375,42 @@ void AACPredictionEngine::registerSymbolPhrases(const QString& tag,
     vec.reserve(phrases.size());
 
     for (const QString& p : phrases) {
-        QString trimmed = p.trimmed();
-        if (!trimmed.isEmpty())
-            vec.push_back(trimmed.toLower().toStdString());
+        const QString trimmed = p.simplified();
+        if (!trimmed.isEmpty()) {
+            vec.push_back(trimmed.toStdString()); // as it is written, such as "I am happy"
+            noteWriting(trimmed);
+        }
     }
+}
+
+// Only whole words count, or "know" would mean "no"
+static QString wordsOnly(const QString& text)
+{
+    QString words = text.toLower();
+    for (QChar& c : words) {
+        if (c.isPunct() && c != '\'' && c != QChar(0x2019))
+            c = ' ';
+    }
+    return ' ' + words.simplified() + ' ';
 }
 
 void AACPredictionEngine::inferSemanticFromUtterance(const QString& text)
 {
-    QString lower = text.trimmed().toLower();
-    if (lower.isEmpty())
-        return;
-
+    const QString words = wordsOnly(text);
+    std::string found;
+    qsizetype longest = 0;
     for (const auto& kv : m_symbolPhrases) {
-        const std::string& tag = kv.first;
-        const auto& phrases = kv.second;
-
-        for (const auto& phrase : phrases) {
-            QString qPhrase = QString::fromStdString(phrase);
-            if (lower.startsWith(qPhrase) || lower.contains(qPhrase)) {
-                setSemanticContext(QString::fromStdString(tag));
-                return;
+        for (const auto& phrase : kv.second) {
+            const QString wanted = wordsOnly(QString::fromStdString(phrase));
+            if (wanted.size() > 2 && words.contains(wanted)
+                && (wanted.size() > longest || (wanted.size() == longest && kv.first < found))) {
+                longest = wanted.size();
+                found = kv.first;
             }
         }
     }
+    if (!found.empty())
+        setSemanticContext(QString::fromStdString(found));
 }
 
 // Starter semantic phrase-bank
@@ -475,61 +525,131 @@ std::vector<std::string> AACPredictionEngine::phraseSuggestions(const std::strin
     if (maxSuggestions <= 0)
         return out;
 
-    const std::string lowerPrefix = QString::fromStdString(prefix)
-                                        .trimmed()
-                                        .toLower()
-                                        .toStdString();
+    // A phrase goes on from the start of the sentence being written
+    const QString text = QString::fromStdString(prefix);
+    qsizetype start = text.size();
+    while (start > 0 && !QStringLiteral(".!?\n").contains(text.at(start - 1)))
+        --start;
+    while (start < text.size() && text.at(start).isSpace())
+        ++start;
+    const QString sentence = text.mid(start);
 
-    if (lowerPrefix.empty() && !semanticActive())
+    // After a symbol, or a word on its own that means the same, all of its phrases can come next
+    const QString token = text.trimmed().section(QRegularExpression("\\s+"), -1);
+    const bool afterSymbol = semanticActive()
+        && (sentence.isEmpty() || (semanticTagForToken(token) == m_currentSemanticTag
+            && (!semanticTagForSymbol(token).isEmpty() || sentence.trimmed() == token)));
+    if (sentence.isEmpty() && !afterSymbol)
         return out;
+
+    const auto goesOn = [&sentence](const QString& phrase) {
+        return !sentence.isEmpty() && phrase.size() > sentence.trimmed().size()
+            && phrase.startsWith(sentence, Qt::CaseInsensitive);
+    };
 
     struct Scored {
         std::string phrase;
         int score;
-        int recency;
     };
 
     std::vector<Scored> candidates;
-    candidates.reserve(m_phrases.size());
 
-    // Phrase memory
+    // Phrase memory. Single words come from the word predictions.
     for (const auto& kv : m_phrases) {
         const auto& entry = kv.second;
-        if (!lowerPrefix.empty()) {
-            if (entry.phrase.rfind(lowerPrefix, 0) != 0)
-                continue;
-        }
-        int score = entry.count * 10 + entry.recencyTick;
-        candidates.push_back({ entry.phrase, score, entry.recencyTick });
+        if (entry.phrase.find(' ') == std::string::npos || !goesOn(QString::fromStdString(entry.phrase)))
+            continue;
+        candidates.push_back({ entry.phrase, entry.count * 10 + entry.recencyTick });
     }
 
     // Symbol phrase bank (semantic)
     if (semanticActive()) {
-        auto it = m_symbolPhrases.find(m_currentSemanticTag.toLower().toStdString());
+        auto it = m_symbolPhrases.find(m_currentSemanticTag.toStdString());
         if (it != m_symbolPhrases.end()) {
             for (const auto& phrase : it->second) {
-                if (!lowerPrefix.empty()) {
-                    if (phrase.rfind(lowerPrefix, 0) != 0)
-                        continue;
-                }
-                int base = 1000;
-                candidates.push_back({ phrase, base, m_recencyCounter });
+                if (afterSymbol || goesOn(QString::fromStdString(phrase)))
+                    candidates.push_back({ phrase, 1000 });
             }
         }
     }
 
-    std::sort(candidates.begin(), candidates.end(),
+    std::stable_sort(candidates.begin(), candidates.end(),
               [](const Scored& a, const Scored& b) {
                   return a.score > b.score;
               });
 
     for (const auto& c : candidates) {
+        const QString phrase = QString::fromStdString(c.phrase);
+        if (std::any_of(out.begin(), out.end(), [&phrase](const std::string& other) {
+                return QString::fromStdString(other).compare(phrase, Qt::CaseInsensitive) == 0; }))
+            continue;
         out.push_back(c.phrase);
         if ((int)out.size() >= maxSuggestions)
             break;
     }
 
     return out;
+}
+
+// -------------------------
+// What is being written
+// -------------------------
+
+static bool isWordChar(QChar c)
+{
+    return c.isLetterOrNumber() || c.isMark() || c == '\'' || c == QChar(0x2019) || c == '-';
+}
+
+// The word at the end that may not be finished, or nothing after a space or full stop
+QString AACPredictionEngine::unfinishedWord(const QString& text)
+{
+    qsizetype start = text.size();
+    while (start > 0 && isWordChar(text.at(start - 1)))
+        --start;
+    while (start < text.size() && !text.at(start).isLetterOrNumber())
+        ++start; // an opening quote is not part of the word
+    return text.mid(start);
+}
+
+void AACPredictionEngine::placeFor(const QString& text, int cursor, const QString& chosen,
+                                   int* start, int* end)
+{
+    cursor = qBound(0, cursor, int(text.size()));
+    const QString before = text.left(cursor);
+    const int word = cursor - int(unfinishedWord(before).size());
+    *start = word;
+    *end = cursor;
+    if (word < cursor) {
+        while (*end < text.size() && isWordChar(text.at(*end)))
+            ++*end;
+    }
+    // "I feel" is part of "I feel sad", so it must not be there twice
+    for (int from = qMax(0, cursor - int(chosen.size())); from < word; ++from) {
+        if ((from == 0 || !isWordChar(text.at(from - 1)))
+            && chosen.startsWith(before.mid(from), Qt::CaseInsensitive)) {
+            *start = from;
+            break;
+        }
+    }
+}
+
+// Remembers words that have capitals in the middle of a sentence, such as names and "I"
+void AACPredictionEngine::noteWriting(const QString& text)
+{
+    const QString cleaned = normalizePunctuation(text);
+    const QStringList words = cleaned.split(QRegularExpression("\\s+"), Qt::SkipEmptyParts);
+    if (text == text.toUpper())
+        return; // everything has capitals, so they mean nothing
+    for (int i = 1; i < words.size(); ++i) {
+        const QString& word = words.at(i);
+        if (QStringLiteral(".!?").contains(words.at(i - 1)))
+            continue;
+        const std::string key = word.toLower().toStdString();
+        if (word.toLower() != word)
+            m_written[key] = word.toStdString();
+        else
+            m_written.erase(key);
+    }
 }
 
 // -------------------------
@@ -666,137 +786,111 @@ std::vector<std::string> AACPredictionEngine::Predict(const std::string& prefix,
     // Semantic decay
     decaySemanticIfNeeded();
 
-    // Stage 7: phrase-level suggestions (includes symbol phrases)
-    auto phraseRes = phraseSuggestions(prefix, maxSuggestions);
-    for (auto& p : phraseRes)
-        result.push_back(p);
-    if ((int)result.size() >= maxSuggestions) {
-        if (!result.empty())
-            m_lastTopPrediction = result.front();
-        m_lastStable = result;
-        return result;
+    // Punctuation-aware context: the word being written, and the words before it
+    const QString text = QString::fromStdString(prefix);
+    const QString typed = unfinishedWord(text);
+    const QString before = text.left(text.size() - typed.size());
+    const std::string partial = typed.toLower().toStdString();
+
+    const QStringList parts = normalizePunctuation(before).split(QRegularExpression("\\s+"),
+                                                                 Qt::SkipEmptyParts);
+    Context ctx = buildContext(parts);
+    for (qsizetype i = before.size(); i > 0 && before.at(i - 1).isSpace(); --i) {
+        if (before.at(i - 1) == '\n')
+            ctx.sentenceStart = true;
     }
 
-    if (prefix.empty()) {
-        // No context: top unigrams
-        std::vector<std::pair<std::string,int>> uni(m_unigram.begin(), m_unigram.end());
-        std::sort(uni.begin(), uni.end(),
-                  [](auto& a, auto& b){ return a.second > b.second; });
-
-        for (auto& u : uni) {
-            result.push_back(u.first);
+    const auto addTo = [&result, maxSuggestions](const std::string& words) {
+        const QString wanted = QString::fromStdString(words);
+        const bool there = std::any_of(result.begin(), result.end(), [&wanted](const std::string& other) {
+            return QString::fromStdString(other).compare(wanted, Qt::CaseInsensitive) == 0;
+        });
+        if (!there && (int)result.size() < maxSuggestions)
+            result.push_back(words);
+    };
+    // While a word is being written, only words that go on from it
+    const auto fits = [&partial](const std::string& word) {
+        if (word.size() <= partial.size() || word.compare(0, partial.size(), partial) != 0)
+            return false;
+        const QString letters = QString::fromStdString(word);
+        return std::any_of(letters.begin(), letters.end(), [](QChar c) { return !c.isPunct() && !c.isSpace(); });
+    };
+    // The likeliest first, and always in the same order when they are as likely
+    const auto addBest = [&](const std::unordered_map<std::string, int>& words, bool scored) {
+        struct Candidate { float score; int count; std::string word; };
+        std::vector<Candidate> candidates;
+        for (const auto& kv : words) {
+            if (fits(kv.first))
+                candidates.push_back({ scored ? scoreCandidate(ctx, kv.first) : 0.0f, kv.second, kv.first });
+        }
+        std::sort(candidates.begin(), candidates.end(), [](const Candidate& a, const Candidate& b) {
+            if (a.score != b.score)
+                return a.score > b.score;
+            return a.count != b.count ? a.count > b.count : a.word < b.word;
+        });
+        for (const auto& c : candidates) {
             if ((int)result.size() >= maxSuggestions)
                 break;
+            addTo(c.word);
         }
-        if (!result.empty())
-            m_lastTopPrediction = result.front();
-        m_lastStable = result;
-        return result;
-    }
+    };
 
-    // Punctuation-aware context
-    QString qPrefix = QString::fromStdString(prefix);
-    QString cleaned = normalizePunctuation(qPrefix);
-
-    QStringList parts = cleaned.split(QRegularExpression("\\s+"),
-                                      Qt::SkipEmptyParts);
-
-    Context ctx = buildContext(parts);
+    // Stage 7: phrase-level suggestions (includes symbol phrases). Phrases first, because
+    // several words for one press is less work, but they leave room for words.
+    const auto phrases = phraseSuggestions(prefix, maxSuggestions);
+    const size_t phrasesFirst = size_t(maxSuggestions + 1) / 2;
+    for (size_t i = 0; i < phrases.size() && i < phrasesFirst; ++i)
+        addTo(phrases[i]);
 
     // Stage 8: Trigram context
     if (!ctx.prevWord.empty() && !ctx.lastWord.empty()) {
         auto it1 = m_trigram.find(ctx.prevWord);
         if (it1 != m_trigram.end()) {
             auto it2 = it1->second.find(ctx.lastWord);
-            if (it2 != it1->second.end()) {
-                std::vector<std::pair<std::string,int>> triCandidates(
-                    it2->second.begin(), it2->second.end());
-
-                std::sort(triCandidates.begin(), triCandidates.end(),
-                          [](auto& a, auto& b){ return a.second > b.second; });
-
-                for (auto& c : triCandidates) {
-                    if (std::find(result.begin(), result.end(), c.first) == result.end()) {
-                        result.push_back(c.first);
-                        if ((int)result.size() >= maxSuggestions)
-                            break;
-                    }
-                }
-            }
-        }
-
-        if ((int)result.size() >= maxSuggestions) {
-            if (!result.empty())
-                m_lastTopPrediction = result.front();
-            m_lastStable = result;
-            return result;
+            if (it2 != it1->second.end())
+                addBest(it2->second, false);
         }
     }
 
     // 1) Bigram context
     if (!ctx.lastWord.empty()) {
         auto itBig = m_bigram.find(ctx.lastWord);
-        if (itBig != m_bigram.end()) {
-            std::vector<std::pair<std::string,int>> candidates(
-                itBig->second.begin(), itBig->second.end());
-
-            std::sort(candidates.begin(), candidates.end(),
-                      [](auto& a, auto& b){ return a.second > b.second; });
-
-            for (auto& c : candidates) {
-                if (std::find(result.begin(), result.end(), c.first) == result.end()) {
-                    result.push_back(c.first);
-                    if ((int)result.size() >= maxSuggestions)
-                        break;
-                }
-            }
-        }
+        if (itBig != m_bigram.end())
+            addBest(itBig->second, false);
     }
 
-    // 2) Personal dictionary + fuzzy matching
-    if (!ctx.lastWord.empty() && (int)result.size() < maxSuggestions) {
+    // 2) Fill with top unigrams (scored)
+    if ((int)result.size() < maxSuggestions)
+        addBest(m_unigram, true);
+
+    // 3) Personal dictionary + fuzzy matching, for a word with a mistake in it
+    if (!partial.empty() && (int)result.size() < maxSuggestions) {
+        std::vector<std::string> close;
         for (const auto& w : m_customWords) {
-            if (fuzzyCloseEnough(ctx.lastWord, w)) {
-                if (std::find(result.begin(), result.end(), w) == result.end()) {
-                    result.push_back(w);
-                    if ((int)result.size() >= maxSuggestions)
-                        break;
-                }
-            }
+            if (w != partial && fuzzyCloseEnough(partial, w))
+                close.push_back(w);
         }
+        std::sort(close.begin(), close.end());
+        for (const auto& w : close)
+            addTo(w);
     }
 
-    // 3) Fill with top unigrams (scored)
-    if ((int)result.size() < maxSuggestions) {
-        std::vector<std::pair<std::string,int>> uni(m_unigram.begin(), m_unigram.end());
-        std::sort(uni.begin(), uni.end(),
-                  [this, &ctx](auto& a, auto& b){
-                      float sa = scoreCandidate(ctx, a.first);
-                      float sb = scoreCandidate(ctx, b.first);
-                      if (sa == sb)
-                          return a.second > b.second;
-                      return sa > sb;
-                  });
+    // The phrases there was no room for earlier
+    for (const auto& phrase : phrases)
+        addTo(phrase);
 
-        for (auto& u : uni) {
-            if (std::find(result.begin(), result.end(), u.first) == result.end()) {
-                result.push_back(u.first);
-                if ((int)result.size() >= maxSuggestions)
-                    break;
-            }
-        }
+    // Stage 9: Capitalize at sentence start, and where the person did
+    const bool capital = ctx.sentenceStart || (!typed.isEmpty() && typed.at(0).isUpper());
+    for (auto& s : result) {
+        const auto written = m_written.find(s);
+        QString shown = QString::fromStdString(written != m_written.end() ? written->second : s);
+        if (capital && !shown.isEmpty())
+            shown[0] = shown.at(0).toUpper();
+        s = shown.toStdString();
     }
 
-    // Stage 9: Capitalize at sentence start
-    if (ctx.sentenceStart) {
-        for (auto& s : result) {
-            if (!s.empty())
-                s[0] = static_cast<char>(std::toupper(static_cast<unsigned char>(s[0])));
-        }
-    }
-
-    // Stage 19: stability layer
-    if (!m_lastStable.empty()) {
+    // Stage 19: stability layer. A word being written needs the words that go on from it.
+    if (partial.empty() && !semanticActive() && !m_lastStable.empty()) {
         int overlap = 0;
         for (const auto& s : result) {
             if (std::find(m_lastStable.begin(), m_lastStable.end(), s) != m_lastStable.end())
@@ -819,15 +913,35 @@ std::vector<std::string> AACPredictionEngine::Predict(const std::string& prefix,
 }
 
 // -------------------------
+// Moving around
+// -------------------------
+
+// Words that change under AACFocus are not said over the name of a screen, or over help
+void AACPredictionEngine::suspendForNavigation()
+{
+    m_navigating.start();
+}
+
+bool AACPredictionEngine::isSuspended() const
+{
+    return m_navigating.isValid() && m_navigating.elapsed() < 1500;
+}
+
+// -------------------------
 // Stage 12: confidence API
 // -------------------------
+
+static std::string lowered(const std::string& word)
+{
+    return QString::fromStdString(word).trimmed().toLower().toStdString();
+}
 
 float AACPredictionEngine::confidenceFor(const std::string& token) const
 {
     if (token.empty())
         return 0.0f;
 
-    auto it = m_unigram.find(token);
+    auto it = m_unigram.find(lowered(token));
     if (it == m_unigram.end())
         return 0.0f;
 
@@ -849,10 +963,12 @@ float AACPredictionEngine::confidenceFor(const std::string& token) const
 // Stage 13: positive reinforcement
 // -------------------------
 
-void AACPredictionEngine::reinforceChoice(const std::string& prev,
-                                          const std::string& chosen)
+void AACPredictionEngine::reinforceChoice(const std::string& before,
+                                          const std::string& shownWord)
 {
-    if (chosen.empty())
+    const std::string prev = lowered(before);
+    const std::string chosen = lowered(shownWord);
+    if (chosen.empty() || chosen.find(' ') != std::string::npos) // phrases have their own memory
         return;
 
     m_unigram[chosen] += 3;
@@ -875,10 +991,8 @@ void AACPredictionEngine::reinforceChoice(const std::string& prev,
 void AACPredictionEngine::applyPenalty(const std::string& token, float basePenalty)
 {
     int inc = static_cast<int>(std::ceil(basePenalty));
-    m_negativeCount[token] += inc;
-
-    if (m_negativeCount[token] > 50)
-        m_negativeCount[token] = 50;
+    int& count = m_negativeCount[lowered(token)];
+    count = std::min(count + inc, 50);
 }
 
 void AACPredictionEngine::penalizeIgnored(const std::string& prev,
@@ -890,8 +1004,9 @@ void AACPredictionEngine::penalizeIgnored(const std::string& prev,
     if (actualTyped.empty())
         return;
 
-    bool actualWasShown =
-        std::find(shown.begin(), shown.end(), actualTyped) != shown.end();
+    bool actualWasShown = std::any_of(shown.begin(), shown.end(), [&actualTyped](const std::string& s) {
+        return lowered(s) == lowered(actualTyped);
+    });
 
     if (!actualWasShown) {
         for (const auto& s : shown)
@@ -899,12 +1014,14 @@ void AACPredictionEngine::penalizeIgnored(const std::string& prev,
     }
 }
 
-void AACPredictionEngine::onUserSelected(const std::string& prev,
-                                         const std::string& chosen,
+void AACPredictionEngine::onUserSelected(const std::string& before,
+                                         const std::string& shownWord,
                                          const std::vector<std::string>& shown)
 {
     bool wasShown =
-        std::find(shown.begin(), shown.end(), chosen) != shown.end();
+        std::find(shown.begin(), shown.end(), shownWord) != shown.end();
+    const std::string prev = lowered(before);
+    const std::string chosen = lowered(shownWord);
 
     if (wasShown) {
         m_positiveCount[chosen] += 1;
@@ -1122,7 +1239,7 @@ bool AACPredictionEngine::loadFromFile(const QString& path)
             if (idx <= 0)
                 continue;
             QString tag = line.left(idx).trimmed().toLower();
-            QString phrase = line.mid(idx + 1).trimmed().toLower();
+            QString phrase = line.mid(idx + 1).trimmed();
             if (tag.isEmpty() || phrase.isEmpty())
                 continue;
 
@@ -1175,7 +1292,7 @@ bool AACPredictionEngine::loadFromFile(const QString& path)
 
             std::string key = phrase.toLower().toStdString();
             PhraseEntry e;
-            e.phrase = key;
+            e.phrase = phrase.toStdString();
             e.count = count;
             e.recencyTick = rec;
             m_phrases[key] = e;

@@ -69,7 +69,12 @@ void AACPagedArea::arrangeRow(QBoxLayout* row)
 
 int AACPagedArea::roomForOne() const
 {
-    return height() - qMax(KeyHeight, qMax(m_up->sizeHint().height(), m_down->sizeHint().height()));
+    return height() - heightOfMovers();
+}
+
+int AACPagedArea::heightOfMovers() const
+{
+    return qMax(KeyHeight, qMax(m_up->sizeHint().height(), m_down->sizeHint().height()));
 }
 
 void AACPagedArea::fillWith(QWidget* control)

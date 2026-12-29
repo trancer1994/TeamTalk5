@@ -100,6 +100,14 @@ static void writeServers(const QString& name, const QList<ServerInfo>& servers)
         o["tcpPort"]       = s.tcpPort;
         o["udpPort"]       = s.udpPort;
         o["encrypted"]     = s.encrypted;
+        if (!s.certificates.isEmpty()) {
+            o["certificates"] = QJsonObject{
+                {"authority", s.certificates.authority},
+                {"client", s.certificates.client},
+                {"clientKey", s.certificates.clientKey},
+                {"checkServer", s.certificates.checkServer}
+            };
+        }
         o["username"]      = s.username;
         o["password"]      = s.password;
         o["nickname"]      = s.nickname;
@@ -127,6 +135,9 @@ static QList<ServerInfo> readServers(const QString& name, ServerSource source)
         s.tcpPort       = o["tcpPort"].toInt(s.tcpPort);
         s.udpPort       = o["udpPort"].toInt(s.udpPort);
         s.encrypted     = o["encrypted"].toBool();
+        const QJsonObject certificates = o["certificates"].toObject();
+        s.certificates = {certificates["authority"].toString(), certificates["client"].toString(),
+                          certificates["clientKey"].toString(), certificates["checkServer"].toBool()};
         s.username      = o["username"].toString();
         s.password      = o["password"].toString();
         s.nickname      = o["nickname"].toString();

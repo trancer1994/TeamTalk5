@@ -13,9 +13,6 @@ const QString SpeakersKey = QStringLiteral("aac/sound/speakers");
 // AudioConfig.nGainLevel is from 0 to this
 constexpr float ChannelVolumeMax = 32000.f;
 
-QString text(const wchar_t* s) { return QString::fromWCharArray(s); }
-QString text(const char* s) { return QString::fromUtf8(s); }
-
 bool usable(const SoundDevice& device, bool input)
 {
     return device.nDeviceID != TT_SOUNDDEVICE_ID_TEAMTALK_VIRTUAL &&
@@ -46,13 +43,13 @@ AACSoundDevices::AACSoundDevices(TTInstance* tt)
 
 QString AACSoundDevices::nameOf(const SoundDevice& device)
 {
-    return text(device.szDeviceName);
+    return AACTeamTalk::fromText(device.szDeviceName);
 }
 
 QString AACSoundDevices::idOf(const SoundDevice& device)
 {
     // Some Linux sound systems have no id
-    const QString id = text(device.szDeviceID);
+    const QString id = AACTeamTalk::fromText(device.szDeviceID);
     return id.isEmpty() ? nameOf(device) : id;
 }
 

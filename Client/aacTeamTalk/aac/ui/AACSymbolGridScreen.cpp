@@ -222,6 +222,7 @@ void AACSymbolGridScreen::rebuildGrid()
         btn->installEventFilter(this); // for dwell
         m_buttons.append(btn);
     }
+    setSemanticHighlight(m_semanticTag);
     m_columns = 0; // the new ones need places
     placeSymbols();
     onHighContrastChanged(m_aac->highContrastEnabled());
@@ -473,6 +474,19 @@ void AACSymbolGridScreen::onHighContrastChanged(bool enabled)
         b->setHighlighted(AACFocusManager::hasFocus(b));
     }
 }
+// Marks the symbols that mean the same as what is being written. Nothing changes in
+// fatigue mode, where there should be less to look at.
+void AACSymbolGridScreen::setSemanticHighlight(const QString& tag)
+{
+    m_semanticTag = tag;
+    const auto* engine = m_aac ? m_aac->predictionEngine() : nullptr;
+    const bool on = engine && !tag.isEmpty() && !m_aac->modes().fatigueMode;
+    // The same colours as AACLayoutEngine
+    const QColor color(tag.startsWith("emotion_") ? "#ff4080" : tag.startsWith("need_") ? "#ffb000" : "#ff8800");
+    for (AACSymbolButton* symbol : std::as_const(m_buttons))
+        symbol->setSemanticHighlighted(on && engine->semanticTagForToken(symbol->text()) == tag, color);
+}
+
 void AACSymbolGridScreen::onSymbolClicked(const QString& label)
 {
     emit symbolActivated(label);

@@ -3,6 +3,8 @@
 #include "AACFocusManager.h"
 #include "AACKeyButton.h"
 #include "AACPagedArea.h"
+#include "AACPredictionEngine.h"
+#include "AACPredictiveStrip.h"
 #include "AACFramework.h"
 #include "AACInputController.h"
 #include "AACEarconRouter.h"
@@ -122,27 +124,7 @@ static QChar punctuationForSymbol(const QString& sym)
 }
 static QString semanticTagForSymbol(const QString& item)
 {
-    if (item == "🙂") return "emotion_happy";
-    if (item == "😢") return "emotion_sad";
-    if (item == "😡") return "emotion_angry";
-    if (item == "😱") return "emotion_scared";
-
-    if (item == "👍") return "yes";
-    if (item == "👎") return "no";
-    if (item == "❤️") return "love";
-    if (item == "❓") return "question";
-
-    if (item == "💧") return "need_water";
-    if (item == "🍽️") return "need_food";
-    if (item == "🛏️") return "need_rest";
-    if (item == "🆘") return "need_help";
-
-    if (item == "👋") return "hello";
-    if (item == "🙏") return "please";
-    if (item == "🙇") return "sorry";
-    if (item == "🤝") return "thank_you";
-
-    return QString();
+    return AACPredictionEngine::semanticTagForSymbol(item);
 }
 
 // What a symbol means, in words. Voices often say nothing useful for the symbol itself.
@@ -190,32 +172,6 @@ static QString helpForEditingKey(const QString& item)
     return QString();
 }
 
-static QString symbolForSemanticTag(const QString& tag)
-{
-    const QString t = tag.toLower();
-
-    if (t == "emotion_happy")  return "🙂";
-    if (t == "emotion_sad")    return "😢";
-    if (t == "emotion_angry")  return "😡";
-    if (t == "emotion_scared") return "😱";
-
-    if (t == "yes")      return "👍";
-    if (t == "no")       return "👎";
-    if (t == "love")     return "❤️";
-    if (t == "question") return "❓";
-
-    if (t == "need_water") return "💧";
-    if (t == "need_food")  return "🍽️";
-    if (t == "need_rest")  return "🛏️";
-    if (t == "need_help")  return "🆘";
-
-    if (t == "hello")      return "👋";
-    if (t == "please")     return "🙏";
-    if (t == "sorry")      return "🙇";
-    if (t == "thank_you")  return "🤝";
-
-    return QString();
-}
 // =====================================================
 //  Popup builder using AACKeyButton (with base char)
 // =====================================================
@@ -320,8 +276,13 @@ AACKeyboardScreen::AACKeyboardScreen(AACAccessibilityManager* accessibility,
 connect(m_inputController, &AACInputController::activationRequested,
         this, [this](AACKeyButton* btn) {
             const QString text = btn->text();
-            if (!handleEditingButton(text))
-                handleKeyButtonActivated(text);
+            if (handleEditingButton(text))
+                return;
+            handleKeyButtonActivated(text);
+            // After the symbol is in the message, because moving the cursor ends the last meaning
+            const QString tag = semanticTagForSymbol(text);
+            if (!tag.isEmpty())
+                emit symbolSemantic(tag);
         });
 }
 
@@ -485,6 +446,10 @@ m_predictiveStrip->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Preferred)
 
 connect(m_predictiveStrip, &PredictiveStrip::suggestionChosen,
         this, &AACKeyboardScreen::predictionChosen);
+connect(m_predictiveStrip, &PredictiveStrip::suggestionsChanged,
+        this, &AACKeyboardScreen::shareLayout);
+connect(m_accessibility, &AACAccessibilityManager::predictionEnabledChanged,
+        this, &AACKeyboardScreen::applyLargeTargets, Qt::QueuedConnection); // a line more or less
 
 AAC::setElementHelp(m_lettersModeButton, tr("Switch to letters"));
 AAC::setElementHelp(m_numbersModeButton, tr("Switch to numbers"));
@@ -659,6 +624,11 @@ void AACKeyboardScreen::rebuildKeyboard()
 // Scanning goes by the lines on the screen, so it needs them again every time they change
 void AACKeyboardScreen::shareLayout()
 {
+    if (!isVisible()) {
+        m_shareWhenShown = true; // another screen is being scanned
+        return;
+    }
+    m_shareWhenShown = false;
     m_inputController->setKeyboardLayout(m_keyboardGrid);
     m_accessibility->setKeyboardScanningLayout(m_inputController->extractLayoutVector(m_keyboardGrid));
     m_accessibility->focusManager()->controlsChanged();
@@ -692,7 +662,8 @@ bool AACKeyboardScreen::Plan::operator==(const Plan& o) const
 {
     return modes == o.modes && symbols == o.symbols && control == o.control && keys == o.keys
         && spans == o.spans && columns == o.columns && gap == o.gap && margin == o.margin
-        && keyHeight == o.keyHeight && predictionsBelow == o.predictionsBelow;
+        && keyHeight == o.keyHeight && predictionsBelow == o.predictionsBelow && predictions == o.predictions
+        && predictionsWithLetters == o.predictionsWithLetters;
 }
 
 // In high contrast aac-highcontrast.qss sizes the keys. Without it, a key that has to be
@@ -816,6 +787,7 @@ AACKeyboardScreen::Plan AACKeyboardScreen::planFor(QSize display) const
         };
 
         // Beside the page keys when there is room for words
+        plan.predictions = m_predictiveStrip->isWanted();
         plan.predictionsBelow = display.width() < 600;
         const Line modes{m_lettersModeButton, m_numbersModeButton, m_symbolsModeButton, m_gridModeButton};
         plan.modes = widthOf(modes) <= room ? QVector<Line>{modes} : QVector<Line>{modes.mid(0, 2), modes.mid(2)};
@@ -843,15 +815,28 @@ AACKeyboardScreen::Plan AACKeyboardScreen::planFor(QSize display) const
             plan.columns = columns;
             if (!planKeys(plan, display.width(), narrow) && (found || !narrow || columns != choices.last()))
                 continue;
-            if (plan.lines() * lineHeight + 8 <= display.height())
+            if (plan.lines() * lineHeight + 8 <= display.height()) {
+                plan.predictionsWithLetters = plan.predictions && plan.predictionsBelow;
                 return plan;
+            }
             if (!found || plan.lines() < best.lines())
                 best = plan;
             found = true;
         }
     }
 
-    // On screenfuls: the keys for typing fill theirs, if they fit on one
+    // On screenfuls: suggestions are above the letters, unless that would push Space and Enter,
+    // which are on the first line after the letters, off a screenful they fit on. Those are
+    // needed more often.
+    if (best.predictions) {
+        const int lineHeight = m_highContrast ? m_spaceButton->sizeHint().height() : AACPagedArea::KeyHeight + 4;
+        const int room = (display.height() - m_area->heightOfMovers()) / lineHeight;
+        const int together = best.typingLines() <= room ? best.typingLines() : int(best.keys.size()) + 1;
+        best.predictionsWithLetters = together != room;
+        best.predictionsBelow = best.predictionsBelow || best.predictionsWithLetters;
+    }
+
+    // The keys for typing fill their screenful, if they fit on one
     if (!m_highContrast) {
         const int most = qMax(best.typingLines(), best.lines() - best.typingLines());
         best.keyHeight = qMax(int(AACPagedArea::KeyHeight), (display.height() - AACPagedArea::KeyHeight - 8) / most - 4);
@@ -890,11 +875,15 @@ void AACKeyboardScreen::arrangeRows()
     QWidget* predictions = findChild<QWidget*>("predictiveStrip"); // sizes its own words
     QVector<Line> top = plan.modes;
     m_topRowSpacer->setVisible(!plan.predictionsBelow);
-    if (plan.predictionsBelow)
+    m_keyboardLayout->removeWidget(predictions);
+    if (plan.predictionsWithLetters)
+        m_keyboardLayout->insertWidget(0, predictions);
+    else if (plan.predictionsBelow)
         top << Line{predictions};
     else
         top.last() << m_topRowSpacer << predictions;
     placeLines(m_topRowLayout, top, plan.gap, predictions);
+    predictions->setVisible(plan.predictions); // now, so the letters move only once
     placeLines(m_curatedStripLayout, plan.symbols, plan.gap, nullptr);
     placeLines(m_controlRowLayout, plan.control, plan.gap, m_spaceButton);
     for (QVBoxLayout* part : {m_topRowLayout, m_curatedStripLayout, m_controlRowLayout})
@@ -956,6 +945,13 @@ bool AACKeyboardScreen::eventFilter(QObject* watched, QEvent* e)
     if (e->type() == QEvent::LayoutRequest && watched == m_mainLayout->parentWidget())
         arrangeRows(); // words can have a new size
     return QWidget::eventFilter(watched, e);
+}
+
+void AACKeyboardScreen::showEvent(QShowEvent* e)
+{
+    QWidget::showEvent(e);
+    if (m_shareWhenShown)
+        shareLayout();
 }
 
 void AACKeyboardScreen::resizeEvent(QResizeEvent* e)
@@ -1108,7 +1104,7 @@ void AACKeyboardScreen::updateCursorContext(int cursorPosition, const QString& t
     m_currentText = text;
 
     if (m_predictiveStrip)
-        m_predictiveStrip->setContext(currentTokenAtCursor());
+        m_predictiveStrip->setContext(text.left(cursorPosition));
 }
 
 void AACKeyboardScreen::applyVisualSettings()
@@ -1460,12 +1456,8 @@ void AACKeyboardScreen::replaceTokenAtCursor(const QString& replacement)
     int start = m_cursorPosition;
     int end   = m_cursorPosition;
 
-    // Find token boundaries
-    while (start > 0 && !m_currentText.at(start - 1).isSpace())
-        --start;
-
-    while (end < m_currentText.size() && !m_currentText.at(end).isSpace())
-        ++end;
+    // Only the word or phrase being written, never a full stop or symbol before it
+    AACPredictionEngine::placeFor(m_currentText, m_cursorPosition, replacement, &start, &end);
 
     QString before = m_currentText.left(start);
     QString after  = m_currentText.mid(end);
@@ -1490,7 +1482,8 @@ void AACKeyboardScreen::replaceTokenAtCursor(const QString& replacement)
     }
 
     // --- 3. CURSOR-AWARE SPACING ---
-    const bool beforeHasSpace = !before.isEmpty() && before.endsWith(' ');
+    const bool beforeHasSpace = !before.isEmpty()
+        && (before.endsWith(' ') || QStringLiteral("([{\"'").contains(before.back()));
     const bool afterHasSpace  = !after.isEmpty() && after.startsWith(' ');
 
     QString newText = before;

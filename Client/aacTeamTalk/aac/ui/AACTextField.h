@@ -70,6 +70,8 @@ public:
     // Editing. Each call is one change, announced once and undone in one go.
     void insertText(const QString& text);
     void replaceText(int start, int end, const QString& with);
+    // For the AAC keyboard, which works out the whole text for a prediction. It says nothing.
+    void changeText(const QString& text, int cursor);
     void deleteLeft();
     // Deletes the sentence the cursor is in, and nothing else. False if there is no sentence.
     bool deleteSentence();

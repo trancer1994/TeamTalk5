@@ -762,6 +762,16 @@ void AACInputController::setSwitchControlEnabled(bool enabled)
     m_core.setSwitchControlEnabled(enabled);
 }
 
+// A key's own dwell time, in step with what the person's dwell time has become
+int AACInputController::dwellFor(QWidget* w, int dwellMs) const
+{
+    const auto* key = qobject_cast<AACKeyButton*>(w);
+    if (!key || key->dwellOverrideMs() <= 0 || modes().dwellTimeMs <= 0)
+        return dwellMs;
+    return qMax(qMin(dwellMs, m_core.scanProfile.minDwellMs),
+                int(qint64(dwellMs) * key->dwellOverrideMs() / modes().dwellTimeMs));
+}
+
 //
 // Timer slots
 //
@@ -809,7 +819,7 @@ void AACInputController::onDwellTimeout()
         case AACInputController::Core::SemanticGroup::Symbol:
             // Prediction items → fast dwell
             if (d.tag == "prediction_word")
-                dwellMs -= 150;
+                dwellMs = dwellFor(nodeToWidget(node), dwellMs);
             break;
 
         case AACInputController::Core::SemanticGroup::Social:
@@ -1076,7 +1086,7 @@ bool AACInputController::dwellLeft()
 // A control that is not on the keyboard, such as a slider or a button on another screen
 void AACInputController::dwellOutsideLayout()
 {
-    int dwellMs = m_core.dwellTimeMs;
+    int dwellMs = dwellFor(m_dwellTarget, m_core.dwellTimeMs);
     if (modes().fatigueMode)
         dwellMs = qMax(600, int(dwellMs * 1.35));
     dwellMs = qBound(300, dwellMs, 2000);

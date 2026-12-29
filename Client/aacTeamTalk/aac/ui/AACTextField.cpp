@@ -466,6 +466,12 @@ void AACTextField::replaceText(int start, int end, const QString& with)
     change(start, end, with, Said::Everything);
 }
 
+void AACTextField::changeText(const QString& text, int cursor)
+{
+    change(0, int(m_text.size()), text, Said::Nothing);
+    setCursorPosition(cursor);
+}
+
 void AACTextField::deleteLeft()
 {
     if (selectionStart() >= 0)

@@ -44,6 +44,8 @@ public:
     void showPart(int part);
     // How tall one control can be and still be seen whole when Up and Down are there
     int roomForOne() const;
+    // How tall Up and Down are, when they are there
+    int heightOfMovers() const;
     // For a screen that has just moved its controls, so nothing overlaps on the way
     void arrange();
 

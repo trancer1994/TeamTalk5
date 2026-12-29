@@ -56,6 +56,9 @@ void setSemanticPulse(bool on) { m_semanticPulse = on; update(); }
     bool isDeepWell() const { return m_deepWell; }
 
     void setDwellProgress(float p);
+    // For a key that needs less or more dwell than the setting, such as a short prediction
+    void setDwellOverrideMs(int ms) { m_dwellOverrideMs = ms; }
+    int dwellOverrideMs() const { return m_dwellOverrideMs; } // 0 for the setting
 
     // The one way to press this button. AACFocus, switches, dwell and screen readers call it,
     // and the mouse and touch end up in the same place.
@@ -138,4 +141,5 @@ bool m_semanticPulse = false;
     bool m_deepWell = false;
 
     float m_dwellProgress = 0.0f;
+    int m_dwellOverrideMs = 0;
 };

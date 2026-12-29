@@ -31,6 +31,9 @@ public:
     // From a topic back to the topics
     bool goBack() override;
 
+public slots:
+    void setSemanticHighlight(const QString& tag);
+
 signals:
     void symbolActivated(const QString& label);
     void keyboardRequested();
@@ -78,6 +81,7 @@ private:
     AACKeyButton* m_deleteKey = nullptr;
     AACKeyButton* m_backKey = nullptr;
     QString m_topic;    // the category of the open topic, or empty
+    QString m_semanticTag; // the meaning of what is being written
     QString m_landOn;   // the topic AACFocus goes back to
     bool m_moveFocus = false;
     QHBoxLayout* m_writingRow = nullptr;

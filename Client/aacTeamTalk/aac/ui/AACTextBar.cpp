@@ -1,5 +1,6 @@
 #include "AACTextBar.h"
 #include "AACKeyButton.h"
+#include "AACPredictionEngine.h"
 #include "AACTextField.h"
 #include "AACToggle.h"
 #include "AACFramework.h" // for AACAccessibilityManager, AACSpeechEngine, AACMessageHistory

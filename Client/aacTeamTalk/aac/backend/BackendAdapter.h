@@ -10,9 +10,10 @@
 #include <memory>
 
 #include "aac/models/AACMessage.h"
+#include "aac/models/serverroute.h"
 #include "AACSoundDevices.h"
 #include "BackendEvents.h"
-#include "common.h"         // TeamTalk types
+#include "AACTeamTalk.h"
 #include "AACFramework.h"   // Needed for feedback + accessibility
 
 class BackendAdapter : public QObject {
@@ -27,7 +28,8 @@ public:
     // Connection
     void connectToServer(const QString& host, int port,
                          const QString& username = QString(),
-                         const QString& password = QString());
+                         const QString& password = QString(),
+                         const ServerRoute& route = ServerRoute());
     // The last server which let us in, not one that was only tried
     void reconnectLastServer();
     // The same, for StateMachine. What goes wrong is only said if trying again cannot help.
@@ -198,12 +200,15 @@ private:
         int     port = 0;
         QString username;
         QString password;
+        ServerRoute route;
     };
     Login m_login;          // the server being used or tried
     bool m_connectionLost = false;
     bool m_worthRetrying = false;
     bool m_quietly = false;
     void startConnecting(const Login& login);
+    // Before connecting to an encrypted server. False if its certificates cannot be used.
+    bool prepareEncryption(const ServerCertificates& certificates);
     Login lastLogin() const; // without a host if there is none
 
     // Commands the server has not answered yet, by TeamTalk command

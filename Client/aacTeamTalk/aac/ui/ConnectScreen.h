@@ -1,11 +1,13 @@
 #pragma once
 #include "AACScreenBase.h"
+#include "aac/models/serverroute.h"
 
 struct ConnectDetails {
     QString host;
     quint16 port;
     QString username;
     QString password;
+    ServerRoute route;
 };
 
 enum class ConnectMode {
@@ -18,6 +20,7 @@ enum class ConnectMode {
 class AACPagedArea;
 class AACTextField;
 class AACKeyButton;
+class AACToggle;
 class QLabel;
 
 // The one screen for connecting. Servers are found on AACServerDiscoveryScreen, and come
@@ -46,7 +49,8 @@ public:
     // A server that was chosen or found, ready to connect. Without a host it clears the screen.
     void configureForMetadata(const QString& serverName, const QString& host,
                               const QString& port, bool accountBased,
-                              const QString& username = QString(), const QString& password = QString());
+                              const QString& username = QString(), const QString& password = QString(),
+                              const ServerRoute& route = ServerRoute());
 
     // Shows and says the last server that let them in. False if there has not been one yet.
     bool configureForReconnect();
@@ -80,7 +84,10 @@ private:
     void showHeading();
     void placeOverlay();
     void showServer(const QString& name, const QString& host, const QString& port, bool accountBased,
-                    const QString& username = QString(), const QString& password = QString());
+                    const QString& username = QString(), const QString& password = QString(),
+                    const ServerRoute& route = ServerRoute());
+    void setRoute(const ServerRoute& route);
+    ServerRoute route() const;
     void showLogin(bool show);
     void go();
     void focusOn(QWidget* control);
@@ -92,6 +99,12 @@ private:
 
     QString m_serverName;
     bool m_keepAddress = false;
+
+    // What came with the address and port that were filled in. If the person changes those,
+    // it is another server, and only what m_encrypted shows is still used.
+    ServerRoute m_route;
+    QString m_routeHost;
+    QString m_routePort;
 
     AACPagedArea* m_area = nullptr;
     QLabel* m_heading = nullptr;
@@ -114,6 +127,7 @@ private:
 
     AACKeyButton* m_pasteBtn = nullptr;
     AACKeyButton* m_loginBtn = nullptr;
+    AACToggle* m_encrypted = nullptr;
     AACKeyButton* m_connectBtn = nullptr;
     AACKeyButton* m_reconnectBtn = nullptr;
     AACKeyButton* m_manualBtn = nullptr;

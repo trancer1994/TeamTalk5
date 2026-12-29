@@ -64,8 +64,6 @@ predContainer->setFocusPolicy(Qt::NoFocus);
 auto* predLayout = new QVBoxLayout(predContainer);
 predLayout->setContentsMargins(0, 0, 0, 0);
 predLayout->addWidget(m_predictiveStrip);
-if (auto* suggestions = qobject_cast<QBoxLayout*>(m_predictiveStrip->layout()))
-    m_area->arrangeRow(suggestions);
 m_rootLayout->addWidget(predContainer);
 
 // --- Semantic context label (static, AAC‑safe) ---
@@ -217,11 +215,8 @@ connect(m_recorderButton, &AACKeyButton::keyActivated,
     connect(m_predictiveStrip, &PredictiveStrip::suggestionChosen,
             this, &AACMainScreen::onSuggestionChosen);
 
-    auto tellKeyboard = [this]() {
-        emit cursorContextChanged(m_textBar->cursorPosition(), m_textBar->text());
-    };
-    connect(m_textBar, &AACTextBar::textChanged, this, tellKeyboard);
-    connect(m_textBar, &AACTextBar::cursorMoved, this, tellKeyboard);
+    connect(m_textBar, &AACTextBar::textChanged, this, &AACMainScreen::tellCursorContext);
+    connect(m_textBar, &AACTextBar::cursorMoved, this, &AACMainScreen::tellCursorContext);
 
 connect(m_textBar, &AACTextBar::cursorMoved,
         this, &AACMainScreen::onCursorMoved);
@@ -530,36 +525,15 @@ void AACMainScreen::onTextChanged(const QString& text)
     int pos = m_textBar->cursorPosition();
     m_predictiveStrip->setContext(text.left(pos));
 
-if (m_aac && m_aac->predictionEngine()) {
-    auto* engine = m_aac->predictionEngine();
-
-QString prefix = text.left(pos);
-    QString lastWord = prefix.split(QRegularExpression("\\s")).last();
-
-engine->penalizeIgnored(
-    std::string(),
-        m_predictiveStrip->currentSuggestionList(),
-        lastWord.toStdString()
-    );
-}
-}
-static QString replaceCurrentWord(const QString &text, int cursorPos, const QString &replacement)
-{
-    if (cursorPos < 0 || cursorPos > text.size())
-        return text;
-
-    int start = cursorPos - 1;
-    while (start >= 0 && text.at(start).isLetterOrNumber())
-        --start;
-    ++start;
-
-    int end = cursorPos;
-    while (end < text.size() && text.at(end).isLetterOrNumber())
-        ++end;
-
-    QString out = text;
-    out.replace(start, end - start, replacement + " ");
-    return out;
+    // The suggestions were no use if a word has been finished that was not one of them
+    const bool added = text.size() == m_lengthBefore + 1;
+    m_lengthBefore = int(text.size());
+    if (added && pos > 1 && text.at(pos - 1).isSpace() && m_aac && m_aac->predictionEngine()) {
+        m_aac->predictionEngine()->penalizeIgnored(
+            std::string(),
+            m_predictiveStrip->currentSuggestionList(),
+            AACPredictionEngine::unfinishedWord(text.left(pos - 1)).toStdString());
+    }
 }
 QString AACMainScreen::currentTokenAtCursor() const
 {
@@ -578,33 +552,39 @@ QString AACMainScreen::currentTokenAtCursor() const
     return text.mid(start, end - start);
 }
 
+// The strip itself tells the prediction engine about it
 void AACMainScreen::onSuggestionChosen(const QString& word)
 {
     const QString text = m_textBar->text();
-    const int cursorPos = m_textBar->cursorPosition();
+    int start = 0;
+    int end = 0;
+    AACPredictionEngine::placeFor(text, m_textBar->cursorPosition(), word, &start, &end);
 
-    QString updated = replaceCurrentWord(text, cursorPos, word);
+    QString with = word;
+    if (start > 0 && start == end && !text.at(start - 1).isSpace()
+        && !QStringLiteral("([{\"'").contains(text.at(start - 1)))
+        with.prepend(' ');
+    if (end == text.size() || !(text.at(end).isSpace() || text.at(end).isPunct()))
+        with += ' ';
+    m_textBar->field()->replaceText(start, end, with); // also says it
+}
 
-    m_textBar->setText(updated);
-    m_textBar->setCursorPosition(updated.size());
+void AACMainScreen::tellCursorContext()
+{
+    emit cursorContextChanged(m_textBar->cursorPosition(), m_textBar->text());
+}
+
+void AACMainScreen::replaceMessage(const QString& text, int cursor)
+{
+    m_textBar->field()->changeText(text, cursor);
+}
+
+void AACMainScreen::sayPrediction(const QString& word)
+{
     m_aac->focusManager()->announceTyped(word);
     m_textBar->sayChosen(word);
-
-if (m_aac && m_aac->predictionEngine()) {
-    auto* engine = m_aac->predictionEngine();
-
-    // Previous word before replacement
-    QString prev = text.left(cursorPos).split(' ').last();
-
-    engine->reinforceChoice(prev.toStdString(),
-                            word.toStdString());
-
-    // Also tell the engine this was a chosen suggestion
-    engine->onUserSelected(prev.toStdString(),
-                           word.toStdString(),
-                           m_predictiveStrip->currentSuggestionList());
 }
-}
+
 void AACMainScreen::onCharacterTyped(const QString& text)
 {
     m_textBar->insertText(text);
@@ -838,7 +818,7 @@ void AACMainScreen::onSemanticContextChanged(const QString& tag)
     // 2. Update phrase suggestions immediately
     if (m_aac && m_aac->predictionEngine()) {
         auto* eng = m_aac->predictionEngine();
-        QString prefix = currentTokenAtCursor();
+        const QString prefix = m_textBar->text().left(m_textBar->cursorPosition());
         auto preds = eng->Predict(prefix.toStdString(), 5);
 
         QStringList out;
@@ -851,7 +831,7 @@ void AACMainScreen::onSemanticContextChanged(const QString& tag)
 
     // 3. Optional: static semantic indicator in UI
     if (!tag.isEmpty()) {
-        m_semanticLabel->setText(tr("Context: %1").arg(tag));
+        m_semanticLabel->setText(tr("Context: %1").arg(AACPredictionEngine::wordsForSemanticTag(tag)));
         m_semanticLabel->setVisible(true);
     } else {
         m_semanticLabel->setVisible(false);

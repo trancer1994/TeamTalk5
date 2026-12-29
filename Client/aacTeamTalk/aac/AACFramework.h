@@ -19,6 +19,7 @@
 
 #include "AACSpeechSound.h"
 #include "storage/aacstorage.h"
+#include "models/serverroute.h"
 #include "core/AACProfile.h"
 #include "core/AACProfileConfigTable.h"
 #include "core/AACSetupConfig.h"
@@ -253,6 +254,7 @@ QString lastHost() const                { return m_lastHost; }
 quint16 lastPort() const                { return m_lastPort; }
 QString lastUsername() const            { return m_lastUsername; }
 QString lastPassword() const            { return m_lastPassword; }
+const ServerRoute& lastRoute() const    { return m_lastRoute; }
 
 bool voiceOverDetected() const          { return m_voiceOverDetected; }
 bool switchControlDetected() const      { return m_switchControlDetected; }
@@ -261,6 +263,7 @@ bool switchControlDetected() const      { return m_switchControlDetected; }
     void setLastPort(quint16 p)            { m_lastPort = p; }
     void setLastUsername(const QString& u) { m_lastUsername = u; }
     void setLastPassword(const QString& p) { m_lastPassword = p; }
+    void setLastRoute(const ServerRoute& r) { m_lastRoute = r; }
     // The person has removed this server. If it is the last one they logged in to, there is
     // nothing to reconnect to any more, and its password is not kept.
     void forgetLastServer(const QString& host, quint16 port);
@@ -342,11 +345,13 @@ UserProfile m_userProfile;
     quint16 m_lastPort = 0;
     QString m_lastUsername;
     QString m_lastPassword;
+    ServerRoute m_lastRoute;
     struct LastServer {
         QString host;
         quint16 port = 0;
         QString username;
         QString password;
+        ServerRoute route;
     };
     LastServer m_forgottenServer; // only until the app closes
 

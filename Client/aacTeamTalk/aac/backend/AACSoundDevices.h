@@ -3,10 +3,7 @@
 #include <QList>
 #include <QString>
 
-#if defined(Q_OS_WIN32)
-#include <windows.h> // needed by TeamTalk.h
-#endif
-#include <TeamTalk.h>
+#include "AACTeamTalk.h"
 
 struct AACSoundDevice {
     QString id;     // stays the same when other devices come and go

@@ -5,6 +5,7 @@
 #include "AACKeyButton.h"
 #include "AACPagedArea.h"
 #include "AACTextField.h"
+#include "AACToggle.h"
 
 #include <QAccessible>
 #include <QGridLayout>
@@ -44,6 +45,11 @@ ConnectScreen::ConnectScreen(AACAccessibilityManager* aac, QWidget* parent)
     m_passEdit->setHidesText(true);
     m_loginBtn = new AACKeyButton(tr("Add a username and password"), aac, this);
     column->addWidget(m_loginBtn);
+    // Lists, links and join codes say this themselves. It is for an address that was typed.
+    m_encrypted = new AACToggle(aac, this);
+    m_encrypted->setObjectName("encryptedToggle");
+    m_encrypted->setText(tr("Encrypted server"));
+    column->addWidget(m_encrypted);
 
     // What went wrong, next to the buttons that try again
     m_errorLabel = addLabel();
@@ -112,6 +118,7 @@ ConnectScreen::ConnectScreen(AACAccessibilityManager* aac, QWidget* parent)
     // Any manual edit cancels reconnect
     for (AACTextField* field : {m_codeEdit, m_linkEdit, m_hostEdit, m_portEdit, m_userEdit, m_passEdit})
         connect(field, &AACTextField::textEdited, this, &ConnectScreen::reconnectCancelled);
+    connect(m_encrypted, &AACToggle::activated, this, &ConnectScreen::reconnectCancelled);
 
     // Mode cycling — no reconnect cancellation, no connection earcons.
     // setMode() says which mode it is, so nothing else is said over that.
@@ -166,7 +173,8 @@ QString ConnectScreen::contextualHelp() const
                   "Connect manually lets you change its address.");
         break;
     case ConnectMode::Manual:
-        help = tr("Type the server's address and port, then choose Connect.");
+        help = tr("Type the server's address and port, then choose Connect. "
+                  "Turn on Encrypted server if whoever runs the server says that it is encrypted.");
         break;
     }
     return help + QLatin1Char(' ')
@@ -245,6 +253,7 @@ void ConnectScreen::showMode(ConnectMode mode)
     m_userPart->setVisible(details);
     m_passPart->setVisible(details);
     m_loginBtn->hide();
+    m_encrypted->setVisible(mode == ConnectMode::Manual);
 
     // A join code finds the server first, and then shows it
     m_connectBtn->setText(code ? tr("Find server") : tr("Connect"));
@@ -287,6 +296,26 @@ void ConnectScreen::fillLastServer()
     m_portEdit->setText(m_aac->lastPort() ? QString::number(m_aac->lastPort()) : QString());
     m_userEdit->setText(m_aac->lastUsername());
     m_passEdit->setText(m_aac->lastPassword());
+    setRoute(m_aac->lastRoute());
+}
+
+// Call this after filling in the address and port
+void ConnectScreen::setRoute(const ServerRoute& route)
+{
+    m_route = route;
+    m_routeHost = m_hostEdit->text().trimmed();
+    m_routePort = m_portEdit->text().trimmed();
+    m_encrypted->setChecked(route.encrypted);
+}
+
+ServerRoute ConnectScreen::route() const
+{
+    ServerRoute route;
+    if (m_hostEdit->text().trimmed().compare(m_routeHost, Qt::CaseInsensitive) == 0
+        && m_portEdit->text().trimmed() == m_routePort)
+        route = m_route;
+    route.encrypted = m_encrypted->isChecked();
+    return route;
 }
 
 void ConnectScreen::configureForDeepLinkEntry()
@@ -312,14 +341,16 @@ void ConnectScreen::setMetadata(const QString& host, quint16 port)
 
 void ConnectScreen::configureForMetadata(const QString& serverName, const QString& host,
                                          const QString& port, bool accountBased,
-                                         const QString& username, const QString& password)
+                                         const QString& username, const QString& password,
+                                         const ServerRoute& route)
 {
     if (host.isEmpty()) {
         for (AACTextField* field : {m_codeEdit, m_linkEdit, m_hostEdit, m_portEdit, m_userEdit, m_passEdit})
             field->setText(QString());
+        setRoute(ServerRoute());
         return;
     }
-    showServer(serverName.simplified(), host, port, accountBased, username, password);
+    showServer(serverName.simplified(), host, port, accountBased, username, password, route);
     tell(tr("%1, ready to connect").arg(m_serverName.isEmpty() ? host : m_serverName));
 }
 
@@ -336,7 +367,8 @@ bool ConnectScreen::configureForReconnect()
 }
 
 void ConnectScreen::showServer(const QString& name, const QString& host, const QString& port,
-                               bool accountBased, const QString& username, const QString& password)
+                               bool accountBased, const QString& username, const QString& password,
+                               const ServerRoute& route)
 {
     showMode(ConnectMode::MetadataDriven);
     m_serverName = name;
@@ -354,6 +386,12 @@ void ConnectScreen::showServer(const QString& name, const QString& host, const Q
         m_userEdit->setText(saved ? m_aac->lastUsername() : QString());
         m_passEdit->setText(saved ? m_aac->lastPassword() : QString());
     }
+
+    // Servers on the network do not say how to reach them, but it worked before. And a password
+    // that was saved with encryption is not sent without it because a list or a code says so.
+    const bool wouldUnprotect = username.isEmpty() && saved
+        && m_aac->lastRoute().encrypted && !route.encrypted;
+    setRoute(saved && (route.udpPort == 0 || wouldUnprotect) ? m_aac->lastRoute() : route);
 
     showLogin(accountBased || !m_userEdit->text().isEmpty());
     focusOn(accountBased && m_userEdit->text().isEmpty() ? static_cast<QWidget*>(m_userEdit) : m_connectBtn);
@@ -397,6 +435,7 @@ void ConnectScreen::go()
     info.port     = m_portEdit->text().trimmed().toUShort();
     info.username = m_userEdit->text();
     info.password = m_passEdit->text();
+    info.route    = route();
     emit connectRequested(info);
 }
 
@@ -447,7 +486,7 @@ void ConnectScreen::showReconnectSpinner()
     m_reconnectOverlay->raise();
     configureForReconnect(); // says which server
     // Only Back can be used, so on a small display it must not be on another screenful
-    for (QWidget* part : QList<QWidget*>{m_hostPart, m_portPart, m_userPart, m_passPart, m_loginBtn,
+    for (QWidget* part : QList<QWidget*>{m_hostPart, m_portPart, m_userPart, m_passPart, m_loginBtn, m_encrypted,
                                          m_connectBtn, m_reconnectBtn, m_manualBtn})
         part->hide();
     focusOn(m_backBtn);
@@ -514,6 +553,7 @@ void ConnectScreen::setUiEnabled(bool enabled)
 {
     for (AACTextField* field : {m_codeEdit, m_linkEdit, m_hostEdit, m_portEdit, m_userEdit, m_passEdit})
         field->setEnabled(enabled);
-    for (AACKeyButton* key : {m_pasteBtn, m_loginBtn, m_connectBtn, m_reconnectBtn, m_manualBtn})
+    for (AACKeyButton* key : {m_pasteBtn, m_loginBtn, static_cast<AACKeyButton*>(m_encrypted),
+                              m_connectBtn, m_reconnectBtn, m_manualBtn})
         key->setEnabled(enabled);
 }

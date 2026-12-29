@@ -231,6 +231,12 @@ m_userProfile.language = s.value("aac/profile/language", 0).toInt();
     m_lastPort     = s.value("aac/connection/port", 0).toUInt();
     m_lastUsername = s.value("aac/connection/username", "").toString();
     m_lastPassword = s.value("aac/connection/password", "").toString();
+    m_lastRoute.udpPort   = s.value("aac/connection/udpPort", 0).toInt();
+    m_lastRoute.encrypted = s.value("aac/connection/encrypted", false).toBool();
+    m_lastRoute.certificates = {s.value("aac/connection/authority").toString(),
+                                s.value("aac/connection/clientCertificate").toString(),
+                                s.value("aac/connection/clientKey").toString(),
+                                s.value("aac/connection/checkServer", false).toBool()};
 
     setGlobalListeningVolume(s.value("aac/volume/listening", int(NormalVolume)).toInt());
     const QVariantMap people = s.value("aac/volume/people").toMap();
@@ -243,11 +249,12 @@ void AACAccessibilityManager::forgetLastServer(const QString& host, quint16 port
     m_forgottenServer = LastServer(); // only the last one removed can be put back
     if (m_lastHost.isEmpty() || m_lastPort != port || m_lastHost.compare(host, Qt::CaseInsensitive) != 0)
         return;
-    m_forgottenServer = {m_lastHost, m_lastPort, m_lastUsername, m_lastPassword};
+    m_forgottenServer = {m_lastHost, m_lastPort, m_lastUsername, m_lastPassword, m_lastRoute};
     m_lastHost.clear();
     m_lastPort = 0;
     m_lastUsername.clear();
     m_lastPassword.clear();
+    m_lastRoute = ServerRoute();
     saveProfile();
 }
 
@@ -261,6 +268,7 @@ void AACAccessibilityManager::restoreLastServer()
     m_lastPort = server.port;
     m_lastUsername = server.username;
     m_lastPassword = server.password;
+    m_lastRoute = server.route;
     saveProfile();
 }
 
@@ -333,6 +341,12 @@ s.setValue("aac/profile/language", m_userProfile.language);
     s.setValue("aac/connection/port",     m_lastPort);
     s.setValue("aac/connection/username", m_lastUsername);
     s.setValue("aac/connection/password", m_lastPassword);
+    s.setValue("aac/connection/udpPort",   m_lastRoute.udpPort);
+    s.setValue("aac/connection/encrypted", m_lastRoute.encrypted);
+    s.setValue("aac/connection/authority", m_lastRoute.certificates.authority);
+    s.setValue("aac/connection/clientCertificate", m_lastRoute.certificates.client);
+    s.setValue("aac/connection/clientKey", m_lastRoute.certificates.clientKey);
+    s.setValue("aac/connection/checkServer", m_lastRoute.certificates.checkServer);
 
     s.setValue("aac/volume/listening", m_globalListeningVolume);
     QVariantMap people;
@@ -3051,8 +3065,9 @@ AACFramework::AACFramework(QObject* parent)
     m_keyboardScreen = new AACKeyboardScreen(m_accessibility);
 
 // Planned: these four connections are switched off until the functions they use are written:
-// symbolSemantic in the keyboard, and onSymbolChosen, predictionsUpdated, onPredictionChosen
-// and onCharacterTyped in the prediction engine.
+// onSymbolChosen, predictionsUpdated, onPredictionChosen and onCharacterTyped in the
+// prediction engine. Until then the main window connects symbolSemantic to setSemanticContext,
+// and PredictiveStrip asks the engine for words and tells it which one was chosen.
 #if 0
     // Symbol tapped → semantic feedback
     connect(m_keyboardScreen,
