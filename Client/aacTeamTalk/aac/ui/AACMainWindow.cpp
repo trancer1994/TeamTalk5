@@ -1727,7 +1727,6 @@ void AACMainWindow::keyPressEvent(QKeyEvent* e)
     if (e->key() == Qt::Key_F12 && (e->modifiers() & Qt::ShiftModifier)) {
         if (m_earcons) m_earcons->navForward();
         hapticNav();
-        speakNav(tr("Help"));
         speakContextualHelp();
         return;
     }

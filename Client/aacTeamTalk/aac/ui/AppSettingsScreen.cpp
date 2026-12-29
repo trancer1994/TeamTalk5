@@ -4,6 +4,8 @@
 #include "AACFramework.h"
 #include "AACPagedArea.h"
 
+#include "AACFocusManager.h"
+#include <QAccessible>
 #include <QVBoxLayout>
 #include <QLabel>
 #include <QShowEvent>
@@ -97,11 +99,12 @@ AppSettingsScreen::AppSettingsScreen(AACAccessibilityManager* aac, QWidget* pare
     registerInteractive(helpInfo);
 
     connect(helpInfo, &AACKeyButton::keyActivated, this, [this]() {
-        if (m_aac->speechEngine())
-            m_aac->speechEngine()->speakNotification(
-                tr("Help Mode automatically speaks guidance when entering screens. "
-                   "Press Shift+F12 at any time to hear contextual help.")
-            );
+        const QString about = tr("Help Mode automatically speaks guidance when entering screens. "
+                                 "Press Shift+F12 at any time to hear contextual help.");
+        if (QAccessible::isActive())
+            m_aac->focusManager()->announce(about);
+        else if (m_aac->speechEngine())
+            m_aac->speechEngine()->speakNotification(about);
     });
 
     // =====================================================

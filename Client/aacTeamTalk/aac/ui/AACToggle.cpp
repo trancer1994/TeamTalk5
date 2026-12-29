@@ -1,6 +1,7 @@
 #include "AACToggle.h"
 #include "AACFramework.h"
 #include "AACEarconRouter.h"
+#include "AACFocusManager.h"
 #include <QAccessible>
 #include <QMetaMethod>
 #include <QStyle>
@@ -99,8 +100,12 @@ void AACToggle::requestToggle(bool targetState)
 
     // Anything else asks "are you sure?". Never leave the person wondering why nothing changed.
     if (!isSignalConnected(QMetaMethod::fromSignal(&AACToggle::dialogRequested)) && m_mgr->speechEngine()) {
-        m_mgr->speechEngine()->speakNotification(m_danger == DangerLevel::Dangerous
-            ? tr("Not changed. Hold to confirm.") : tr("Not changed. This needs confirming."));
+        const QString why = m_danger == DangerLevel::Dangerous
+            ? tr("Not changed. Hold to confirm.") : tr("Not changed. This needs confirming.");
+        if (QAccessible::isActive())
+            m_mgr->focusManager()->announce(why);
+        else
+            m_mgr->speechEngine()->speakNotification(why);
     }
     emit dialogRequested(targetState);
 }
@@ -158,10 +163,17 @@ void AACToggle::speakToggle(bool newState)
     if (!speech)
         return;
 
+    // A screen reader says that the control it is on has changed
+    if (QAccessible::isActive() && AACFocusManager::hasFocus(this))
+        return;
+
     QString phrase = m_speechDescription.isEmpty()
                      ? text()
                      : m_speechDescription;
 
     phrase += newState ? tr(" on") : tr(" off");
-    speech->speakScanningItem(phrase);
+    if (QAccessible::isActive())
+        m_mgr->focusManager()->announce(phrase);
+    else
+        speech->speakScanningItem(phrase);
 }

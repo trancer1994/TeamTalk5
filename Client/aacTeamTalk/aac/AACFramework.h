@@ -615,7 +615,8 @@ bool shouldSpeakScanning() const;
     void speakNotification(const QString& text, SpeechPriority p);
     // Something that happened, such as somebody joining. None is left out.
     void speakEvent(const QString& text);
-    // Help the person asked for. Said now, whatever is being said.
+    // Help the person asked for. Said now, whatever is being said, by the screen reader if one
+    // is running.
     void speakAtOnce(const QString& text);
     // A message, a symbol or anything else the person chose to say is being spoken.
     bool sayingOwnWords() const;
@@ -637,7 +638,8 @@ bool shouldSpeakScanning() const;
     // The name just given, for speech that says it together with something else.
     QString takeFocusName();
     // The help for a control the person has come to. Its name goes first if AACFocus has moved
-    // there too. Like a name, it waits for a message, and only the newest is said.
+    // there too. Like a name, it waits for a message, and only the newest is said. When a screen
+    // reader is running, it says the help and the app stays quiet.
     void speakHelp(const QString& help, bool withName);
     void stop();
 
@@ -681,6 +683,7 @@ private:
     void queueOnce(const SpeechItem& item);
     void keepForLater(const SpeechItem& item);
     void speakWaitingNotices();
+    void tellReaderHelp();
     bool shouldSpeakFocus() const;
     void speakWaiting();
     void speakWaitingNews();
@@ -717,6 +720,8 @@ SpeechPriority m_currentPriority = SpeechPriority::Ambient;
     QString m_spokenNotice;
     QString m_answer;
     QTimer m_noticeTimer;
+    QString m_readerHelp; // for the screen reader to say
+    QTimer m_readerTimer;
     bool m_catchingUp = false; // saying what happened during the person's own words
     bool m_sayingOwn = false;
     bool m_ownWords = false; // the last thing said was the person's own

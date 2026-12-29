@@ -2465,6 +2465,8 @@ AACSpeechEngine::AACSpeechEngine(AACAccessibilityManager* mgr, QObject* parent)
     });
     m_waitingTimer.setSingleShot(true);
     connect(&m_waitingTimer, &QTimer::timeout, this, &AACSpeechEngine::speakWaiting);
+    m_readerTimer.setSingleShot(true);
+    connect(&m_readerTimer, &QTimer::timeout, this, &AACSpeechEngine::tellReaderHelp);
     m_noticeTimer.setSingleShot(true);
     connect(&m_noticeTimer, &QTimer::timeout, this, &AACSpeechEngine::speakWaitingNotices);
     m_newsTimer.setSingleShot(true);
@@ -2684,6 +2686,13 @@ void AACSpeechEngine::speakAtOnce(const QString& text)
 {
     takeFocusName();
     m_answer.clear();
+    m_readerHelp.clear();
+    if (QAccessible::isActive()) {
+        if (isSpeaking())
+            stop(); // two voices at once can't be followed
+        m_mgr->focusManager()->announce(text);
+        return;
+    }
     sayNotice(text);
 }
 
@@ -2846,8 +2855,35 @@ void AACSpeechEngine::speakTyped(const QString& text, bool isLetter)
 
 void AACSpeechEngine::speakHelp(const QString& help, bool withName)
 {
+    if (QAccessible::isActive()) {
+        // A moment later, because hearing that the focus has moved would cut it off
+        m_readerHelp = help;
+        m_readerTimer.start(100);
+        return;
+    }
     const QString name = withName ? takeFocusName() : QString();
     sayWhenFree(name.isEmpty() ? help : name + QStringLiteral(". ") + help, Waiting::Name);
+}
+
+// The screen reader says the help instead of the app. It has already said the control's name.
+void AACSpeechEngine::tellReaderHelp()
+{
+    if (m_readerHelp.isEmpty())
+        return;
+    if (sayingOwnWords()) {
+        m_readerTimer.start(100);
+        return;
+    }
+    const QString help = m_readerHelp;
+    m_readerHelp.clear();
+
+    // It reads a control's description too, so the same words are not said twice
+    AACFocusManager* focus = m_mgr->focusManager();
+    if (QAccessibleInterface* control = QAccessible::queryAccessibleInterface(focus->current())) {
+        if (control->text(QAccessible::Description).contains(help.trimmed(), Qt::CaseInsensitive))
+            return;
+    }
+    focus->announce(help);
 }
 
 // Windows voices take up to a fifth of a second to say that they are speaking
@@ -2920,6 +2956,7 @@ void AACSpeechEngine::stop()
     // What happened meanwhile is still worth knowing, but names and answers are not
     m_waiting.clear();
     m_answer.clear();
+    m_readerHelp.clear();
     m_ownWords = m_otherSpeech = false;
     m_tts->stop();
 }
