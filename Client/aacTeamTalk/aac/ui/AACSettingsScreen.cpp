@@ -688,7 +688,8 @@ feedbackBlock->addWidget(m_feedbackEnabled);
 
     layoutBlock->addSpacing(4);
     auto* gridRow = settingRow(0);
-    gridRow->addWidget(new QLabel(tr("Grid size"), this));
+    auto* gridLabel = new QLabel(tr("Grid size"), this);
+    gridRow->addWidget(gridLabel);
     m_gridSize = new AACComboBox(m_aac, this);
     m_gridSize->setAccessibleName(tr("Grid size"));
     m_gridSize->addItem(tr("Large"), 0);
@@ -696,6 +697,9 @@ feedbackBlock->addWidget(m_feedbackEnabled);
     m_gridSize->addItem(tr("Dense"), 2);
     gridRow->addWidget(m_gridSize);
     layoutBlock->addLayout(gridRow);
+    for (QWidget* w : {static_cast<QWidget*>(layoutLabel), static_cast<QWidget*>(gridLabel),
+                       static_cast<QWidget*>(m_gridSize)})
+        w->setVisible(symbolGridShown()); // it is for the symbol grid
 
     m_rootLayout->addLayout(layoutBlock);
     m_rootLayout->addSpacing(12);

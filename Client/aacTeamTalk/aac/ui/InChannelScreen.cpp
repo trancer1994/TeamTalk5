@@ -352,7 +352,7 @@ QString InChannelScreen::contextualHelp() const
         "Channel. "
         "Choose a person to write them a private message. "
         "Choose the message box to write to the channel. "
-        "Press F4 to write with the keyboard, or F5 with symbols. "
+        "%1 "
         "Press F6 to speak your message. "
         "Press F7 to clear your message. "
         "Press F8, or choose Microphone, to turn your microphone on or off. "
@@ -364,7 +364,8 @@ QString InChannelScreen::contextualHelp() const
         "Turn Recording on to record the conversation. Turn it off to stop and save it. "
         "Choose History to read earlier messages. "
         "Choose Leave to leave the channel."
-    );
+    ).arg(symbolGridShown() ? tr("Press F4 to write with the keyboard, or F5 with symbols.")
+                            : tr("Press F4 to write with the keyboard."));
 }
 QList<QWidget*> InChannelScreen::interactiveWidgets() const
 {

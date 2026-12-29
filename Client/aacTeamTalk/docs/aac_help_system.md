@@ -93,6 +93,8 @@ Example: AACKeyboardScreen overrides F1–F11 for navigation:
     F10 — Silence Output
     F11 — Clear Buffer
 
+The symbol grid is hidden for now (project owner, 29 December 2026), so F5 does nothing in the AAC communication screens. See `symbolGridShown()` in `AACSetupConfig.h`.
+
 Because AACKeyboardScreen handles F1, AACScreenBase does not receive F1 on that screen. Help remains available via Shift+F12 and F12.
 
 Other screens (Settings, Speech Settings, App Settings, Channel List, InChannel, Connect) do not override F1, so AACScreenBase handles help normally.

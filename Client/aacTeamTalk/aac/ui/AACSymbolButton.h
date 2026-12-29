@@ -6,7 +6,7 @@
 
 class AACAccessibilityManager;
 
-// A key that shows a picture with its word underneath
+// A key that shows a word, with a picture above it if it has one
 class AACSymbolButton : public AACKeyButton {
     Q_OBJECT
 public:

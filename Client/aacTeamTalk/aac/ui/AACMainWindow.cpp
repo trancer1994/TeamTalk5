@@ -524,7 +524,8 @@ m_helpRegistry[Screen_InChannel].elementHelp["userList"] =
 
     // AAC Main
     m_helpRegistry[Screen_AACMain].screenHelp =
-        tr("Compose your message. Press F4 for keyboard or F5 for symbol grid.");
+        symbolGridShown() ? tr("Compose your message. Press F4 for keyboard or F5 for symbol grid.")
+                          : tr("Compose your message. Press F4 for keyboard.");
 
     // Keyboard
     m_helpRegistry[Screen_AACKeyboard].screenHelp =
@@ -592,7 +593,10 @@ connect(m_aacCommMethodScreen, &AACCommunicationMethodScreen::communicationMetho
         this, [this](CommMethod method) {
 
     m_pendingSetup.commMethod = method;
-    showScreen(Screen_AACTypingMethod);
+    if (symbolGridShown())
+        showScreen(Screen_AACTypingMethod);
+    else
+        showSetupSummary(); // there is only the keyboard to choose
 });
 
 // 2. Typing method → Vocabulary OR Summary
@@ -627,6 +631,10 @@ connect(m_aacVocabularyScreen, &AACVocabularyScreen::backRequested,
 connect(m_aacSummaryScreen, &AACSetupSummaryScreen::backRequested,
         this, [this]() {
     m_pendingSetup.helpMode = m_aacSummaryScreen->helpMode(); // keep what they chose here
+    if (!symbolGridShown()) {
+        showScreen(Screen_AACCommMethod);
+        return;
+    }
     // Vocabulary is only asked about with a symbol grid
     showScreen(m_pendingSetup.typingMethod == TypingMethod::KeyboardOnly
                    ? Screen_AACTypingMethod : Screen_AACVocabulary);
@@ -1884,7 +1892,7 @@ if (auto* scr = qobject_cast<InChannelScreen*>(m_stack->currentWidget())) {
             }
             return;
         }
-        if (isCommunicationContext()) {
+        if (symbolGridShown() && isCommunicationContext()) {
             if (m_earcons) m_earcons->navForward();
             hapticNav();
 

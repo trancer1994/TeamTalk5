@@ -30,7 +30,7 @@ bool AACVocabularyManager::initialize()
     }
 
     ensureUserIconDir();
-    return createSchema() && addFirstWords();
+    return createSchema() && forgetOldPictures() && addFirstWords();
 }
 
 bool AACVocabularyManager::ensureUserIconDir()
@@ -65,6 +65,15 @@ bool AACVocabularyManager::createSchema()
     return true;
 }
 
+// The app came with pictures once, and a list of words saved then still names them. Now it has
+// only words. Pictures that are files on the computer stay.
+bool AACVocabularyManager::forgetOldPictures()
+{
+    QSqlQuery q(*m_db);
+    return q.exec("UPDATE categories SET iconPath = '' WHERE iconPath LIKE ':/%' OR iconPath LIKE 'qrc:%';")
+        && q.exec("UPDATE words SET iconPath = '' WHERE iconPath LIKE ':/%' OR iconPath LIKE 'qrc:%';");
+}
+
 static QJsonObject readWords(const QString& name)
 {
     QFile file(name);
@@ -75,14 +84,7 @@ static QJsonObject readWords(const QString& name)
     return QJsonDocument::fromJson(file.readAll()).object();
 }
 
-// QIcon wants ":/", not "qrc:/"
-static QString pictureOf(const QJsonObject& symbol)
-{
-    const QString path = symbol.value("path").toString();
-    return path.startsWith(QLatin1String("qrc:")) ? path.mid(3) : path;
-}
-
-// The first time, Core gets the words and pictures of core48.json, and Topic those of
+// The first time, Core gets the words of core48.json, and Topic those of
 // topics.json. Only then, so words that somebody deletes do not come back.
 bool AACVocabularyManager::addFirstWords()
 {
@@ -96,13 +98,13 @@ bool AACVocabularyManager::addFirstWords()
         return false;
     bool ok = true;
     if (!core.isEmpty())
-        ok = insertCategory("core", QString(), core.value("symbols").toArray());
+        ok = insertCategory("core", core.value("symbols").toArray());
     if (!topic.isEmpty()) {
-        ok = ok && insertCategory("topic", QString(), topic.value("symbols").toArray());
+        ok = ok && insertCategory("topic", topic.value("symbols").toArray());
         const QJsonArray topics = topic.value("topics").toArray();
         for (const QJsonValue& value : topics) {
             const QJsonObject one = value.toObject();
-            ok = ok && insertCategory("topic/" + one.value("label").toString(), pictureOf(one),
+            ok = ok && insertCategory("topic/" + one.value("label").toString(),
                                       one.value("symbols").toArray());
         }
     }
@@ -112,17 +114,16 @@ bool AACVocabularyManager::addFirstWords()
     return false;
 }
 
-bool AACVocabularyManager::insertCategory(const QString& name, const QString& picture, const QJsonArray& symbols)
+bool AACVocabularyManager::insertCategory(const QString& name, const QJsonArray& symbols)
 {
     QSqlQuery q(*m_db);
-    q.prepare("INSERT INTO categories (name, iconPath) VALUES (:n, :i);");
+    q.prepare("INSERT INTO categories (name, iconPath) VALUES (:n, '');");
     q.bindValue(":n", name);
-    q.bindValue(":i", picture);
     if (!q.exec())
         return false;
     const QVariant category = q.lastInsertId();
 
-    q.prepare("INSERT INTO words (categoryId, label, iconPath) VALUES (:c, :l, :i);");
+    q.prepare("INSERT INTO words (categoryId, label, iconPath) VALUES (:c, :l, '');");
     for (const QJsonValue& value : symbols) {
         const QJsonObject symbol = value.toObject();
         // Small letters, as in the middle of a message. Only "I" is always a capital.
@@ -131,7 +132,6 @@ bool AACVocabularyManager::insertCategory(const QString& name, const QString& pi
             word = word.toLower();
         q.bindValue(":c", category);
         q.bindValue(":l", word);
-        q.bindValue(":i", pictureOf(symbol));
         if (!q.exec())
             return false;
     }

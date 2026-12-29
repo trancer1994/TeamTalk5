@@ -102,7 +102,9 @@ m_cursorSemanticLabel->setFocusPolicy(Qt::NoFocus);
 
 auto* actionContainer = new QWidget(this);
 actionContainer->setAccessibleName("Action buttons");
-actionContainer->setAccessibleDescription("Keyboard, symbols, send, speak, and history controls.");
+actionContainer->setAccessibleDescription(symbolGridShown()
+    ? "Keyboard, symbols, send, speak, and history controls."
+    : "Keyboard, send, speak, and history controls.");
 actionContainer->setFocusPolicy(Qt::NoFocus);
 auto* actionLayout = new QVBoxLayout(actionContainer);
 actionLayout->setContentsMargins(0, 0, 0, 0);

@@ -47,7 +47,8 @@ signals:
 private:
     bool createSchema();
     bool addFirstWords();
-    bool insertCategory(const QString& name, const QString& picture, const QJsonArray& symbols);
+    bool forgetOldPictures();
+    bool insertCategory(const QString& name, const QJsonArray& symbols);
     bool ensureUserIconDir();
 
     QSqlDatabase* m_db = nullptr;

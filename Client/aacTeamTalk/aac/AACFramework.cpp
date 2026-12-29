@@ -162,7 +162,8 @@ void AACAccessibilityManager::loadProfile()
     // Setup
     m_setUp              = s.value("aac/configured", false).toBool();
     m_setup.commMethod   = static_cast<CommMethod>(s.value("aac/commMethod", 0).toInt());
-    m_setup.typingMethod = static_cast<TypingMethod>(s.value("aac/typingMethod", 0).toInt());
+    if (symbolGridShown())
+        m_setup.typingMethod = static_cast<TypingMethod>(s.value("aac/typingMethod", 0).toInt());
     m_setup.vocabId      = s.value("aac/vocabId", "core").toString();
 
     // Modes
@@ -287,7 +288,8 @@ void AACAccessibilityManager::saveProfile()
     // Setup
     s.setValue("aac/configured",   m_setUp);
     s.setValue("aac/commMethod",   static_cast<int>(m_setup.commMethod));
-    s.setValue("aac/typingMethod", static_cast<int>(m_setup.typingMethod));
+    if (symbolGridShown()) // or else what they chose before it was hidden is kept
+        s.setValue("aac/typingMethod", static_cast<int>(m_setup.typingMethod));
     s.setValue("aac/vocabId",      m_setup.vocabId);
 
     // Modes
@@ -791,6 +793,8 @@ void AACAccessibilityManager::setModes(const AACModeFlags& modes)
 void AACAccessibilityManager::finishSetup(const AACSetupConfig& setup)
 {
     m_setup = setup;
+    if (!symbolGridShown())
+        m_setup.typingMethod = TypingMethod::KeyboardOnly;
     m_setUp = true;
 
     AACModeFlags modes = m_modes;

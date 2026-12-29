@@ -37,11 +37,13 @@ void AACSymbolButton::setHighlighted(bool on)
         return;
     }
 
+    // The buttons are light, so the word is black in Windows dark mode too
     // ⭐ 1. Dwell state overrides everything
     if (property("aacDwellActive").toBool()) {
 setStyleSheet(
     "AACSymbolButton { "
     "  background-color: #f0f6ff; "
+    "  color: black; "
     "  border-radius: 12px; "
     "} "
 );
@@ -55,6 +57,7 @@ setStyleSheet(
             "AACSymbolButton { "
             "  border: 3px solid #4a90e2; "
             "  background-color: #e8f2ff; "
+            "  color: black; "
             "  border-radius: 12px; "
             "} "
         );
@@ -67,6 +70,7 @@ setStyleSheet(
             "AACSymbolButton { "
             "  border: 1px solid #ccc; "
             "  background-color: white; "
+            "  color: black; "
             "  border-radius: 12px; "
             "} "
         );
@@ -103,7 +107,8 @@ void AACSymbolButton::updateDwellProgress(float p)
     m_dwellProgress = p;
     update();   // triggers paintEvent()
 }
-// The picture, with the word underneath
+// The picture, with the word underneath. Without a picture the word has all the room, so it is
+// bigger, up to twice the size, as long as all of it fits.
 void AACSymbolButton::paintWords(QPainter& p, const QStyleOptionButton&)
 {
     QRect space = rect().adjusted(8, 8, -8, -8);
@@ -124,6 +129,18 @@ void AACSymbolButton::paintWords(QPainter& p, const QStyleOptionButton&)
         m_icon.paint(&p, picture, Qt::AlignCenter,
                      isEnabled() ? QIcon::Normal : QIcon::Disabled);
         space.setTop(space.bottom() - wordHeight);
+    } else {
+        const int normal = QFontInfo(font()).pixelSize();
+        QFont bigger = font();
+        for (int size = qMin(normal * 2, 28); size > normal; --size) {
+            bigger.setPixelSize(size);
+            const QRect words = QFontMetrics(bigger).boundingRect(
+                space, Qt::AlignCenter | Qt::TextWordWrap, text());
+            if (words.width() <= space.width() && words.height() <= space.height()) {
+                p.setFont(bigger);
+                break;
+            }
+        }
     }
     p.setPen(palette().color(QPalette::ButtonText));
     p.drawText(space, Qt::AlignCenter | Qt::TextWordWrap, text());

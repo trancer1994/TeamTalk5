@@ -176,13 +176,19 @@ void AACSetupSummaryScreen::setConfig(const AACSetupConfig& cfg)
     if (cfg.vocabId == "topic")  vocab = tr("Vocabulary: Topic");
     if (cfg.vocabId == "custom") vocab = tr("Vocabulary: Custom");
 
+    if (!symbolGridShown()) { // these were not asked about
+        typing.clear();
+        vocab.clear();
+    }
+    m_summaryTyping->setVisible(!typing.isEmpty());
+    m_summaryVocab->setVisible(!vocab.isEmpty());
+
     m_summaryComm->setText(comm);
     m_summaryTyping->setText(typing);
     m_summaryVocab->setText(vocab);
 
     // Screen readers say what was chosen before anybody finishes
-    m_finishButton->setAccessibleDescription(
-        QStringList{comm, typing, vocab,
-                    tr("Complete setup and start using the AAC system.")}
-            .join(QStringLiteral(". ")));
+    QStringList chosen{comm, typing, vocab, tr("Complete setup and start using the AAC system.")};
+    chosen.removeAll(QString());
+    m_finishButton->setAccessibleDescription(chosen.join(QStringLiteral(". ")));
 }

@@ -32,6 +32,8 @@ F5 — Symbol Grid
 F6 — Speak Message
 F7 — Clear Message
 
+The symbol grid is hidden for now (project owner, 29 December 2026), so F5 does nothing in the AAC communication screens. See `symbolGridShown()` in `AACSetupConfig.h`.
+
 F8 — Toggle Transmit
 F9 — Mute / Unmute
 F10 — Silence Output

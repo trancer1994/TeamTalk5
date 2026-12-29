@@ -1,58 +1,5 @@
 <RCC>
   <qresource prefix="/aac">
     <file alias="core48.json">../../core48.json</file>
-    <file alias="symbols/core/I.png">I.png</file>
-    <file alias="symbols/core/It.png">It.png</file>
-    <file alias="symbols/core/again.png">again.png</file>
-    <file alias="symbols/core/all.png">all.png</file>
-    <file alias="symbols/core/bad.png">bad.png</file>
-    <file alias="symbols/core/big.png">big.png</file>
-    <file alias="symbols/core/close.png">close.png</file>
-    <file alias="symbols/core/dislike.png">dislike.png</file>
-
-    <file alias="symbols/core/drink.png">drink.png</file>
-    <file alias="symbols/core/eat.png">eat.png</file>
-    <file alias="symbols/core/finish.png">finish.png</file>
-    <file alias="symbols/core/give.png">give.png</file>
-    <file alias="symbols/core/go.png">go.png</file>
-    <file alias="symbols/core/good.png">good.png</file>
-    <file alias="symbols/core/he.png">he.png</file>
-    <file alias="symbols/core/help.png">help.png</file>
-
-    <file alias="symbols/core/here.png">here.png</file>
-    <file alias="symbols/core/how.png">how.png</file>
-    <file alias="symbols/core/in.png">in.png</file>
-    <file alias="symbols/core/like.png">like.png</file>
-    <file alias="symbols/core/look.png">look.png</file>
-    <file alias="symbols/core/make.png">make.png</file>
-    <file alias="symbols/core/more.png">more.png</file>
-    <file alias="symbols/core/my.png">my.png</file>
-
-    <file alias="symbols/core/no.png">no.png</file>
-    <file alias="symbols/core/on.png">on.png</file>
-    <file alias="symbols/core/open.png">open.png</file>
-    <file alias="symbols/core/out.png">out.png</file>
-    <file alias="symbols/core/play.png">play.png</file>
-    <file alias="symbols/core/she.png">she.png</file>
-    <file alias="symbols/core/small.png">small.png</file>
-    <file alias="symbols/core/stop.png">stop.png</file>
-
-    <file alias="symbols/core/take.png">take.png</file>
-    <file alias="symbols/core/that.png">that.png</file>
-    <file alias="symbols/core/there.png">there.png</file>
-    <file alias="symbols/core/they.png">they.png</file>
-    <file alias="symbols/core/this.png">this.png</file>
-    <file alias="symbols/core/turn.png">turn.png</file>
-    <file alias="symbols/core/under.png">under.png</file>
-    <file alias="symbols/core/want.png">want.png</file>
-
-    <file alias="symbols/core/we.png">we.png</file>
-    <file alias="symbols/core/what.png">what.png</file>
-    <file alias="symbols/core/when.png">when.png</file>
-    <file alias="symbols/core/where.png">where.png</file>
-    <file alias="symbols/core/which.png">which.png</file>
-    <file alias="symbols/core/who.png">who.png</file>
-    <file alias="symbols/core/why.png">why.png</file>
-    <file alias="symbols/core/you.png">you.png</file>
   </qresource>
 </RCC>

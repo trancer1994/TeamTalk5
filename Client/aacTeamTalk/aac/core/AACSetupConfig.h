@@ -6,6 +6,10 @@ enum class CommMethod { TouchClick, GazeDwell, SwitchScanning };
 
 enum class TypingMethod { KeyboardOnly, SymbolGrid, Both };
 
+// The symbol grid is hidden until the app can get its pictures from a symbol library. Everything
+// that leads to it asks here, so changing this to true brings all of it back.
+inline bool symbolGridShown() { return false; }
+
 // What somebody chose in the setup screens.
 // AACProfile is something else: a ready-made vocabulary and grid.
 struct AACSetupConfig {

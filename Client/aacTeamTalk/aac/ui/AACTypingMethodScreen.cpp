@@ -56,7 +56,7 @@ AACTypingMethodScreen::AACTypingMethodScreen(AACAccessibilityManager* aac,
 
     add(tr("Symbol Grid Only"),
         tr("Symbol Grid Only"),
-        tr("Use the symbol grid to type using pictures and categories."),
+        tr("Use the symbol grid to type using words and topics."),
         tr("Select this if you prefer typing with symbols."),
         TypingMethod::SymbolGrid);
 

@@ -7,33 +7,33 @@
 
     /* -------------------- TRAVEL -------------------- */
 
-    { "id": "place_airport",       "label": "Airport",       "path": "qrc:/aac/symbols/places/airport.png" },
-    { "id": "place_train_station", "label": "Train Station", "path": "qrc:/aac/symbols/places/train station.png" },
+    { "id": "place_airport",       "label": "Airport" },
+    { "id": "place_train_station", "label": "Train Station" },
 
     /* -------------------- FOOD & SOCIAL -------------------- */
 
-    { "id": "place_cafe",       "label": "Cafe",       "path": "qrc:/aac/symbols/places/cafe.png" },
-    { "id": "place_restaurant", "label": "Restaurant", "path": "qrc:/aac/symbols/places/restaurant.png" },
+    { "id": "place_cafe",       "label": "Cafe" },
+    { "id": "place_restaurant", "label": "Restaurant" },
 
     /* -------------------- COMMUNITY -------------------- */
 
-    { "id": "place_library",     "label": "Library",     "path": "qrc:/aac/symbols/places/library.png" },
-    { "id": "place_shop",        "label": "Shop",        "path": "qrc:/aac/symbols/places/shop.png" },
-    { "id": "place_supermarket", "label": "Supermarket", "path": "qrc:/aac/symbols/places/supermarket.png" },
+    { "id": "place_library",     "label": "Library" },
+    { "id": "place_shop",        "label": "Shop" },
+    { "id": "place_supermarket", "label": "Supermarket" },
 
     /* -------------------- EDUCATION -------------------- */
 
-    { "id": "place_school",    "label": "School",    "path": "qrc:/aac/symbols/places/school.png" },
-    { "id": "place_university","label": "University","path": "qrc:/aac/symbols/places/university.png" },
+    { "id": "place_school",    "label": "School" },
+    { "id": "place_university","label": "University" },
 
     /* -------------------- HOME & ENVIRONMENT -------------------- */
 
-    { "id": "place_house", "label": "House", "path": "qrc:/aac/symbols/places/house.png" },
-    { "id": "place_farm",  "label": "Farm",  "path": "qrc:/aac/symbols/places/farm.png" },
+    { "id": "place_house", "label": "House" },
+    { "id": "place_farm",  "label": "Farm" },
 
     /* -------------------- HEALTH -------------------- */
 
-    { "id": "place_hospital", "label": "Hospital", "path": "qrc:/aac/symbols/places/hospital.png" }
+    { "id": "place_hospital", "label": "Hospital" }
 
     /* Final slot intentionally left empty */
   ]

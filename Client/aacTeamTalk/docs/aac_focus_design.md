@@ -186,6 +186,8 @@ How it works:
 
 ### The AAC keyboard
 
+The symbol grid, the setup questions about it and its settings are hidden until the app can get pictures from a symbol library (project owner, 29 December 2026). All the code is kept, and changing `symbolGridShown()` in `AACSetupConfig.h` brings it back. The quick symbols on the AAC keyboard are ordinary emoji, so they stay.
+
 Messages are written with the AAC keyboard or symbol grid. It opens straight away when someone chooses to write a message, either to the channel or privately to one person. Joining a channel should not open it. The code opens it on joining at the moment, so that needs to change.
 
 Why: opening it on joining dates from June 2026. By then the design already covered blind AAC users and people who use switches, eye gaze, dwell or a keyboard, but nobody had considered people who join to listen or to talk with their own voice. Opening it when someone chooses to write suits all of them, and blind AAC users still don't need to press F4 or F5 first.
