@@ -373,6 +373,27 @@ SipPuffTransport SipPuffManager::autoDetect()
 // RAW VALUE HANDLERS (thresholds + sensitivity)
 // ------------------------------------------------------------
 
+void SipPuffManager::measureFor(QObject* screen, const Measure& take)
+{
+    m_measuring = screen;
+    m_measure = take;
+}
+
+void SipPuffManager::stopMeasuring()
+{
+    m_measuring = nullptr;
+    m_measure = nullptr;
+}
+
+bool SipPuffManager::isMeasured(bool puff, int strength, bool hold)
+{
+    if (!m_measuring || !m_measure)
+        return false;
+    const Measure take = m_measure; // it may stop measuring
+    take(puff, strength, hold);
+    return true;
+}
+
 static int applySensitivity(int raw, int sensitivity)
 {
     return raw * sensitivity;
@@ -380,6 +401,9 @@ static int applySensitivity(int raw, int sensitivity)
 
 void SipPuffManager::handleRawSip(int value)
 {
+    if (isMeasured(false, value, false))
+        return;
+
     AACModeFlags modes = m_controller->modes();
 
     // Apply sensitivity scaling (#2)
@@ -394,6 +418,9 @@ void SipPuffManager::handleRawSip(int value)
 
 void SipPuffManager::handleRawPuff(int value)
 {
+    if (isMeasured(true, value, false))
+        return;
+
     AACModeFlags modes = m_controller->modes();
 
     // Apply sensitivity scaling (#2)
@@ -408,6 +435,9 @@ void SipPuffManager::handleRawPuff(int value)
 
 void SipPuffManager::handleRawSipHold(int value)
 {
+    if (isMeasured(false, value, true))
+        return;
+
     AACModeFlags modes = m_controller->modes();
 
     // Apply sensitivity scaling (#2)
@@ -423,6 +453,9 @@ void SipPuffManager::handleRawSipHold(int value)
 
 void SipPuffManager::handleRawPuffHold(int value)
 {
+    if (isMeasured(true, value, true))
+        return;
+
     AACModeFlags modes = m_controller->modes();
 
     // Apply sensitivity scaling (#2)

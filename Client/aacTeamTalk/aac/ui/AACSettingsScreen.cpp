@@ -497,13 +497,13 @@ accessBlock->addSpacing(4);
 m_sipPuffCalibrate = new AACKeyButton(tr("Calibrate Sip-and-Puff"), m_aac, this);
 
 m_sipPuffCalibrate->setAccessibleName(tr("Calibrate Sip-and-Puff"));
-m_sipPuffCalibrate->setAccessibleDescription(tr("Run calibration to detect sip and puff strength."));
+m_sipPuffCalibrate->setAccessibleDescription(tr("Sets how strong a sip and a puff must be, from your own sips and puffs."));
 m_sipPuffCalibrate->setToolTip(tr("Use this to calibrate sip and puff input for best accuracy."));
 
 if (m_aac->registry()) {
     AACElementMetadata md;
     md.label = tr("Calibrate Sip-and-Puff");
-    md.helpText = tr("Run calibration to detect sip and puff strength.");
+    md.helpText = tr("Sets how strong a sip and a puff must be, from your own sips and puffs.");
     md.speechText = tr("Calibrate Sip-and-Puff");
     m_aac->registry()->setMetadata(m_sipPuffCalibrate, md);
 }
@@ -981,9 +981,7 @@ connect(m_dualSwitchAssign, &AACComboBox::currentIndexChanged,
         this, &AACSettingsScreen::applyToManager);
 
 connect(m_sipPuffCalibrate, &AACKeyButton::keyActivated,
-        this, [this]() {
-            // TODO: hook into your calibration routine
-        });
+        this, &AACSettingsScreen::calibrateRequested);
 
 connect(m_sipPuffSettingsButton, &AACKeyButton::keyActivated,
         this, &AACSettingsScreen::sipPuffSettingsRequested);

@@ -78,6 +78,10 @@ public:
     // False when a question would be in the way, so it waits
     std::function<bool()> canAsk;
 
+    // Uses these strengths, and asks about them straight away. False when they are the same as
+    // the ones that were kept.
+    bool tryOut(const AACStrengths& strengths);
+
     // The old strengths, if the new ones have not been kept yet
     void putBack();
 

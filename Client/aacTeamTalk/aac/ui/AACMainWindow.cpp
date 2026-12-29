@@ -12,6 +12,7 @@
 #include "AACConversationRecorderViewer.h"
 #include "AACSaveScreen.h"
 #include "AACKeepSettingScreen.h"
+#include "AACCalibrateScreen.h"
 #include "AACSpeechSound.h"
 #include "AACTextField.h"
 #include "SipPuffManager.h"
@@ -1458,13 +1459,28 @@ connect(m_settingsScreen, &AACSettingsScreen::sipPuffSettingsRequested,
             openOnTop(screen);
         });
 
+connect(m_settingsScreen, &AACSettingsScreen::calibrateRequested,
+        this, [this]() {
+            auto* screen = new AACCalibrateScreen(m_inputManager, m_aac, this);
+            connect(screen, &AACCalibrateScreen::measured, this, [this](const AACStrengths& strengths) {
+                if (m_strengthGuard->tryOut(strengths))
+                    return;
+                m_titleBar->showNotice(QStringLiteral("✓"), tr("Sip and puff were already right"),
+                                       tr("Already right"), true);
+                m_aacMainScreen->tell(tr("Your sip and puff strengths were already right."), true);
+            });
+            openOnTop(screen);
+        });
+
 // The sip and puff sliders save as they move, so someone could shut themselves out
 m_strengthGuard = new AACStrengthGuard(m_aac, this);
 m_strengthGuard->inSettings = [this]() {
     QWidget* now = m_stack->currentWidget();
     return now == m_settingsScreen || qobject_cast<AACSipPuffConfigScreen*>(now);
 };
-m_strengthGuard->canAsk = [this]() { return !m_typingIn; };
+m_strengthGuard->canAsk = [this]() {
+    return !m_typingIn && !qobject_cast<AACCalibrateScreen*>(m_stack->currentWidget());
+};
 connect(m_strengthGuard, &AACStrengthGuard::ask, this, &AACMainWindow::openOnTop);
 
 connect(m_settingsScreen, &AACSettingsScreen::backRequested,

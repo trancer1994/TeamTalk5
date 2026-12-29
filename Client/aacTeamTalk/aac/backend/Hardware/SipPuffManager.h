@@ -6,6 +6,8 @@
 #include "SipPuffThread.h"
 
 #include "AACFramework.h"
+#include <QPointer>
+#include <functional>
 
 class BleScanner;
 class HidReader;
@@ -23,6 +25,19 @@ public:
     void deactivate();
     SipPuffTransport autoDetect(); // and keeps looking for devices that are connected later
 
+    bool isConnected() const { return m_connected; }
+    // False for one that only says "sip" or "puff"
+    bool saysStrength() const
+    {
+        return m_connected && (m_active == SipPuffTransport::Hid || m_active == SipPuffTransport::Ble);
+    }
+
+    // While this screen measures, it gets every strength as the device sent it, and a sip or
+    // puff does nothing else
+    using Measure = std::function<void(bool puff, int strength, bool hold)>;
+    void measureFor(QObject* screen, const Measure& take);
+    void stopMeasuring();
+
 signals:
     // The same news on the screen, with fewer words for a phone. Empty when there is none.
     // Good news is passing. Bad news stays for as long as it is true.
@@ -30,6 +45,10 @@ signals:
 
 private:
     AACInputController* m_controller;
+
+    bool isMeasured(bool puff, int strength, bool hold);
+    QPointer<QObject> m_measuring;
+    Measure m_measure;
 
     SipPuffHidDevice*    m_hid = nullptr;
     SipPuffSerial*       m_serial = nullptr;

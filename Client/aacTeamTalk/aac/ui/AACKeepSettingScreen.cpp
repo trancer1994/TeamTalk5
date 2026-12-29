@@ -215,6 +215,18 @@ void AACStrengthGuard::askNow()
     emit ask(m_screen);
 }
 
+bool AACStrengthGuard::tryOut(const AACStrengths& strengths)
+{
+    m_last = strengths; // so they are asked about, wherever the person is
+    strengths.giveTo(m_aac);
+    if (strengths == m_keptStrengths) {
+        m_pause.stop();
+        return false;
+    }
+    askNow();
+    return true;
+}
+
 void AACStrengthGuard::putBack()
 {
     m_pause.stop();

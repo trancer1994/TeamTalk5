@@ -31,6 +31,7 @@ signals:
     void backRequested();
     void speechSettingsRequested();
     void sipPuffSettingsRequested();
+    void calibrateRequested();
 
 private slots:
     void onModesChanged(const AACModeFlags& modes);
