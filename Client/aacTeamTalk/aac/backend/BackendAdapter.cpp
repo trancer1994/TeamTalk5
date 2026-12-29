@@ -665,6 +665,7 @@ bool BackendAdapter::speakIntoChannel(const QByteArray& pcm, int sampleRate, int
     if (m_microphoneAfter)
         setMicrophone(false);
     m_speaking = true;
+    m_sound->setSpeaking(true);
     m_speechEnding = false;
     m_speechSent = 0;
     m_speechWaits = 0;
@@ -743,6 +744,7 @@ void BackendAdapter::endSpeech(bool heard)
     if (!m_speechEnding)
         TT_InsertAudioBlock(m_tt, nullptr);
     m_speaking = false;
+    m_sound->setSpeaking(false);
     m_speechEnding = false;
     if (!heard)
         emit speechNotHeard();

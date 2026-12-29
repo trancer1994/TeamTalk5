@@ -195,6 +195,18 @@ void AACSoundDevices::enterChannel(const Channel& channel)
     removeEchoAndNoise();
 }
 
+void AACSoundDevices::setSpeaking(bool speaking)
+{
+    if (m_speaking == speaking)
+        return;
+
+    m_speaking = speaking;
+    // Setting it up again makes echo removal start learning the room again, so
+    // only where it matters
+    if (m_channelVolume.bEnableAGC)
+        removeEchoAndNoise();
+}
+
 void AACSoundDevices::removeEchoAndNoise()
 {
     if (!m_tt)
@@ -207,7 +219,11 @@ void AACSoundDevices::removeEchoAndNoise()
     webrtc.preamplifier.fFixedGainFactor = 1;
     webrtc.noisesuppression.bEnable = !m_music;
     webrtc.noisesuppression.nLevel = 2;
-    webrtc.echocanceller.bEnable = !m_music && (TT_GetFlags(m_tt) & CLIENT_SNDINOUTPUT_DUPLEX);
+    // A spoken message has no echo, and with echo removal on TeamTalk would not
+    // make it as loud as everybody else
+    const bool levelSpeech = m_speaking && m_channelVolume.bEnableAGC;
+    webrtc.echocanceller.bEnable = !m_music && !levelSpeech &&
+                                   (TT_GetFlags(m_tt) & CLIENT_SNDINOUTPUT_DUPLEX);
 
     // Some channels make everybody equally loud
     webrtc.gaincontroller2.bEnable = m_channelVolume.bEnableAGC;

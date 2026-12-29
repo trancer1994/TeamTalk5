@@ -39,6 +39,9 @@ public:
     // Music would be damaged by echo and noise removal
     void enterChannel(const Channel& channel);
 
+    // True while a message is spoken into the channel instead of the microphone
+    void setSpeaking(bool speaking);
+
     // Whether the devices must be opened again because of this event
     bool mustReopen(const TTMessage& event) const;
 
@@ -64,4 +67,5 @@ private:
     bool m_echoRemovalWorks = true;
     bool m_music = false;
     AudioConfig m_channelVolume = {};
+    bool m_speaking = false;
 };
