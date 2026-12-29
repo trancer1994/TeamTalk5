@@ -2587,8 +2587,20 @@ bool AACSpeechEngine::isSpeaking() const
                      || m_tts->state() == AACSpeechOutput::Synthesizing);
 }
 
+// In another program the screen reader hears nothing from here, so then the app says it
+bool AACSpeechEngine::readerListens() const
+{
+    return QAccessible::isActive() && m_mgr->focusManager() && m_mgr->focusManager()->canAnnounce();
+}
+
 void AACSpeechEngine::sayNotice(const QString& text)
 {
+    // Only the person's own words are in the app's voice when a screen reader is running
+    if (!m_sayingOwn && readerListens()) {
+        m_mgr->focusManager()->announce(text);
+        return;
+    }
+
     if (!m_tts)
         return;
 
@@ -2687,7 +2699,7 @@ void AACSpeechEngine::speakAtOnce(const QString& text)
     takeFocusName();
     m_answer.clear();
     m_readerHelp.clear();
-    if (QAccessible::isActive()) {
+    if (readerListens()) {
         if (isSpeaking())
             stop(); // two voices at once can't be followed
         m_mgr->focusManager()->announce(text);
@@ -2716,6 +2728,12 @@ void AACSpeechEngine::keepForLater(const SpeechItem& item)
 
 void AACSpeechEngine::sayItem(const SpeechItem& item)
 {
+    // A screen reader does not tell when it has finished, but it says everything in order
+    if (item.priority != SpeechPriority::User && readerListens()) {
+        sayNotice(item.text);
+        return;
+    }
+
     m_currentPriority = item.priority;
     m_speaking = true;
     m_spokenNotice = item.text;
@@ -2764,6 +2782,10 @@ void AACSpeechEngine::speakScanning(const QString& label, double faster, double 
 {
     if (!m_mgr || !m_tts || label.isEmpty() || !shouldSpeakScanning())
         return;
+    if (QAccessible::isActive()) {
+        speakHelp(label, false); // the screen reader says it
+        return;
+    }
     m_waitingFaster = faster;
     m_waitingVolume = volume;
     sayWhenFree(label, Waiting::Scanning);
@@ -2856,6 +2878,15 @@ void AACSpeechEngine::speakTyped(const QString& text, bool isLetter)
 void AACSpeechEngine::speakHelp(const QString& help, bool withName)
 {
     if (QAccessible::isActive()) {
+        // While scanning moves by itself, there is only time for the name, which the screen
+        // reader says anyway. It would fall further and further behind with the help too.
+        QAccessibleInterface* control =
+            QAccessible::queryAccessibleInterface(m_mgr->focusManager()->current());
+        if (m_mgr->inputController() && m_mgr->inputController()->isScanningByItself()
+            && control && !control->text(QAccessible::Name).isEmpty()) {
+            m_readerHelp.clear();
+            return;
+        }
         // A moment later, because hearing that the focus has moved would cut it off
         m_readerHelp = help;
         m_readerTimer.start(100);
@@ -2877,10 +2908,12 @@ void AACSpeechEngine::tellReaderHelp()
     const QString help = m_readerHelp;
     m_readerHelp.clear();
 
-    // It reads a control's description too, so the same words are not said twice
+    // It reads a control's name and description too, so the same words are not said twice
     AACFocusManager* focus = m_mgr->focusManager();
     if (QAccessibleInterface* control = QAccessible::queryAccessibleInterface(focus->current())) {
-        if (control->text(QAccessible::Description).contains(help.trimmed(), Qt::CaseInsensitive))
+        const QString read = control->text(QAccessible::Name) + QLatin1Char('\n')
+            + control->text(QAccessible::Description);
+        if (read.contains(help.trimmed(), Qt::CaseInsensitive))
             return;
     }
     focus->announce(help);

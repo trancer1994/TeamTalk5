@@ -489,9 +489,7 @@ void ConnectScreen::speak(const QString& text)
 {
     if (!m_aac)
         return;
-    if (QAccessible::isActive())
-        m_aac->focusManager()->announce(text);
-    else if (m_aac->speechEngine())
+    if (m_aac->speechEngine())
         m_aac->speechEngine()->speakNotification(text);
 }
 
@@ -499,8 +497,7 @@ void ConnectScreen::tell(const QString& message)
 {
     if (!m_aac)
         return;
-    m_aac->focusManager()->announce(message);
-    if (!QAccessible::isActive() && m_aac->speechEngine())
+    if (m_aac->speechEngine())
         m_aac->speechEngine()->speakNotification(message, SpeechPriority::System);
 }
 

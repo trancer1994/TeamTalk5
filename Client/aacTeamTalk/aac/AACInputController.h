@@ -125,6 +125,7 @@ public:
     void handleActivate();
     void handleCancel();        // the same as Escape
     void handleEmergencyStop(); // stops dwell, scanning and speech
+    bool isScanningByItself() const { return m_scanStepTimer.isActive(); }
 
     // What a sip or puff does is the person's choice
     void handleMappedSip();

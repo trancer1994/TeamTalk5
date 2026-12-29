@@ -82,6 +82,8 @@ public:
 
     // Tells the screen reader something that is not a change of focus.
     void announce(const QString& message);
+    // A screen reader only hears a window that the person is in
+    bool canAnnounce() const;
     // Says what was just typed, pasted or dictated, or deleted. Never call these for passwords.
     void announceTyped(const QString& text);
     void announceDeleted(const QString& text);

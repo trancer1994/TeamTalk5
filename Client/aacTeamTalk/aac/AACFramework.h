@@ -609,6 +609,7 @@ bool shouldSpeakScanning() const;
     void speak(const QString& text, SpeechPriority priority); // a preview never interrupts
     bool isSpeaking() const;
     // The person's own words are never cut off by any of these. They wait until it is finished.
+    // When a screen reader is running, it says them, unless the person is in another program.
     // The answer to something the person did. Only the newest is said.
     void speakNotification(const QString& text);
     // Connection news and problems all wait their turn. With User, it is the person's own words.
@@ -684,6 +685,7 @@ private:
     void keepForLater(const SpeechItem& item);
     void speakWaitingNotices();
     void tellReaderHelp();
+    bool readerListens() const;
     bool shouldSpeakFocus() const;
     void speakWaiting();
     void speakWaitingNews();

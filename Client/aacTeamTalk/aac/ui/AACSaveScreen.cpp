@@ -397,8 +397,7 @@ void AACSaveScreen::askToRemove(bool ask)
 void AACSaveScreen::tell(const QString& text, bool problem)
 {
     m_status->setText(text);
-    m_aac->focusManager()->announce(text);
-    if (!QAccessible::isActive() && m_aac->speechEngine() && (problem || !m_aac->modes().fatigueMode))
+    if (m_aac->speechEngine() && (problem || !m_aac->modes().fatigueMode || QAccessible::isActive()))
         m_aac->speechEngine()->speakNotification(text);
 }
 

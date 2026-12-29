@@ -163,8 +163,7 @@ void AACKeepSettingScreen::showTime()
 
 void AACKeepSettingScreen::say(const QString& text)
 {
-    m_aac->focusManager()->announce(text);
-    if (!QAccessible::isActive() && m_aac->speechEngine())
+    if (m_aac->speechEngine())
         m_aac->speechEngine()->speakNotification(text);
 }
 

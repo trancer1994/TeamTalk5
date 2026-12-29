@@ -362,12 +362,16 @@ void AACFocusManager::sayWhereWeAre()
         emit controlReached(current());
 }
 
+bool AACFocusManager::canAnnounce() const
+{
+    return activeWindow() && activeWindow()->isActiveWindow();
+}
+
 void AACFocusManager::announce(const QString& message)
 {
-    QWidget* window = activeWindow();
-    if (message.isEmpty() || !window || !window->isActiveWindow())
+    if (message.isEmpty() || !canAnnounce())
         return;
-    QAccessibleAnnouncementEvent event(window, message);
+    QAccessibleAnnouncementEvent event(activeWindow(), message);
     QAccessible::updateAccessibility(&event);
 }
 

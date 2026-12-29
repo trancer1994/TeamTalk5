@@ -335,6 +335,8 @@ When no screen reader is running, the app says the `label` from a control's `AAC
 - No notice cuts off the person's own words: a message, a chosen symbol, or a message said again (project owner, 29 December 2026). Everything that happened meanwhile, such as people joining, messages, "Transmit on" and connection problems, is said afterwards in order. Of the answers to what the person did, such as the volume, only the newest is said. Reading the message log aloud is not the person's own words, so an answer is heard at once there.
 - The words the person says themself start straight away, except that they wait for connection news and problems.
 - When a screen reader is running, it says the help and what an `AACToggle` has changed to, and the app's own voice stays quiet (project owner, 29 December 2026). Help comes just after the control's name, and is left out if the control's description says the same.
+- A screen reader also says every notice, such as "Connected", "Transmit on" and people joining (project owner, 29 December 2026). The person's own messages stay in the app's voice, and notices wait for them. While the person is in another program the app says its notices itself, because a screen reader ignores a program that is not in front.
+- With a screen reader, scanning that moves by itself gives only each control's name, because the screen reader would fall behind with more. Scanning one step at a time gives the help words too.
 - In help mode the name comes first, then the help. Pointing with dwell or eye gaze does the same.
 
 ### Announcing what is typed

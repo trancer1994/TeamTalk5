@@ -497,7 +497,6 @@ void AACServerDiscoveryScreen::tell(const QString& message)
 {
     if (!m_aac)
         return;
-    m_aac->focusManager()->announce(message);
-    if (!QAccessible::isActive() && m_aac->speechEngine())
+    if (m_aac->speechEngine())
         m_aac->speechEngine()->speakNotification(message, SpeechPriority::System);
 }

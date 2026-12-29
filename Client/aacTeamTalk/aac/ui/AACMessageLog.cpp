@@ -79,9 +79,7 @@ void AACMessageLog::say(const QString& text)
 {
     if (!m_aac)
         return;
-    if (m_aac->focusManager())
-        m_aac->focusManager()->announce(text);
-    if (!QAccessible::isActive() && m_aac->speechEngine())
+    if (m_aac->speechEngine())
         m_aac->speechEngine()->speakNotification(text);
 }
 

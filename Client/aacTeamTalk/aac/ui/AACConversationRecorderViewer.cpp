@@ -338,8 +338,7 @@ void AACConversationRecorderViewer::saveText(const QString& title, const QString
 
 void AACConversationRecorderViewer::tell(const QString& text, bool problem)
 {
-    m_aac->focusManager()->announce(text);
-    if (!QAccessible::isActive() && m_aac->speechEngine() && (problem || !m_aac->modes().fatigueMode))
+    if (m_aac->speechEngine() && (problem || !m_aac->modes().fatigueMode || QAccessible::isActive()))
         m_aac->speechEngine()->speakNotification(text);
 }
 

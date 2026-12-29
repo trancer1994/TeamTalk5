@@ -102,10 +102,7 @@ void AACToggle::requestToggle(bool targetState)
     if (!isSignalConnected(QMetaMethod::fromSignal(&AACToggle::dialogRequested)) && m_mgr->speechEngine()) {
         const QString why = m_danger == DangerLevel::Dangerous
             ? tr("Not changed. Hold to confirm.") : tr("Not changed. This needs confirming.");
-        if (QAccessible::isActive())
-            m_mgr->focusManager()->announce(why);
-        else
-            m_mgr->speechEngine()->speakNotification(why);
+        m_mgr->speechEngine()->speakNotification(why);
     }
     emit dialogRequested(targetState);
 }
@@ -173,7 +170,7 @@ void AACToggle::speakToggle(bool newState)
 
     phrase += newState ? tr(" on") : tr(" off");
     if (QAccessible::isActive())
-        m_mgr->focusManager()->announce(phrase);
+        speech->speakNotification(phrase);
     else
         speech->speakScanningItem(phrase);
 }

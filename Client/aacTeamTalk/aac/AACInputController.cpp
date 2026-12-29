@@ -1210,18 +1210,14 @@ void AACInputController::handleEmergencyStop()
     AACSpeechEngine* speech = m_accessibility ? m_accessibility->speechEngine() : nullptr;
     if (speech)
         speech->stop();
-    if (focus())
-        focus()->announce(message);
-    if (speech && !QAccessible::isActive())
+    if (speech)
         speech->speakNotification(message);
 }
 
 void AACInputController::sayDeviceNews(const QString& news)
 {
-    if (focus())
-        focus()->announce(news);
     AACSpeechEngine* speech = m_accessibility ? m_accessibility->speechEngine() : nullptr;
-    if (speech && !QAccessible::isActive())
+    if (speech)
         speech->speakNews(news);
 }
 
