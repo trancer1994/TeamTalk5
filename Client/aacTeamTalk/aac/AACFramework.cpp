@@ -50,6 +50,7 @@
 #include "haptics_android.cpp"
 #elif defined(Q_OS_WIN)
 #include "haptics_windows.cpp"
+#include "SipPuffQtDevice.h"
 #elif defined(Q_OS_LINUX)
 #include "haptics_linux.cpp"
 #endif
@@ -1867,14 +1868,16 @@ void AACFeedbackEngine::doHaptic(int strength)
     bool delivered = false;
 
 #if defined(Q_OS_WIN)
-    // Try WinRT first (Surface trackpads, modern actuators)
-    if (HapticBackend_Windows::performWinRT(strength)) {
-        delivered = true;
-    }
+    // The controller somebody is using comes first, as WinRT could choose another one
+    const int inUse = SipPuffQtDevice::slotInUse();
+    if (inUse >= 0)
+        delivered = HapticBackend_Windows::perform(strength, inUse);
+    // Then WinRT (Surface trackpads, modern actuators)
+    if (!delivered)
+        delivered = HapticBackend_Windows::performWinRT(strength);
     // If WinRT didn't deliver, try XInput (controllers, rumble motors)
-    else {
-        delivered = HapticBackend_Windows::perform(strength);
-    }
+    if (!delivered && inUse < 0)
+        delivered = HapticBackend_Windows::perform(strength, 0);
 
 #elif defined(Q_OS_IOS)
     delivered = HapticBackend_iOS::perform(strength);

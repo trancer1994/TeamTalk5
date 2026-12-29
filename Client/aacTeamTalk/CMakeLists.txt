@@ -288,6 +288,9 @@ target_link_libraries (${AAC_TARGET} PRIVATE
 if (WIN32)
   # Qt 6 headers don't work with the min and max macros in windows.h
   target_compile_definitions (${AAC_TARGET} PRIVATE NOMINMAX)
+  # Game controllers. Before windowsapp, which would use the one for Store apps instead. Not
+  # Xinput9_1_0, which says the same about every controller.
+  target_link_libraries (${AAC_TARGET} PRIVATE xinput)
   # Gamepad haptics (Windows.Gaming.Input)
   target_link_libraries (${AAC_TARGET} PRIVATE windowsapp)
   # The older SAPI voices

@@ -7,7 +7,6 @@
 #ifdef Q_OS_WIN
 #include <windows.h>
 #include <Xinput.h>
-#pragma comment(lib, "Xinput9_1_0.lib")
 #endif
 
 static constexpr int kTogetherMs = 80;
@@ -73,6 +72,7 @@ void SipPuffQtDevice::readController()
     }
 #endif
 
+    s_slotInUse = m_controllerSlot;
     const bool isConnected = m_controllerSlot >= 0;
     if (isConnected != wasConnected) {
         if (isConnected)

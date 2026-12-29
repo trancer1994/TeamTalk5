@@ -1,6 +1,5 @@
 #include <windows.h>
 #include <Xinput.h>
-#pragma comment(lib, "Xinput9_1_0.lib")
 
 #include <winrt/Windows.Foundation.h>
 #include <winrt/Windows.Foundation.Collections.h>
@@ -12,8 +11,16 @@ namespace HapticBackend_Windows {
 // ---------------------------
 // XInput rumble (gamepads)
 // ---------------------------
-// False when there is no controller to vibrate
-bool perform(int strength)
+static bool hasMotors(int slot)
+{
+    XINPUT_CAPABILITIES can = {};
+    return XInputGetCapabilities(DWORD(slot), 0, &can) == ERROR_SUCCESS
+        && (can.Vibration.wLeftMotorSpeed || can.Vibration.wRightMotorSpeed);
+}
+
+// False when there is no controller, or it has nothing to vibrate with. Windows accepts a
+// vibration for those too. It is sent all the same, as some drivers do not say what they can do.
+bool perform(int strength, int slot)
 {
     WORD level = (strength == 1 ? 15000 :
                   strength == 2 ? 30000 :
@@ -24,14 +31,14 @@ bool perform(int strength)
     vib.wLeftMotorSpeed  = level;
     vib.wRightMotorSpeed = level;
 
-    if (XInputSetState(0, &vib) != ERROR_SUCCESS)
+    if (XInputSetState(DWORD(slot), &vib) != ERROR_SUCCESS)
         return false;
 
-    QTimer::singleShot(40, [](){
+    QTimer::singleShot(40, [slot](){
         XINPUT_VIBRATION stop = {0, 0};
-        XInputSetState(0, &stop);
+        XInputSetState(DWORD(slot), &stop);
     });
-    return true;
+    return hasMotors(slot);
 }
 
 // ---------------------------

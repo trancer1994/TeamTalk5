@@ -13,6 +13,10 @@ class SipPuffQtDevice : public QObject
 public:
     explicit SipPuffQtDevice(AACInputController* controller,
                              SipPuffManager* manager);
+    ~SipPuffQtDevice() override { s_slotInUse = -1; }
+
+    // The one whose buttons are being used, so that it is the one that vibrates, or -1
+    static int slotInUse() { return s_slotInUse; }
 
     // A game controller, or an adaptive controller with a switch plugged in.
     // Its A button is a sip and its B button is a puff, while this app is in front. The rest do
@@ -39,6 +43,7 @@ private:
     void readButtons(bool a, bool b);
     QTimer m_controllerTimer;
     int    m_controllerSlot = -1;
+    static inline int s_slotInUse = -1;
     bool   m_aDown = false;
     bool   m_bDown = false;
     SipPuffEvent  m_press = SipPuffEvent::None; // only while it can still become a hold
