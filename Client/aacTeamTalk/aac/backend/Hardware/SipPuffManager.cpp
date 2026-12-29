@@ -282,6 +282,18 @@ m_qt = new SipPuffQtDevice(m_controller, this);
 void SipPuffManager::activateThread()
 {
 m_thread = new SipPuffThread(m_controller, this);
+
+    // It is still looking when it starts, so it says when there is one
+    connect(m_thread, &SipPuffThread::deviceFound, this, [this, thread = m_thread](bool late) {
+        if (thread != m_thread)
+            return;
+        m_late = m_late || late;
+        deviceConnected();
+    });
+    connect(m_thread, &SipPuffThread::deviceLost, this, [this, thread = m_thread] {
+        if (thread == m_thread)
+            deviceLost(tr("Your sip and puff device is unplugged."), tr("Sip and puff unplugged"), tr("Unplugged"));
+    });
     m_thread->start();
 }
 // The best device is used: USB, serial, Bluetooth, then a game controller. While the one being
