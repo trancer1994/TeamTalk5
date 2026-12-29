@@ -461,7 +461,11 @@ void AACMainScreen::showRecipient()
 void AACMainScreen::tell(const QString& text, bool problem)
 {
     m_aac->focusManager()->announce(text);
-    if (!QAccessible::isActive() && m_aac->speechEngine() && (problem || !m_aac->modes().fatigueMode))
+    if (QAccessible::isActive() || !m_aac->speechEngine())
+        return;
+    if (problem)
+        m_aac->speechEngine()->speakEvent(text);
+    else if (!m_aac->modes().fatigueMode)
         m_aac->speechEngine()->speakNotification(text);
 }
 QWidget* AACMainScreen::predictiveStripContainer() const

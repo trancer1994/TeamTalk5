@@ -492,7 +492,7 @@ void ConnectScreen::speak(const QString& text)
     if (QAccessible::isActive())
         m_aac->focusManager()->announce(text);
     else if (m_aac->speechEngine())
-        m_aac->speechEngine()->speak(text);
+        m_aac->speechEngine()->speakNotification(text);
 }
 
 void ConnectScreen::tell(const QString& message)

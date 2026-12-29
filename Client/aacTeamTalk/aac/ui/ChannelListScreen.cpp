@@ -37,7 +37,7 @@ ChannelListScreen::ChannelListScreen(AACAccessibilityManager* aac, QWidget* pare
 
     connect(backBtn, &AACKeyButton::keyActivated, this, [this]() {
         if (m_aac->speechEngine())
-            m_aac->speechEngine()->speak(tr("Back"));
+            m_aac->speechEngine()->speakNotification(tr("Back"));
         emit backRequested();
     });
 
@@ -47,7 +47,7 @@ ChannelListScreen::ChannelListScreen(AACAccessibilityManager* aac, QWidget* pare
 void ChannelListScreen::refresh()
 {
     if (m_aac->speechEngine())
-        m_aac->speechEngine()->speak(tr("Refreshing"));
+        m_aac->speechEngine()->speakNotification(tr("Refreshing"));
     emit refreshRequested();
 }
 
@@ -98,7 +98,7 @@ void ChannelListScreen::setChannels(const QList<ChannelInfo>& channels, bool say
         // Say the channel's name when AACFocus reaches it. A screen reader says it itself.
         connect(btn, &AACKeyButton::focused, this, [this, ch]() {
             if (!QAccessible::isActive() && m_aac && m_aac->speechEngine())
-                m_aac->speechEngine()->speak(ch.name);
+                m_aac->speechEngine()->speakFocusName(ch.name);
         });
     }
 
@@ -132,5 +132,5 @@ void ChannelListScreen::announceChannelCount(int count)
     else
         msg = tr("%1 channels found").arg(count);
 
-    m_aac->speechEngine()->speak(msg);
+    m_aac->speechEngine()->speakNotification(msg);
 }

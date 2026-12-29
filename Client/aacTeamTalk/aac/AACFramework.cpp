@@ -2442,11 +2442,19 @@ AACSpeechEngine::AACSpeechEngine(AACAccessibilityManager* mgr, QObject* parent)
             this, [this](AACSpeechOutput::State st) {
                 if (st == AACSpeechOutput::Speaking)
                     emit speechStarted(QString());
-                else if (st == AACSpeechOutput::Ready)
+                else if (st == AACSpeechOutput::Ready) {
                     emit speechFinished(QString());
+                    if (m_speaking) {
+                        m_speaking = false;
+                        emit speechFinished(m_spokenNotice);
+                    }
+                    if (!m_answer.isEmpty() || !m_queue.isEmpty())
+                        m_noticeTimer.start(1);
+                }
             });
     connect(m_tts, &AACSpeechOutput::aboutToSpeak, this, [this]() {
         m_otherSpeech = !m_sayingWaiting;
+        m_ownWords = m_sayingOwn;
         m_sinceSpeech.restart();
     });
     // Once the last word begins, the name before it has been heard
@@ -2457,6 +2465,8 @@ AACSpeechEngine::AACSpeechEngine(AACAccessibilityManager* mgr, QObject* parent)
     });
     m_waitingTimer.setSingleShot(true);
     connect(&m_waitingTimer, &QTimer::timeout, this, &AACSpeechEngine::speakWaiting);
+    m_noticeTimer.setSingleShot(true);
+    connect(&m_noticeTimer, &QTimer::timeout, this, &AACSpeechEngine::speakWaitingNotices);
     m_newsTimer.setSingleShot(true);
     connect(&m_newsTimer, &QTimer::timeout, this, &AACSpeechEngine::speakWaitingNews);
 }
@@ -2487,6 +2497,13 @@ bool AACSpeechEngine::shouldSpeakScanning() const
     return m.auditoryFeedback;
 }
 void AACSpeechEngine::speak(const QString& text)
+{
+    m_sayingOwn = !m_sayingWaiting; // a preview or a name is not a message
+    sayMessage(text);
+    m_sayingOwn = false;
+}
+
+void AACSpeechEngine::sayMessage(const QString& text)
 {
     if (!m_tts)
         return;
@@ -2547,7 +2564,10 @@ void AACSpeechEngine::speak(const QString& text)
 void AACSpeechEngine::speak(const QString& text, SpeechPriority priority)
 {
     if (priority != SpeechPriority::Preview) {
-        speak(text);
+        if (priority == SpeechPriority::User)
+            speak(text);
+        else
+            speakNotification(text, priority);
         return;
     }
     if (isSpeaking() || sayingMessage())
@@ -2565,7 +2585,7 @@ bool AACSpeechEngine::isSpeaking() const
                      || m_tts->state() == AACSpeechOutput::Synthesizing);
 }
 
-void AACSpeechEngine::speakNotification(const QString& text)
+void AACSpeechEngine::sayNotice(const QString& text)
 {
     if (!m_tts)
         return;
@@ -2612,39 +2632,115 @@ void AACSpeechEngine::speakNotification(const QString& text)
         m_tts->say(spokenText(text));
     }
 }
+void AACSpeechEngine::speakNotification(const QString& text)
+{
+    if (sayingOwnWords()) {
+        m_answer = text;
+        m_noticeTimer.start(100);
+        return;
+    }
+    m_answer.clear();
+    sayNotice(text);
+}
+
 void AACSpeechEngine::speakNotification(const QString& text, SpeechPriority p)
 {
-    // If currently speaking lower priority → interrupt
-    if (m_speaking && p < m_currentPriority) {
-        stop();
-        m_speaking = false;
-    }
-
-    // If speaking higher priority → queue
-    if (m_speaking && p > m_currentPriority) {
-        m_queue.enqueue({text, p});
+    // Only the person's own words may take the place of their own words
+    if (p != SpeechPriority::User && sayingOwnWords()) {
+        if (p > SpeechPriority::Confirm)
+            speakNotification(text);
+        else
+            keepForLater({text, p});
         return;
     }
 
-    // Speak immediately
-    m_currentPriority = p;
-    m_speaking = true;
+    // Something more important is being said. What the person says themself goes first after it.
+    if (m_speaking && p > m_currentPriority) {
+        if (p == SpeechPriority::User)
+            m_queue.prepend({text, p});
+        else
+            queueOnce({text, p});
+        return;
+    }
 
-    emit speechStarted(text);
+    // After the person's own words, what happened meanwhile is said one after the other
+    if (m_catchingUp && p <= SpeechPriority::Confirm) {
+        keepForLater({text, p});
+        return;
+    }
 
-    // ⭐ Call your existing fatigue‑aware renderer
-    speakNotification(text);
-
-    // When TTS finishes, continue queue
-    connect(m_tts, &AACSpeechOutput::stateChanged, this,
-            [this, text](AACSpeechOutput::State state) {
-        if (state == AACSpeechOutput::Ready) {
-            m_speaking = false;
-            emit speechFinished(text);
-            speakQueued();
-        }
-    });
+    sayItem({text, p});
 }
+
+void AACSpeechEngine::speakEvent(const QString& text)
+{
+    if (sayingOwnWords() || m_catchingUp)
+        keepForLater({text, SpeechPriority::System});
+    else
+        speakNotification(text);
+}
+
+void AACSpeechEngine::speakAtOnce(const QString& text)
+{
+    takeFocusName();
+    m_answer.clear();
+    sayNotice(text);
+}
+
+// Everything that happened is kept, in order. If the same thing happened again, only the last
+// time counts, so that "Transmit on" is never said after the microphone was turned off.
+void AACSpeechEngine::queueOnce(const SpeechItem& item)
+{
+    m_queue.removeIf([&item](const SpeechItem& waiting) {
+        return waiting.text == item.text && waiting.priority != SpeechPriority::User;
+    });
+    m_queue.enqueue(item);
+}
+
+void AACSpeechEngine::keepForLater(const SpeechItem& item)
+{
+    queueOnce(item);
+    m_catchingUp = true;
+    if (!m_noticeTimer.isActive())
+        m_noticeTimer.start(100);
+}
+
+void AACSpeechEngine::sayItem(const SpeechItem& item)
+{
+    m_currentPriority = item.priority;
+    m_speaking = true;
+    m_spokenNotice = item.text;
+    emit speechStarted(item.text);
+
+    m_sayingOwn = item.priority == SpeechPriority::User;
+    sayNotice(item.text);
+    m_sayingOwn = false;
+}
+
+// First the answer to what the person did last, and then what happened, one after the other
+void AACSpeechEngine::speakWaitingNotices()
+{
+    if (m_answer.isEmpty() && m_queue.isEmpty())
+        return;
+
+    // As below, a voice may not say straight away that it is speaking
+    if (isSpeaking() || (m_sinceSpeech.isValid() && m_sinceSpeech.elapsed() < 400)) {
+        m_noticeTimer.start(100);
+        return;
+    }
+
+    if (!m_answer.isEmpty()) {
+        const QString answer = m_answer;
+        m_answer.clear();
+        sayNotice(answer);
+    } else {
+        sayItem(m_queue.dequeue());
+    }
+    m_catchingUp = m_catchingUp && !m_queue.isEmpty();
+    if (!m_queue.isEmpty())
+        m_noticeTimer.start(100);
+}
+
 void AACSpeechEngine::speakScanningRow(const QString& label)
 {
     speakScanning(label, 0.1, 0.8);
@@ -2760,6 +2856,11 @@ bool AACSpeechEngine::sayingMessage() const
     return m_otherSpeech && (isSpeaking() || m_sinceSpeech.elapsed() < 400);
 }
 
+bool AACSpeechEngine::sayingOwnWords() const
+{
+    return m_ownWords && sayingMessage();
+}
+
 // Names, help on arriving, values, scanning, typing and previews never cut off a message. They wait, and only the
 // newest is said.
 void AACSpeechEngine::speakWaiting()
@@ -2767,7 +2868,7 @@ void AACSpeechEngine::speakWaiting()
     if (m_waiting.isEmpty())
         return;
 
-    if (sayingMessage()) {
+    if (sayingMessage() || !m_answer.isEmpty() || !m_queue.isEmpty()) {
         m_waitingTimer.start(100);
         return;
     }
@@ -2785,7 +2886,7 @@ void AACSpeechEngine::speakWaiting()
         if (shouldSpeakScanning()) // it may have been turned off while this waited
             sayScanning(words);
     } else {
-        speakNotification(words);
+        sayNotice(words);
     }
     m_sayingWaiting = m_sayingLetter = false;
 }
@@ -2809,22 +2910,17 @@ void AACSpeechEngine::speakWaitingNews()
 
     const QString news = m_news;
     m_news.clear();
-    speakNotification(news);
+    sayNotice(news);
 }
 
-void AACSpeechEngine::speakQueued()
-{
-    if (m_queue.isEmpty())
-        return;
-
-    SpeechItem next = m_queue.dequeue();
-    speakNotification(next.text, next.priority);
-}
 void AACSpeechEngine::stop()
 {
     if (!m_tts)
         return;
+    // What happened meanwhile is still worth knowing, but names and answers are not
     m_waiting.clear();
+    m_answer.clear();
+    m_ownWords = m_otherSpeech = false;
     m_tts->stop();
 }
 
@@ -3007,7 +3103,7 @@ void AACSpeechEngine::echoOnSend(const QString& unsaid, const QString& notice)
         words += words.back().isPunct() ? QStringLiteral(" ") : QStringLiteral(". ");
     words += notice;
     if (!words.isEmpty())
-        speakNotification(words);
+        speakEvent(words);
 }
 
 QByteArray AACSpeechEngine::synthesizeToPcm(const QString& text,

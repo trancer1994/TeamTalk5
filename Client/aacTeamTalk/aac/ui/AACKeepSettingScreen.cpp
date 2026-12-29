@@ -145,6 +145,9 @@ bool AACKeepSettingScreen::takeSipOrPuff(bool puff)
 
 void AACKeepSettingScreen::tick()
 {
+    // The question waits for a message being spoken, so the time does too
+    if (m_aac->speechEngine() && m_aac->speechEngine()->sayingOwnWords())
+        return;
     --m_left;
     showTime();
     if (m_left == 10)

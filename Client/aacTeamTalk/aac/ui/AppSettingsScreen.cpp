@@ -98,7 +98,7 @@ AppSettingsScreen::AppSettingsScreen(AACAccessibilityManager* aac, QWidget* pare
 
     connect(helpInfo, &AACKeyButton::keyActivated, this, [this]() {
         if (m_aac->speechEngine())
-            m_aac->speechEngine()->speak(
+            m_aac->speechEngine()->speakNotification(
                 tr("Help Mode automatically speaks guidance when entering screens. "
                    "Press Shift+F12 at any time to hear contextual help.")
             );

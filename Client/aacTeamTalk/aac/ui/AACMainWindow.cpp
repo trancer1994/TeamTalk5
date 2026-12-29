@@ -1962,9 +1962,6 @@ void AACMainWindow::speakContextualHelp(const QString& name, bool arrived)
 
     // In fatigue mode help is only said when they ask for it
     const bool quiet = arrived && m_aac->modes().fatigueMode;
-    // Help they ask for is said at once, so what was waiting must not come after it
-    if (!arrived)
-        m_aac->speechEngine()->takeFocusName();
     // Then it is short: what the control does, or else what the screen is for
     const bool brief = !arrived && m_aac->modes().fatigueMode;
 
@@ -2005,7 +2002,7 @@ void AACMainWindow::speakContextualHelp(const QString& name, bool arrived)
         if (!quiet && arrived)
             m_aac->speechEngine()->speakHelp(keyboardHelp, false);
         else if (!quiet)
-            m_aac->speechEngine()->speakNotification(keyboardHelp, SpeechPriority::Navigation);
+            m_aac->speechEngine()->speakAtOnce(keyboardHelp);
         return;
     }
 
@@ -2015,7 +2012,7 @@ void AACMainWindow::speakContextualHelp(const QString& name, bool arrived)
         if (arrived)
             m_aac->speechEngine()->speakHelp(words, false);
         else
-            m_aac->speechEngine()->speakNotification(words, SpeechPriority::Navigation);
+            m_aac->speechEngine()->speakAtOnce(words);
         return;
     }
 
@@ -2066,7 +2063,7 @@ void AACMainWindow::speakContextualHelp(const QString& name, bool arrived)
     if (!quiet && arrived)
         m_aac->speechEngine()->speakHelp(text, false);
     else if (!quiet)
-        m_aac->speechEngine()->speakNotification(text, SpeechPriority::Navigation);
+        m_aac->speechEngine()->speakAtOnce(text);
 }
 void AACMainWindow::startWriting(int userId, const QString& username, AACInput input)
 {

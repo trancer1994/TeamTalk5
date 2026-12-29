@@ -65,7 +65,7 @@ public:
         for (AACKeyButton* button : controls())
             connect(button, &AACKeyButton::focused, this, [this, button]() {
                 if (!QAccessible::isActive() && m_aac && m_aac->speechEngine())
-                    m_aac->speechEngine()->speak(button->accessibleName());
+                    m_aac->speechEngine()->speakFocusName(button->accessibleName());
             });
         setUser(user);
     }

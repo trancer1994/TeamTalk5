@@ -430,7 +430,7 @@ void InChannelScreen::setTransmitStatus(bool enabled)
     if (QAccessible::isActive() && m_aac->focusManager()->current() == m_microphone)
         return;
     if (m_aac && m_aac->speechEngine() && !m_aac->modes().fatigueMode)
-        m_aac->speechEngine()->speakNotification(status);
+        m_aac->speechEngine()->speakEvent(status);
 }
 
 void InChannelScreen::setRecording(bool on)
@@ -490,7 +490,7 @@ void InChannelScreen::onUserJoined(const QString& username)
 
     // ⭐ Optional: speech announcement
     if (m_aac && m_aac->speechEngine() && !m_aac->modes().fatigueMode) {
-        m_aac->speechEngine()->speakNotification(
+        m_aac->speechEngine()->speakEvent(
             tr("%1 joined the channel").arg(username)
         );
     }
@@ -502,7 +502,7 @@ void InChannelScreen::onUserLeft(const QString& username)
 
     // ⭐ Optional: speech announcement
     if (m_aac && m_aac->speechEngine() && !m_aac->modes().fatigueMode) {
-        m_aac->speechEngine()->speakNotification(
+        m_aac->speechEngine()->speakEvent(
             tr("%1 left the channel").arg(username)
         );
     }
@@ -577,7 +577,7 @@ void InChannelScreen::setTransmitModeLabel(BackendAdapter::AACTransmitMode mode)
     m_transmitModeLabel->setText(transmitModeText(mode));
     if (m_aac && m_aac->speechEngine() && !m_aac->modes().fatigueMode) {
         // This interrupts the transmit status, so say both
-        m_aac->speechEngine()->speakNotification(
+        m_aac->speechEngine()->speakEvent(
             tr("%1. %2").arg(m_transmitModeLabel->text(), m_transmitStatusLabel->text()));
     }
 }
@@ -597,7 +597,7 @@ void InChannelScreen::onAACMessageReceived(const AACMessage& msg)
 
         // Speech announcement
         if (m_aac->speechEngine() && !m_aac->modes().fatigueMode) {
-            m_aac->speechEngine()->speakNotification(
+            m_aac->speechEngine()->speakEvent(
                 msg.isPrivate ? tr("Private message from %1").arg(msg.fromUsername)
                               : tr("Message from %1").arg(msg.fromUsername));
         }

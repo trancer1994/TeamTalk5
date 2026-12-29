@@ -194,7 +194,7 @@ if (m_aac->modes().helpMode) {
     }
 }
 
-m_aac->speechEngine()->speak(help);
+m_aac->speechEngine()->speakAtOnce(help);
 
         return;
     }
@@ -208,7 +208,7 @@ m_aac->speechEngine()->speak(help);
             m_aac->earcons()->help();
 
         if (m_aac->speechEngine())
-            m_aac->speechEngine()->speak(screenLevelHelp());
+            m_aac->speechEngine()->speakAtOnce(screenLevelHelp());
 
         return;
     }

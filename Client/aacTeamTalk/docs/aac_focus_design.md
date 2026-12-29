@@ -332,6 +332,8 @@ When no screen reader is running, the app says the `label` from a control's `AAC
 - During scanning, the scanning speech settings decide.
 - What scanning says as it moves, and the help said on coming to a control in any way, follow the same rule as names: they never cut off a message, and only the newest is said (project owner, 29 December 2026).
 - Help the person asks for with Shift+F12 is said at once.
+- No notice cuts off the person's own words: a message, a chosen symbol, or a message said again (project owner, 29 December 2026). Everything that happened meanwhile, such as people joining, messages, "Transmit on" and connection problems, is said afterwards in order. Of the answers to what the person did, such as the volume, only the newest is said. Reading the message log aloud is not the person's own words, so an answer is heard at once there.
+- The words the person says themself start straight away, except that they wait for connection news and problems.
 - In help mode the name comes first, then the help. Pointing with dwell or eye gaze does the same.
 
 ### Announcing what is typed

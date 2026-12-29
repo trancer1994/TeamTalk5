@@ -608,8 +608,17 @@ bool shouldSpeakScanning() const;
     void speak(const QString& text);
     void speak(const QString& text, SpeechPriority priority); // a preview never interrupts
     bool isSpeaking() const;
-void speakNotification(const QString& text);
-void speakNotification(const QString& text, SpeechPriority p);
+    // The person's own words are never cut off by any of these. They wait until it is finished.
+    // The answer to something the person did. Only the newest is said.
+    void speakNotification(const QString& text);
+    // Connection news and problems all wait their turn. With User, it is the person's own words.
+    void speakNotification(const QString& text, SpeechPriority p);
+    // Something that happened, such as somebody joining. None is left out.
+    void speakEvent(const QString& text);
+    // Help the person asked for. Said now, whatever is being said.
+    void speakAtOnce(const QString& text);
+    // A message, a symbol or anything else the person chose to say is being spoken.
+    bool sayingOwnWords() const;
     // What scanning has reached. Like a name, it waits for a message, and only the newest is said.
     void speakScanningRow(const QString& label);
     void speakScanningItem(const QString& label);
@@ -666,7 +675,12 @@ private:
     void intelligibilityShaping(AACSpeechConfig& cfg);
     void lowIntensityShaping(AACSpeechConfig& cfg);
     void applyPresetShaping(AACSpeechConfig& cfg);
-    void speakQueued();
+    void sayMessage(const QString& text);
+    void sayNotice(const QString& text);
+    void sayItem(const SpeechItem& item);
+    void queueOnce(const SpeechItem& item);
+    void keepForLater(const SpeechItem& item);
+    void speakWaitingNotices();
     bool shouldSpeakFocus() const;
     void speakWaiting();
     void speakWaitingNews();
@@ -700,6 +714,12 @@ private:
 QQueue<SpeechItem> m_queue;
 bool m_speaking = false;
 SpeechPriority m_currentPriority = SpeechPriority::Ambient;
+    QString m_spokenNotice;
+    QString m_answer;
+    QTimer m_noticeTimer;
+    bool m_catchingUp = false; // saying what happened during the person's own words
+    bool m_sayingOwn = false;
+    bool m_ownWords = false; // the last thing said was the person's own
 QByteArray synthesizeToPcm(const QString& text, int& sampleRate, int& channels);
 };
 

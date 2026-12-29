@@ -49,7 +49,7 @@ void QRScannerScreen::onFakeScan()
     QString payload = tr("teamtalk://join?host=example.com&tcp=10333&udp=10333");
 
     if (m_aac && m_aac->speechEngine())
-        m_aac->speechEngine()->speak(tr("QR code detected"));
+        m_aac->speechEngine()->speakNotification(tr("QR code detected"));
 
     emit qrPayloadDetected(payload);
 }

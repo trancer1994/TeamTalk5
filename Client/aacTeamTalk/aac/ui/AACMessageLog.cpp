@@ -82,7 +82,7 @@ void AACMessageLog::say(const QString& text)
     if (m_aac->focusManager())
         m_aac->focusManager()->announce(text);
     if (!QAccessible::isActive() && m_aac->speechEngine())
-        m_aac->speechEngine()->speak(text);
+        m_aac->speechEngine()->speakNotification(text);
 }
 
 void AACMessageLog::setHighlighted(bool on)
