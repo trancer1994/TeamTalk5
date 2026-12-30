@@ -67,6 +67,7 @@ public:
     bool canFocus(QWidget* control);
     // A key is being held, to see whether it is a long press
     bool isHolding() const { return m_holding; }
+    bool isAtLast(); // would next() go back to the first control?
 
     void next();
     void previous();
@@ -94,7 +95,8 @@ public:
 
     // Switch boxes type keys. This takes the ones that are switches, before anything else does.
     std::function<bool(QKeyEvent*)> switchHandler;
-    // Some send mouse clicks instead. This sees everything the mouse does, before any control does.
+    // Some send mouse clicks instead. This sees everything the mouse does, before any control does,
+    // and also when a key is let go.
     std::function<bool(QEvent*)> clickHandler;
 
     // Lets the current screen take typed text before it is used for moving.

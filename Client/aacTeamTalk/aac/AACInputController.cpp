@@ -33,6 +33,9 @@ AACInputController::AACInputController(AACAccessibilityManager* accessibility,
     connect(&m_scanStepTimer, &QTimer::timeout,
             this, &AACInputController::onScanStepTimeout);
 
+    m_repeatTimer.setSingleShot(true);
+    connect(&m_repeatTimer, &QTimer::timeout, this, &AACInputController::repeatMove);
+
     //
     // Wire core callbacks to Qt signals
     //
@@ -50,12 +53,15 @@ AACInputController::AACInputController(AACAccessibilityManager* accessibility,
         connect(qApp, &QGuiApplication::applicationStateChanged, this, [this](Qt::ApplicationState state) {
             if (state == Qt::ApplicationActive)
                 QTimer::singleShot(0, this, &AACInputController::keepPointerInside);
+            else
+                stopRepeating(); // letting go would be told to the other program
         });
         connect(focus(), &AACFocusManager::focusChanged, this, [this](QWidget* control) {
             if (control != m_typingByHand)
                 m_typingByHand = nullptr;
             if (m_movingFocus)
                 return;
+            stopRepeating();
             stopDwell();
             if (m_scanStepTimer.isActive())
                 m_scanStepTimer.start(); // the new place gets its whole time
@@ -1230,6 +1236,7 @@ void AACInputController::handleActivate()
 {
     if (!onOwnThread(&AACInputController::handleActivate))
         return;
+    stopRepeating();
     stopDwell();
     resumeScanning();
     if (m_scanStepTimer.isActive())
@@ -1241,6 +1248,7 @@ void AACInputController::handleCancel()
 {
     if (!onOwnThread(&AACInputController::handleCancel))
         return;
+    stopRepeating();
     stopDwell();
     resumeScanning();
 
@@ -1274,6 +1282,7 @@ void AACInputController::handleEmergencyStop()
 {
     if (!onOwnThread(&AACInputController::handleEmergencyStop))
         return;
+    stopRepeating();
     stopDwell();
     // The next sip, puff or switch starts scanning again
     m_scanStopped = m_scanStopped || m_scanStepTimer.isActive();
@@ -1349,7 +1358,7 @@ bool AACInputController::takeSwitchKey(QKeyEvent* event)
     }
     if (box && box == m_typingByHand && m_sinceTyped.elapsed() < TypingByHandMs)
         return false;
-    if (event->isAutoRepeat()) // holding a switch is one press
+    if (event->isAutoRepeat()) // repeatMove does this, at the speed the person chose
         return true;
 
     useLearnedSwitch(key);
@@ -1360,10 +1369,72 @@ void AACInputController::useLearnedSwitch(int key)
 {
     const AACModeFlags m = modes();
     emit switchUsed();
-    if (key == m.moveSwitchKey && m.stepScanning)
+    if (key == m.moveSwitchKey && m.stepScanning) {
         handleNext();
-    else
+        startRepeating(key);
+    } else {
         handleActivate(); // when it moves by itself, either switch chooses
+    }
+}
+
+//
+// HOLDING THE SWITCH THAT MOVES
+//
+// It moves once when it is pressed, and after a second it goes on until it is let go. It never
+// goes past the last control, so a switch that is stuck cannot go round for ever.
+//
+
+void AACInputController::startRepeating(int heldSwitch)
+{
+    stopRepeating();
+    const AACModeFlags m = modes();
+    if (!m.stepScanning || !m.repeatWhileHeld)
+        return;
+    m_heldSwitch = heldSwitch;
+    m_repeatTimer.start(RepeatAfterMs);
+}
+
+void AACInputController::stopRepeating()
+{
+    m_heldSwitch = 0;
+    m_repeatTimer.stop();
+}
+
+void AACInputController::letGo(int heldSwitch)
+{
+    if (m_heldSwitch == heldSwitch)
+        stopRepeating();
+}
+
+void AACInputController::repeatMove()
+{
+    const AACModeFlags m = modes();
+    if (!m_heldSwitch || !m.stepScanning || !m.repeatWhileHeld || m_learningScreen
+        || !focus() || focus()->isHolding() || focus()->isAtLast()) {
+        stopRepeating();
+        return;
+    }
+    handleNext();
+    if (m_heldSwitch) // moving can open or close something, which stops it
+        m_repeatTimer.start(AACModeFlags::scanStepMs(m.stepScanSpeed));
+}
+
+bool AACInputController::repeatsWhileHeld(bool second) const
+{
+    const AACModeFlags m = modes();
+    return m.stepScanning && m.repeatWhileHeld && !m_movingInSetup && !(m_sipPuffScreen && m_takeSipPuff)
+        && second == (m.dualSwitchAssignment == 1) && m.sipPuffHoldBehaviour != (second ? 2 : 1);
+}
+
+void AACInputController::holdSwitch(bool second)
+{
+    if (repeatsWhileHeld(second))
+        startRepeating(second ? SecondHeld : FirstHeld);
+}
+
+void AACInputController::letGoOfSwitch(bool second)
+{
+    letGo(second ? SecondHeld : FirstHeld);
 }
 
 //
@@ -1420,9 +1491,16 @@ bool AACInputController::takeMouse(QEvent* event)
         return m_takenButtons.testFlag(static_cast<QMouseEvent*>(event)->button());
     case QEvent::MouseButtonRelease: {
         const Qt::MouseButton button = static_cast<QMouseEvent*>(event)->button();
+        letGo(switchFor(button));
         const bool taken = m_takenButtons.testFlag(button);
         m_takenButtons.setFlag(button, false);
         return taken;
+    }
+    case QEvent::KeyRelease: {
+        const auto* key = static_cast<QKeyEvent*>(event);
+        if (key->key() && !key->isAutoRepeat())
+            letGo(key->key());
+        return false;
     }
     case QEvent::ContextMenu:
         return m_tookLastClick && static_cast<QContextMenuEvent*>(event)->reason() == QContextMenuEvent::Mouse;
@@ -1494,6 +1572,7 @@ void AACInputController::handleMappedSip()
 {
     if (!onOwnThread(&AACInputController::handleMappedSip))
         return;
+    stopRepeating();
     emit switchUsed();
     if (screenTakes(false) || useSwitch(false))
         return;
@@ -1513,6 +1592,7 @@ void AACInputController::handleMappedPuff()
 {
     if (!onOwnThread(&AACInputController::handleMappedPuff))
         return;
+    stopRepeating();
     emit switchUsed();
     if (screenTakes(true) || useSwitch(true))
         return;

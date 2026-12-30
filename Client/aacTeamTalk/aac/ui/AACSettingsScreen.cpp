@@ -336,32 +336,40 @@ accessBlock->addWidget(m_reduceScanSound);
 //
 
 // ------------------------------------------------------------
-// STEP SCANNING SPEED
+// HOLDING THE SWITCH THAT MOVES, IN STEP SCANNING
 // ------------------------------------------------------------
-if (stepRepeatShown()) {
-    accessBlock->addSpacing(4);
-    auto* stepRow = settingRow(32);
-    stepRow->addWidget(new QLabel(tr("Step scanning speed"), this));
-
-    m_stepScanSpeed = new AACSlider(Qt::Horizontal, m_aac, this);
-    m_stepScanSpeed->setRange(1, 10);
-    m_stepScanSpeed->setSingleStep(1);
-
-    m_stepScanSpeed->setAccessibleName(tr("Step scanning speed"));
-    m_stepScanSpeed->setAccessibleDescription(tr("Adjust how fast step scanning repeats when held."));
-    m_stepScanSpeed->setToolTip(tr("Controls repeat rate when holding the step switch."));
-
-    if (m_aac->registry()) {
-        AACElementMetadata md;
-        md.label = tr("Step scanning speed");
-        md.helpText = tr("Adjust how fast step scanning repeats when held.");
-        md.speechText = tr("Step scanning speed");
-        m_aac->registry()->setMetadata(m_stepScanSpeed, md);
-    }
-
-    stepRow->addWidget(m_stepScanSpeed);
-    accessBlock->addLayout(stepRow);
+const QString repeatHelp = tr("In step scanning, holding the switch that moves goes on moving until you let go.");
+m_repeatWhileHeld = makeToggle(tr("Repeat while held"));
+m_repeatWhileHeld->setAccessibleDescription(repeatHelp);
+m_repeatWhileHeld->setToolTip(repeatHelp);
+if (m_aac->registry()) {
+    AACElementMetadata md;
+    md.label = tr("Repeat while held");
+    md.helpText = repeatHelp;
+    m_aac->registry()->setMetadata(m_repeatWhileHeld, md);
 }
+accessBlock->addWidget(m_repeatWhileHeld);
+
+accessBlock->addSpacing(4);
+auto* stepRow = settingRow(32);
+stepRow->addWidget(new QLabel(tr("Step scanning speed"), this));
+
+const QString stepHelp = tr("How fast step scanning moves while you hold the switch. Higher is faster.");
+m_stepScanSpeed = new AACSlider(Qt::Horizontal, m_aac, this);
+m_stepScanSpeed->setRange(1, 10);
+m_stepScanSpeed->setSingleStep(1);
+m_stepScanSpeed->setAccessibleName(tr("Step scanning speed"));
+m_stepScanSpeed->setAccessibleDescription(stepHelp);
+m_stepScanSpeed->setToolTip(stepHelp);
+if (m_aac->registry()) {
+    AACElementMetadata md;
+    md.label = tr("Step scanning speed");
+    md.helpText = stepHelp;
+    md.speechText = tr("Step scanning speed");
+    m_aac->registry()->setMetadata(m_stepScanSpeed, md);
+}
+stepRow->addWidget(m_stepScanSpeed);
+accessBlock->addLayout(stepRow);
 
 
 // ------------------------------------------------------------
@@ -855,8 +863,7 @@ presetBlock->addWidget(m_presetSipPuff);
     m_interactive << m_largeTargets << m_highContrast << m_dwell << m_dwellTime
                   << m_scanning << m_stepScanning << m_reduceScanSound
                   << m_scanningSpeed;
-    if (m_stepScanSpeed)
-        m_interactive << m_stepScanSpeed;
+    m_interactive << m_repeatWhileHeld << m_stepScanSpeed;
     m_interactive << m_sipThreshold << m_puffThreshold << m_sipPuffSensitivity
                   << m_sipPuffHold << m_sipPuffCalibrate << m_sipPuffSettingsButton
                   << m_dualSwitchAssign << m_learnSwitches << m_touchHoldDelay
@@ -968,8 +975,8 @@ connect(m_presetSipPuff, &AACKeyButton::keyActivated,
             this, &AACSettingsScreen::backRequested);
 connect(m_sipPuffTransport, &AACComboBox::currentIndexChanged,
         this, &AACSettingsScreen::applyToManager);
-if (m_stepScanSpeed)
-    connect(m_stepScanSpeed, &AACSlider::valueChanged,
+connect(m_repeatWhileHeld, &AACToggle::toggled, this, &AACSettingsScreen::applyToManager);
+connect(m_stepScanSpeed, &AACSlider::valueChanged,
             this, &AACSettingsScreen::applyToManager);
 
 connect(m_sipThreshold, &AACSlider::valueChanged,
@@ -1041,8 +1048,8 @@ void AACSettingsScreen::onModesChanged(const AACModeFlags& modes)
     m_sipPuffTransport->setCurrentIndex(qMax(0, m_sipPuffTransport->findData((int)modes.sipPuffTransport)));
 
 m_scanningSpeed->setValue(modes.autoScanSpeed);
-if (m_stepScanSpeed)
-    m_stepScanSpeed->setValue(modes.stepScanSpeed);
+m_repeatWhileHeld->setChecked(modes.repeatWhileHeld);
+m_stepScanSpeed->setValue(modes.stepScanSpeed);
 
 m_sipThreshold->setValue(modes.sipThreshold);
 m_puffThreshold->setValue(modes.puffThreshold);
@@ -1082,8 +1089,8 @@ modes.sipPuffTransport =
     (SipPuffTransport)m_sipPuffTransport->currentData().toInt();
 
 modes.autoScanSpeed      = m_scanningSpeed->value();
-if (m_stepScanSpeed)
-    modes.stepScanSpeed  = m_stepScanSpeed->value();
+modes.repeatWhileHeld = m_repeatWhileHeld->isChecked();
+modes.stepScanSpeed  = m_stepScanSpeed->value();
 
 modes.sipThreshold       = m_sipThreshold->value();
 modes.puffThreshold      = m_puffThreshold->value();
@@ -1127,6 +1134,7 @@ void AACSettingsScreen::applyPreset(const AACModeFlags& modes)
     // Nor make scanning too fast for them to follow
     chosen.autoScanSpeed = m_aac->modes().autoScanSpeed;
     chosen.stepScanSpeed = m_aac->modes().stepScanSpeed;
+    chosen.repeatWhileHeld = m_aac->modes().repeatWhileHeld;
     // Nor change what fits their body: how long they rest or hold, how strong
     // their sips and puffs are, and which switch does what
     chosen.dwellTimeMs = m_aac->modes().dwellTimeMs;

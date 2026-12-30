@@ -152,6 +152,8 @@ void SipPuffManager::activate(SipPuffTransport t)
     // The others say when they are connected. Until then, the lost one is still news.
     if (t == SipPuffTransport::Thread || t == SipPuffTransport::None)
         forgetLost();
+    m_controller->letGoOfSwitch(false);
+    m_controller->letGoOfSwitch(true);
     m_active = t;
     m_sinceActivated.start();
 
@@ -209,6 +211,8 @@ void SipPuffManager::deviceLost(const QString& news, const QString& words, const
 {
     if (!m_connected)
         return; // they know already
+    m_controller->letGoOfSwitch(false); // it cannot say so any more
+    m_controller->letGoOfSwitch(true);
     m_connected = false;
     m_lost = true;
     m_lostDevice = m_active;

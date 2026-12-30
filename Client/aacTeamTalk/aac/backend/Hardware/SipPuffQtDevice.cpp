@@ -109,6 +109,10 @@ void SipPuffQtDevice::readButtons(bool a, bool b)
         newA = newB = false;
     if (newA)
         newB = false;
+    if (m_aDown && !a)
+        controller->letGoOfSwitch(false);
+    if (m_bDown && !b)
+        controller->letGoOfSwitch(true);
     m_aDown = a;
     m_bDown = b;
 
@@ -141,8 +145,12 @@ void SipPuffQtDevice::readButtons(bool a, bool b)
     // It acts at once, unless holding this button does something else
     if (controller->modes().sipPuffHoldBehaviour == (newA ? 1 : 2))
         m_press = newA ? SipPuffEvent::Sip : SipPuffEvent::Puff;
-    else if (newA)
-        emit sip();
-    else
-        emit puff();
+    else {
+        if (newA)
+            emit sip();
+        else
+            emit puff();
+        if (here)
+            controller->holdSwitch(newB);
+    }
 }

@@ -6,7 +6,8 @@ class SipPuffManager;
 #include <QList>
 #include <QThread>
 
-enum class SipPuffEvent { None, Sip, Puff, SipHold, PuffHold };
+// A sip or puff is known to be one when it ends. Started comes first, and Ended after a hold.
+enum class SipPuffEvent { None, Sip, Puff, SipHold, PuffHold, SipStarted, PuffStarted, Ended };
 
 inline constexpr int SipPuffHoldMs = 1000; // a slow breath is not a hold
 
@@ -33,6 +34,7 @@ private:
     // Waits for the next one. None when the thread has to stop.
     SipPuffEvent readSipPuffEvent();
     void act(SipPuffEvent event); // on the main thread
+    bool m_movedAtStart = false;  // only for the main thread
 
     // Only for this thread
     SipPuffEvent readBreath();
@@ -43,6 +45,7 @@ private:
     QElapsedTimer m_lastLook;
     SipPuffEvent  m_breath = SipPuffEvent::None; // the one going on now
     QElapsedTimer m_breathTime;
+    bool          m_saidStarted = false;
     bool          m_ignoreBreath = false; // until they stop
 
     AACInputController* controller;

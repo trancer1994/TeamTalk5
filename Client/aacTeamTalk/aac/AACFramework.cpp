@@ -204,6 +204,7 @@ void AACAccessibilityManager::loadProfile()
         m_modes.transmitMode = 0; // the one that does not turn the microphone on
     m_modes.autoScanSpeed = s.value("aac/modes/autoScanSpeed", m_modes.autoScanSpeed).toInt();
     m_modes.stepScanSpeed = s.value("aac/modes/stepScanSpeed", m_modes.stepScanSpeed).toInt();
+    m_modes.repeatWhileHeld = s.value("aac/modes/repeatWhileHeld", m_modes.repeatWhileHeld).toBool();
     m_modes.sipThreshold = s.value("aac/modes/sipThreshold", m_modes.sipThreshold).toInt();
     m_modes.puffThreshold = s.value("aac/modes/puffThreshold", m_modes.puffThreshold).toInt();
     m_modes.sipPuffSensitivity = s.value("aac/modes/sipPuffSensitivity", m_modes.sipPuffSensitivity).toInt();
@@ -352,6 +353,7 @@ void AACAccessibilityManager::saveProfile()
     s.setValue("aac/modes/transmitMode", m_modes.transmitMode);
     s.setValue("aac/modes/autoScanSpeed", access.autoScanSpeed);
     s.setValue("aac/modes/stepScanSpeed", m_modes.stepScanSpeed);
+    s.setValue("aac/modes/repeatWhileHeld", m_modes.repeatWhileHeld);
     s.setValue("aac/modes/sipThreshold", m_modes.sipThreshold);
     s.setValue("aac/modes/puffThreshold", m_modes.puffThreshold);
     s.setValue("aac/modes/sipPuffSensitivity", m_modes.sipPuffSensitivity);
@@ -772,6 +774,7 @@ void AACAccessibilityManager::setModes(const AACModeFlags& modes)
         old.emotionConfirmed == corrected.emotionConfirmed &&
         old.autoScanSpeed == corrected.autoScanSpeed &&
         old.stepScanSpeed == corrected.stepScanSpeed &&
+        old.repeatWhileHeld == corrected.repeatWhileHeld &&
         old.sipThreshold == corrected.sipThreshold &&
         old.puffThreshold == corrected.puffThreshold &&
         old.sipPuffSensitivity == corrected.sipPuffSensitivity &&

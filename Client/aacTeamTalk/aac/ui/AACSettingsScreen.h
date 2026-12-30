@@ -94,6 +94,7 @@ private:
     AACToggle* m_dwell          = nullptr;
     AACToggle* m_scanning       = nullptr;
     AACToggle* m_stepScanning   = nullptr;
+    AACToggle* m_repeatWhileHeld = nullptr;
     AACToggle* m_reduceScanSound = nullptr;
     AACToggle* m_oneHand        = nullptr;
     AACToggle* m_ultraMinimal   = nullptr;
@@ -166,7 +167,7 @@ AACComboBox* m_sipPuffTransport = nullptr;
     QVector<QWidget*> m_interactive;
 
 // --- Advanced Access ---
-AACSlider*   m_stepScanSpeed      = nullptr; // only if stepRepeatShown()
+AACSlider*   m_stepScanSpeed      = nullptr;
 
 AACSlider*   m_sipThreshold       = nullptr;
 AACSlider*   m_puffThreshold      = nullptr;

@@ -149,6 +149,13 @@ public:
     // The first and second switch: the A and B buttons of a controller, buttons 1 and 2 of a
     // joystick, or a sip and a puff. While somebody scans, they work as switches.
 
+    // Does step scanning go on moving while this switch is held? Not if holding it already does
+    // something else.
+    bool repeatsWhileHeld(bool second) const;
+    // For devices that know when a switch is let go. Hold comes after its press has been handled.
+    void holdSwitch(bool second);
+    void letGoOfSwitch(bool second);
+
     // What a sip or puff does is the person's choice
     void handleMappedSip();
     void handleMappedPuff();
@@ -186,6 +193,16 @@ private:
     std::function<bool(bool puff)> m_takeSipPuff;
     bool takeSwitchKey(QKeyEvent* event);
     void useLearnedSwitch(int key);
+
+    static constexpr int RepeatAfterMs = 1000; // a slow press is not a hold
+    static constexpr int FirstHeld = -1;       // these two are not learned
+    static constexpr int SecondHeld = -2;
+    void startRepeating(int heldSwitch);
+    void stopRepeating();
+    void letGo(int heldSwitch);
+    void repeatMove();
+    QTimer m_repeatTimer;
+    int m_heldSwitch = 0; // a learned switch, FirstHeld or SecondHeld. 0 when none repeats.
     QPointer<QObject> m_learningScreen;
     std::function<bool(QKeyEvent*)> m_learnKey;
     std::function<void(int)> m_learnClick;

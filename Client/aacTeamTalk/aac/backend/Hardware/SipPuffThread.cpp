@@ -131,10 +131,37 @@ void SipPuffThread::run()
 
 void SipPuffThread::act(SipPuffEvent event)
 {
+    const bool started = event == SipPuffEvent::SipStarted || event == SipPuffEvent::PuffStarted;
+    if (started)
+        m_movedAtStart = false;
+
     // Every program gets the buttons, also while somebody plays a game. They are only meant for
     // this one when it is in front, like the keys of a keyboard.
     if (QGuiApplication::applicationState() != Qt::ApplicationActive)
         return;
+
+    // The switch that moves in step scanning acts at once, and goes on until it is let go
+    if (started) {
+        const bool puff = event == SipPuffEvent::PuffStarted;
+        if (controller->repeatsWhileHeld(puff)) {
+            m_movedAtStart = true;
+            if (puff)
+                m_manager->handleRawPuff(100);
+            else
+                m_manager->handleRawSip(100);
+            controller->holdSwitch(puff);
+        }
+        return;
+    }
+    const bool ended = event != SipPuffEvent::SipHold && event != SipPuffEvent::PuffHold;
+    if (ended) {
+        controller->letGoOfSwitch(false);
+        controller->letGoOfSwitch(true);
+    }
+    if (m_movedAtStart) {
+        m_movedAtStart = !ended;
+        return;
+    }
 
     // Somebody whose breaths are always long must not lose them. A hold that has not been given
     // anything to do is an ordinary sip or puff.
@@ -162,7 +189,7 @@ void SipPuffThread::act(SipPuffEvent event)
             m_manager->handleRawPuffHold(100);
             break;
 
-        case SipPuffEvent::None:
+        default:
             break;
     }
 }
@@ -227,7 +254,7 @@ SipPuffEvent SipPuffThread::readBreath()
                            : buttons & 2 ? SipPuffEvent::Puff : SipPuffEvent::None;
     if (m_ignoreBreath) {
         m_ignoreBreath = now != SipPuffEvent::None;
-        return SipPuffEvent::None;
+        return m_ignoreBreath ? SipPuffEvent::None : SipPuffEvent::Ended;
     }
 
     // It is only known to be short when it ends. So one breath is never both a sip and a hold.
@@ -235,7 +262,13 @@ SipPuffEvent SipPuffThread::readBreath()
     if (now != before) {
         m_breath = now;
         m_breathTime.start();
-        return before;
+        m_saidStarted = false;
+        if (before != SipPuffEvent::None)
+            return before;
+    }
+    if (now != SipPuffEvent::None && !m_saidStarted) {
+        m_saidStarted = true;
+        return now == SipPuffEvent::Sip ? SipPuffEvent::SipStarted : SipPuffEvent::PuffStarted;
     }
     if (now != SipPuffEvent::None && m_breathTime.hasExpired(SipPuffHoldMs)) {
         m_breath = SipPuffEvent::None;

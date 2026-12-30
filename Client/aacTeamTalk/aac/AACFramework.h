@@ -193,7 +193,8 @@ static int scanStepMs(int speed)
     static constexpr int ms[] = {3000, 2400, 1900, 1500, 1100, 950, 800, 650, 500, 400};
     return ms[qBound(1, speed, 10) - 1];
 }
-int stepScanSpeed = 5;          // 1–10
+int stepScanSpeed = 5;          // 1–10, while the switch that moves is held
+bool repeatWhileHeld = true;    // step scanning goes on moving then
 
 int sipThreshold = 50;          // 1–100
 int puffThreshold = 50;         // 1–100

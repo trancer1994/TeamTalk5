@@ -469,6 +469,14 @@ void AACFocusManager::finishWriting()
         QGuiApplication::inputMethod()->commit();
 }
 
+bool AACFocusManager::isAtLast()
+{
+    refresh();
+    const Layer* layer = top();
+    const auto controls = layer ? flat(*layer) : QList<QWidget*>();
+    return controls.isEmpty() || controls.last() == layer->current;
+}
+
 void AACFocusManager::moveBy(int step)
 {
     refresh();
