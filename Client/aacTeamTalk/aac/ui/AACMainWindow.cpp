@@ -694,6 +694,9 @@ m_helpRegistry[Screen_InChannel].elementHelp["userList"] =
 m_helpRegistry[Screen_AACKeyboard].elementHelp["backspaceButton"] =
     tr("Delete the previous character.");
 
+m_helpRegistry[Screen_AACKeyboard].elementHelp["accentsButton"] =
+    tr("Choose this, then a letter, for its other versions, such as é. Choose it again to turn it off.");
+
 m_helpRegistry[Screen_AACKeyboard].elementHelp["spaceButton"] =
     tr("Insert a space.");
 

@@ -153,8 +153,14 @@ protected:
     void populateGridItems();
 
     // Popup
-    QWidget* buildPopupForKey(AACKeyButton* btn);
+    QWidget* buildPopupForKey(AACKeyButton* btn, const QRect& room);
     void addVariants(AACKeyButton* btn);
+    void openVariants(AACKeyButton* btn);
+
+    // The next key chosen after "Accents" opens its other versions
+    AACKeyButton* makeAccentsKey();
+    void setAccents(bool on);
+    bool takeForAccents(const QString& text);
 
     // Key handling
     void handleKeyButtonActivated(const QString& text);
@@ -226,8 +232,8 @@ private:
     AACKeyButton* m_newLineButton = nullptr;
     AACKeyButton* m_doneButton = nullptr;
 
-    AACKeyButton* m_shiftButtonLeft = nullptr;
-    AACKeyButton* m_shiftButtonRight = nullptr;
+    AACKeyButton* m_shiftButton = nullptr;
+    AACKeyButton* m_accentsButton = nullptr;
 
     // State
     CursorPlacementMode m_cursorPlacement = CursorAfterSpace;
@@ -235,6 +241,8 @@ private:
     int m_cursorPosition = 0;
 
     bool m_exact = false;
+    bool m_secret = false; // a password
+    bool m_accents = false;
     KeyboardMode m_modeBefore = LettersMode;
     bool m_shift = false;
     bool m_capsLock = false;

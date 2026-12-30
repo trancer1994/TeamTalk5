@@ -8,6 +8,7 @@
 #include "AACFramework.h"
 #include "AACInputController.h"
 #include "AACEarconRouter.h"
+#include <QAccessible>
 #include <QKeyEvent>
 #include <QScopedValueRollback>
 #include <QScreen>
@@ -23,11 +24,11 @@
 // =====================================================
 
 static const QHash<QChar, QVector<QChar>> LETTER_VARIANTS = {
-    { u'a', { u'á',u'à',u'â',u'ä',u'ã',u'å',u'ā',u'æ' } },
+    { u'a', { u'á',u'à',u'â',u'ä',u'ã',u'å',u'ā',u'æ',u'ą',u'ă' } },
     { u'b', { u'ƀ',u'ɓ',u'β' } },
     { u'c', { u'ç',u'ć',u'č',u'ĉ',u'ċ' } },
-    { u'd', { u'ď',u'đ',u'ɗ' } },
-    { u'e', { u'é',u'è',u'ê',u'ë',u'ē',u'ė',u'ę' } },
+    { u'd', { u'ď',u'đ',u'ɗ',u'ð' } },
+    { u'e', { u'é',u'è',u'ê',u'ë',u'ē',u'ė',u'ę',u'ě' } },
     { u'f', { u'ƒ' } },
     { u'g', { u'ğ',u'ĝ',u'ġ',u'ģ' } },
     { u'h', { u'ĥ',u'ħ' } },
@@ -37,12 +38,12 @@ static const QHash<QChar, QVector<QChar>> LETTER_VARIANTS = {
     { u'l', { u'ĺ',u'ļ',u'ľ',u'ŀ',u'ł' } },
     { u'm', { u'ɱ' } },
     { u'n', { u'ñ',u'ń',u'ň',u'ņ',u'ŋ' } },
-    { u'o', { u'ó',u'ò',u'ô',u'ö',u'õ',u'ō',u'ø',u'œ' } },
+    { u'o', { u'ó',u'ò',u'ô',u'ö',u'õ',u'ō',u'ø',u'œ',u'ő' } },
     { u'p', { u'þ',u'ƥ' } },
     { u'r', { u'ŕ',u'ř',u'ŗ' } },
-    { u's', { u'ś',u'š',u'ş',u'ŝ',u'ș' } },
+    { u's', { u'ś',u'š',u'ş',u'ŝ',u'ș',u'ß' } },
     { u't', { u'ť',u'ţ',u'ŧ',u'ț' } },
-    { u'u', { u'ú',u'ù',u'û',u'ü',u'ū',u'ů',u'ű',u'ų' } },
+    { u'u', { u'ú',u'ù',u'û',u'ü',u'ū',u'ů',u'ű',u'ų',u'ŭ' } },
     { u'w', { u'ŵ' } },
     { u'y', { u'ý',u'ÿ',u'ŷ' } },
     { u'z', { u'ź',u'ž',u'ż' } }
@@ -84,8 +85,12 @@ static QVector<QChar> resolveVariants(QChar base, bool shiftOn)
         } else {
             QVector<QChar> upper;
             upper.reserve(variants.size());
-            for (QChar c : variants)
-                upper.append(c.toUpper());
+            for (QChar c : variants) {
+                // Turkish has a capital i with a dot, and the capital of ı is an ordinary I
+                const QChar capital = c == u'ı' ? QChar(u'İ') : c == u'ß' ? QChar(u'ẞ') : c.toUpper();
+                if (capital != c) // some have no capital
+                    upper.append(capital);
+            }
             out += upper;
         }
         return out;
@@ -176,12 +181,17 @@ static QString helpForEditingKey(const QString& item)
 //  Popup builder using AACKeyButton (with base char)
 // =====================================================
 
-QWidget* AACKeyboardScreen::buildPopupForKey(AACKeyButton* btn)
+// "room" is where it has to fit. The keys go onto as many lines as they need, and never get smaller.
+QWidget* AACKeyboardScreen::buildPopupForKey(AACKeyButton* btn, const QRect& room)
 {
+    constexpr int size = 64;
+    constexpr int gap = 4;
+    constexpr int margin = 6;
+
     QWidget* popup = new QWidget(this, Qt::Popup);
     popup->setAttribute(Qt::WA_StyledBackground, true);
     popup->setAttribute(Qt::WA_DeleteOnClose);
-    popup->setAccessibleName(tr("Other versions of %1").arg(btn->text()));
+    popup->setAccessibleName(tr("Accents"));
 
     popup->setStyleSheet(
         "color: #FFFFFF;"
@@ -190,9 +200,9 @@ QWidget* AACKeyboardScreen::buildPopupForKey(AACKeyButton* btn)
         "padding: 6px;"
     );
 
-    auto* layout = new QHBoxLayout(popup);
-    layout->setSpacing(4);
-    layout->setContentsMargins(6, 6, 6, 6);
+    auto* lines = new QVBoxLayout(popup);
+    lines->setSpacing(gap);
+    lines->setContentsMargins(margin, margin, margin, margin);
 
     const QString text = btn->text();
     if (text.isEmpty())
@@ -201,11 +211,43 @@ QWidget* AACKeyboardScreen::buildPopupForKey(AACKeyButton* btn)
     const bool shiftOn = m_shift;
     const QVector<QChar> variants = resolveVariants(text.at(0), shiftOn);
 
-    for (QChar v : variants) {
+    // é and ě look alike, so these are bigger than on the keyboard. The keys have room for it.
+    const bool large = m_accessibility->modes().largeTargets;
+    const QString letterSize = QStringLiteral("font-size: %1px;").arg(large ? 34 : 28);
+    const QString wordSize = QStringLiteral("font-size: %1px;").arg(large ? 26 : 20);
+
+    // About the same number on each line
+    const int count = int(variants.size());
+    const int most = qMax(1, (room.width() - 2 * margin + gap) / (size + gap));
+    const int needed = (count + most - 1) / most;
+    const int each = (count + needed - 1) / needed;
+    QHBoxLayout* line = nullptr;
+
+    // Pointing at a key starts dwell here, whatever is chosen for the core symbols
+    const auto dwellOn = [this](AACKeyButton* key) {
+        connect(key, &AACKeyButton::hovered, this, [this, key]() { m_inputController->startDwellOn(key); });
+    };
+
+    for (int i = 0; i < count; ++i) {
+        const QChar v = variants.at(i);
+        if (i % each == 0) {
+            line = new QHBoxLayout();
+            line->setSpacing(gap);
+            lines->addLayout(line);
+        }
         auto* opt = new AACKeyButton(QString(v), m_accessibility, popup);
         opt->setObjectName("popupKey");
-        AACElementRegistry::setWrites(opt);
-        opt->setFixedSize(64, 64);
+        opt->setStyleSheet(letterSize);
+        opt->setFixedSize(size, size);
+        dwellOn(opt);
+        if (m_secret) {
+            AACElementRegistry::setWrites(opt); // a password is never said
+        } else {
+            // They look alike, so each one is said before it is chosen
+            AACElementMetadata md;
+            md.label = AACFocusManager::spokenText(QString(v));
+            m_accessibility->registry()->setMetadata(opt, md);
+        }
 
         connect(opt, &AACKeyButton::keyActivated, this, [this, v, popup]() {
             popup->close();
@@ -214,8 +256,26 @@ QWidget* AACKeyboardScreen::buildPopupForKey(AACKeyButton* btn)
                 toggleShift();
         });
 
-        layout->addWidget(opt);
+        line->addWidget(opt);
     }
+
+    // Last, and as wide as it can be. With one switch there is no other way out without writing.
+    auto* back = new AACKeyButton(tr("Back"), m_accessibility, popup);
+    back->setObjectName("popupKey");
+    back->setStyleSheet(wordSize);
+    back->setFixedHeight(size);
+    back->setMinimumWidth(qMax(size, back->sizeHint().width()));
+    back->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Fixed);
+    dwellOn(back);
+    connect(back, &AACKeyButton::keyActivated, popup, &QWidget::close);
+    const int used = line->count() * (size + gap);
+    const int lineWidth = qMax(each * (size + gap) - gap, back->minimumWidth());
+    if (used + back->minimumWidth() > lineWidth && used + back->minimumWidth() + 2 * margin > room.width()) {
+        line->addStretch();
+        line = new QHBoxLayout();
+        lines->addLayout(line);
+    }
+    line->addWidget(back);
 
     return popup;
 }
@@ -226,19 +286,97 @@ void AACKeyboardScreen::addVariants(AACKeyButton* btn)
     if (btn->text().size() != 1 || resolveVariants(btn->text().at(0), false).size() < 2)
         return;
 
-    connect(btn, &AACKeyButton::longPressed, this, [this, btn]() {
-        QWidget* popup = buildPopupForKey(btn);
-        popup->adjustSize();
+    connect(btn, &AACKeyButton::longPressed, this, [this, btn]() { openVariants(btn); });
+}
 
-        // Above the key, or below it if there is no room, and always on the screen
-        const QRect area = btn->screen()->availableGeometry();
-        QPoint place = btn->mapToGlobal(QPoint(0, -popup->height()));
-        if (place.y() < area.top())
-            place = btn->mapToGlobal(QPoint(0, btn->height()));
-        place.setX(qMax(area.left(), qMin(place.x(), area.right() - popup->width())));
-        popup->move(place);
-        popup->show(); // AACFocus moves into it, and back to this key when it closes
+void AACKeyboardScreen::openVariants(AACKeyButton* btn)
+{
+    setAccents(false); // for one key only
+
+    // Inside the app, where the person is looking, unless the window is too small for it
+    const QRect screen = btn->screen()->availableGeometry();
+    QRect area = screen.intersected(QRect(window()->mapToGlobal(QPoint()), window()->size()));
+    QWidget* popup = buildPopupForKey(btn, area);
+    popup->adjustSize();
+    if (popup->width() > area.width() || popup->height() > area.height())
+        area = screen;
+
+    // Above the key, or below it if there is no room, and always whole
+    QPoint place = btn->mapToGlobal(QPoint(0, -popup->height()));
+    if (place.y() < area.top())
+        place = btn->mapToGlobal(QPoint(0, btn->height()));
+    place.setX(qMax(area.left(), qMin(place.x(), area.right() + 1 - popup->width())));
+    place.setY(qMax(area.top(), qMin(place.y(), area.bottom() + 1 - popup->height())));
+    popup->move(place);
+
+    // Before AACFocus moves, so the first choice is said after it
+    m_accessibility->speechEngine()->speakNotification(
+        m_secret ? tr("Accents") : tr("Accents for %1").arg(AACFocusManager::spokenText(btn->text())));
+    popup->show(); // AACFocus moves into it, and back to this key when it closes
+}
+
+// Holding a key is not possible with a switch or dwell, so this key opens the other versions of
+// the next one that is chosen
+AACKeyButton* AACKeyboardScreen::makeAccentsKey()
+{
+    auto* key = new AACKeyButton(tr("Accents"), m_accessibility, this);
+    key->setObjectName("accentsButton");
+    key->setProperty("aacToggle", true); // says whether it is on, to everybody
+    key->setProperty("aacOn", false);
+    AAC::setElementHelp(key, tr("Choose this, then a letter, for its other versions, such as é. "
+                                "Choose it again to turn it off."));
+    connect(key, &AACKeyButton::keyActivated, this, [this]() {
+        setAccents(!m_accents);
+        // A screen reader says that the control it is on has changed
+        if (QAccessible::isActive() && AACFocusManager::hasFocus(m_accentsButton))
+            return;
+        const bool brief = m_accessibility->modes().fatigueMode;
+        m_accessibility->speechEngine()->speakNotification(
+            !m_accents ? tr("Accents off")
+            : brief    ? tr("Accents on")
+                       : tr("Accents on. Choose a key."));
     });
+    connect(key, &AACKeyButton::hovered, this, [this, key]() { m_inputController->handleHoverKey(key); });
+    m_accentsButton = key;
+    return key;
+}
+
+void AACKeyboardScreen::setAccents(bool on)
+{
+    if (m_accents == on)
+        return;
+    m_accents = on;
+    if (!m_accentsButton)
+        return;
+    m_accentsButton->setProperty("aacOn", on);
+    m_accentsButton->setHighlighted(on); // as Shift does
+    QAccessible::State changed;
+    changed.checked = true;
+    QAccessibleStateChangeEvent event(m_accentsButton, changed);
+    QAccessible::updateAccessibility(&event);
+}
+
+// True if a key was chosen after "Accents", and its other versions are open
+bool AACKeyboardScreen::takeForAccents(const QString& text)
+{
+    if (!m_accents || text.size() != 1)
+        return false;
+    for (const auto& row : std::as_const(m_keyRows)) {
+        for (AACKeyButton* key : row) {
+            if (!key || key->text() != text)
+                continue;
+            if (resolveVariants(text.at(0), false).size() > 1) {
+                openVariants(key);
+                return true;
+            }
+            setAccents(false);
+            m_accessibility->speechEngine()->speakNotification(
+                m_secret ? tr("No accents for this key")
+                         : tr("No accents for %1").arg(AACFocusManager::spokenText(text)));
+            return false; // written as usual
+        }
+    }
+    return false;
 }
 
 // =====================================================
@@ -299,6 +437,7 @@ QString AACKeyboardScreen::contextualHelp() const
                "Choose letters here, or type on a real keyboard. "
                "Just after typing, Space and Enter are for your message, and Enter sends it. "
                "After Tab or an arrow key, they press the key you are on. "
+               "For letters such as é, choose Accents, then the letter. "
                "Control and Left or Right go through your message by word. "
                "Press F6 to speak your message. "
                "Press F7 to clear your message. "
@@ -612,6 +751,8 @@ void AACKeyboardScreen::startExact(bool numbers, bool secret)
     if (!m_exact)
         m_modeBefore = m_mode;
     m_exact = true;
+    m_secret = secret;
+    setAccents(false);
     if (m_shift && !m_capsLock)
         toggleShift();
     m_predictiveStrip->setPaused(secret);
@@ -624,6 +765,8 @@ void AACKeyboardScreen::endExact()
     if (!m_exact)
         return;
     m_exact = false;
+    m_secret = false;
+    setAccents(false);
     if (m_shift && !m_capsLock)
         toggleShift();
     m_predictiveStrip->setPaused(false);
@@ -679,9 +822,10 @@ void AACKeyboardScreen::clearKeyboardLayout()
     if (!m_keyboardGrid)
         return;
 
-    // Only the letters page has Shift keys, and they are removed below
-    m_shiftButtonLeft = nullptr;
-    m_shiftButtonRight = nullptr;
+    // Not every page has these keys, and they are removed below
+    m_shiftButton = nullptr;
+    m_accentsButton = nullptr;
+    m_accents = false;
     m_keyRows.clear();
     m_plan = Plan();
 
@@ -780,16 +924,10 @@ bool AACKeyboardScreen::planKeys(Plan& plan, int width, bool narrow) const
 
     plan.keys.clear();
     plan.spans.clear();
-    for (QVector<AACKeyButton*>& row : rows) {
+    for (const QVector<AACKeyButton*>& row : std::as_const(rows)) {
         QVector<int> spans;
-        for (const AACKeyButton* key : std::as_const(row))
+        for (const AACKeyButton* key : row)
             spans << spanOf(key);
-        // The second Shift does the same as the first, so it goes if that saves a line
-        if (row.last() == m_shiftButtonRight && row.size() > 1
-            && breakLine(spans.mid(0, spans.size() - 1), columns).size() < breakLine(spans, columns).size()) {
-            row.removeLast();
-            spans.removeLast();
-        }
         int from = 0;
         const QVector<int> ends = breakLine(spans, columns);
         for (int end : ends) {
@@ -945,8 +1083,6 @@ void AACKeyboardScreen::arrangeRows()
     }
     for (int column = 0; column < qMax(plan.columns, m_keyboardGrid->columnCount()); ++column)
         m_keyboardGrid->setColumnStretch(column, column < plan.columns ? 1 : 0);
-    if (m_shiftButtonRight)
-        m_shiftButtonRight->setVisible(m_keyboardGrid->indexOf(m_shiftButtonRight) >= 0);
 
     // Every line of keys gets as much of the display as the others, so no height is wasted
     m_mainLayout->setStretchFactor(m_topRowWidget, int(plan.modes.size()));
@@ -1012,14 +1148,14 @@ void AACKeyboardScreen::buildLettersLayout()
         const bool isLastRow = (row == m_lettersRows.size() - 1);
 
         if (isLastRow) {
-            auto* leftShift = new AACKeyButton(tr("Shift"), m_accessibility, this);
-leftShift->setObjectName("shiftButtonLeft");
-            AACElementRegistry::setWrites(leftShift);
-            m_shiftButtonLeft = leftShift;
-            connect(leftShift, &AACKeyButton::keyActivated,
+            auto* shift = new AACKeyButton(tr("Shift"), m_accessibility, this);
+            shift->setObjectName("shiftButton");
+            AACElementRegistry::setWrites(shift);
+            m_shiftButton = shift;
+            connect(shift, &AACKeyButton::keyActivated,
                     this, &AACKeyboardScreen::toggleShift);
-            leftShift->setHighlighted(m_shift || m_capsLock);
-            m_keyboardGrid->addWidget(leftShift, row, col++);
+            shift->setHighlighted(m_shift || m_capsLock);
+            m_keyboardGrid->addWidget(shift, row, col++);
         }
 
         for (const QString& key : rowKeys) {
@@ -1037,16 +1173,8 @@ connect(btn, &AACKeyButton::hovered,
             m_keyboardGrid->addWidget(btn, row, col++);
         }
 
-        if (isLastRow) {
-            auto* rightShift = new AACKeyButton(tr("Shift"), m_accessibility, this);
-rightShift->setObjectName("shiftButtonRight");
-            AACElementRegistry::setWrites(rightShift);
-            m_shiftButtonRight = rightShift;
-            connect(rightShift, &AACKeyButton::keyActivated,
-                    this, &AACKeyboardScreen::toggleShift);
-            rightShift->setHighlighted(m_shift || m_capsLock);
-            m_keyboardGrid->addWidget(rightShift, row, col++);
-        }
+        if (isLastRow)
+            m_keyboardGrid->addWidget(makeAccentsKey(), row, col++);
 
         ++row;
     }
@@ -1073,9 +1201,12 @@ connect(btn, &AACKeyButton::hovered,
             m_keyboardGrid->addWidget(btn, row, col++);
         }
         ++row;
+        if (row == m_numbersRows.size())
+            m_keyboardGrid->addWidget(makeAccentsKey(), row - 1, col);
     }
 }
 
+// No symbol here has other versions, so there is no Accents key
 void AACKeyboardScreen::buildSymbolsLayout()
 {
     int row = 0;
@@ -1260,6 +1391,9 @@ bool AACKeyboardScreen::handleEditingButton(const QString& text)
 
 void AACKeyboardScreen::handleKeyButtonActivated(const QString& text)
 {
+    if (takeForAccents(text))
+        return;
+
     QString out = m_exact ? text : applySmartSpacing(applyAutoCapitalization(text));
 
     if ((m_shift || m_capsLock) && out.size() == 1 && out.at(0).isLetter())
@@ -1610,10 +1744,8 @@ void AACKeyboardScreen::toggleShift()
     m_shift = !m_shift;
     emit shiftStateChanged(m_shift);
 
-    if (m_shiftButtonLeft)
-        m_shiftButtonLeft->setHighlighted(m_shift || m_capsLock);
-    if (m_shiftButtonRight)
-        m_shiftButtonRight->setHighlighted(m_shift || m_capsLock);
+    if (m_shiftButton)
+        m_shiftButton->setHighlighted(m_shift || m_capsLock);
 }
 
 void AACKeyboardScreen::toggleCapsLock()
@@ -1627,10 +1759,8 @@ void AACKeyboardScreen::toggleCapsLock()
 
     emit shiftStateChanged(m_shift);
 
-    if (m_shiftButtonLeft)
-        m_shiftButtonLeft->setHighlighted(m_shift || m_capsLock);
-    if (m_shiftButtonRight)
-        m_shiftButtonRight->setHighlighted(m_shift || m_capsLock);
+    if (m_shiftButton)
+        m_shiftButton->setHighlighted(m_shift || m_capsLock);
 }
 
 void AACKeyboardScreen::keyPressEvent(QKeyEvent* e)

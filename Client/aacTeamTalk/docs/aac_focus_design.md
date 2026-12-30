@@ -122,11 +122,15 @@ Keys that AAC focus doesn't use are passed on, so the function keys, Windows sho
 
 `AACKeyButton` has one "choose" path, and `AACSymbolButton` and `AACToggle` use it too. Mouse, touch, Enter, Space, scanning, switches and a screen reader's press command all go through it. Long press, deep well and the fatigue guard are kept. One press never counts twice. Dwell uses it too, through `startDwellOn` in the shared `AACInputController`. Sip and puff cancel does the same as Escape.
 
-Holding Enter or Space is the same as holding the mouse button. Switches and dwell can only press, not hold, so they cannot reach the other versions of a letter yet.
+Holding Enter or Space is the same as holding the mouse button. Switches and dwell can only press, not hold, so the Accents key opens the other versions of a letter for them.
 
 Long presses, from the project conversation:
 
 - **Letters and punctuation:** holding a key opens its other versions, such as á and à for "a" (24 April 2026). The popup opens above the key, and AAC focus moves into it. Choosing one types it and returns to the key. Escape closes it.
+- **The Accents key** does the same without holding (project owner, 30 December 2026). Choose Accents, then the key. It works for one key and then turns itself off, and choosing it again turns it off too. A key with no other versions is written as usual, and the app says there are none.
+  - It takes the place of the second Shift key, and is also on the numbers page. The symbols page has none, because no symbol there has other versions.
+  - The popup goes onto as many lines as it needs, stays inside the window, and has Back last. Its keys are 64 pixels, with letters 28 pixels high, or 34 with Large targets, because é and ě look alike. Dwell works in it whenever dwell is on.
+  - The app says "Accents for e", and then each choice as AAC focus reaches it, such as "e acute". In a password box it says neither letter.
 - **Backspace:** one press deletes once, and holding keeps deleting until it is let go.
 - **Recorded conversations:** press for details, hold to replay the audio, double press to export (July 2026). A single press waits a moment, in case a second one follows.
 - **Deep well buttons**, such as Clear, Delete word and Leave: a safety lock for actions that would be bad to trigger by accident. Their hold time is 650 milliseconds instead of 500 (11 May 2026). A normal press still activates them, as the May code did. The lock is only the stronger look and feedback so far.

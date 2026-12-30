@@ -392,11 +392,39 @@ QString AACFocusManager::spokenText(const QString& text)
         {'[', "left square bracket"}, {']', "right square bracket"}, {'{', "left brace"},
         {'}', "right brace"}, {'<', "less than"}, {'>', "greater than"}, {'@', "at"},
         {'#', "hash"}, {'*', "star"}, {'&', "and"}, {'+', "plus"}, {'=', "equals"},
-        {'%', "percent"}, {'|', "bar"}, {'~', "tilde"}, {'^', "caret"}, {'`', "grave"}};
+        {'%', "percent"}, {'|', "bar"}, {'~', "tilde"}, {'^', "caret"}, {'`', "grave"},
+        {u'…', "dot dot dot"}, {u'•', "bullet"}, {u'·', "middle dot"}, {u'¡', "upside down exclamation mark"},
+        {u'¿', "upside down question mark"}, {u'“', "left double quote"}, {u'”', "right double quote"},
+        {u'„', "low double quote"}, {u'‟', "reversed double quote"}, {u'‘', "left single quote"},
+        {u'’', "right single quote"}, {u'‚', "low single quote"}, {u'‛', "reversed single quote"},
+        {u'–', "short dash"}, {u'—', "long dash"}, {u'‑', "non-breaking hyphen"}, {u'¸', "cedilla"},
+        {u'〔', "left shell bracket"}, {u'〕', "right shell bracket"}, {u'【', "left black bracket"},
+        {u'】', "right black bracket"}, {u'『', "left corner bracket"}, {u'』', "right corner bracket"},
+        {u'（', "left wide bracket"}, {u'）', "right wide bracket"}, {u'⁄', "fraction slash"},
+        {u'∕', "division slash"}, {u'ː', "long vowel mark"}, {u'꞉', "letter colon"},
+        {QChar(0x037E), "Greek question mark"}};
+    // Voices can say nothing, or only "e", for these
+    static const QHash<QChar, QString> letters{
+        {u'æ', "a e joined"}, {u'œ', "o e joined"}, {u'ß', "sharp s"}, {u'ð', "eth"}, {u'þ', "thorn"},
+        {u'ø', "o with stroke"}, {u'đ', "d with stroke"}, {u'ħ', "h with stroke"}, {u'ł', "l with stroke"},
+        {u'ŧ', "t with stroke"}, {u'ƀ', "b with stroke"}, {u'ı', "i without a dot"}, {u'ŀ', "l middle dot"},
+        {u'ŋ', "eng"}, {u'ĸ', "kra"}, {u'ƒ', "f with hook"}, {u'ɓ', "b with hook"}, {u'ɗ', "d with hook"},
+        {u'ƥ', "p with hook"}, {u'ɱ', "m with hook"}, {u'β', "beta"}};
+    static const QHash<QChar, QString> marks{
+        {QChar(0x0300), "grave"}, {QChar(0x0301), "acute"}, {QChar(0x0302), "circumflex"}, {QChar(0x0303), "tilde"},
+        {QChar(0x0304), "macron"}, {QChar(0x0306), "breve"}, {QChar(0x0307), "dot above"}, {QChar(0x0308), "umlaut"},
+        {QChar(0x030A), "ring"}, {QChar(0x030B), "double acute"}, {QChar(0x030C), "caron"},
+        {QChar(0x0326), "comma below"}, {QChar(0x0327), "cedilla"}, {QChar(0x0328), "ogonek"}};
     const QChar c = text.at(0);
     if (names.contains(c))
         return names.value(c);
-    return c.isUpper() ? "cap " + text : text;
+    const QString cap = c.isUpper() ? QStringLiteral("cap ") : QString();
+    if (letters.contains(c.toLower()))
+        return cap + letters.value(c.toLower());
+    const QString parts = c.decomposition(); // é is e and an acute accent
+    if (c.isLetter() && parts.size() == 2 && marks.contains(parts.at(1)))
+        return cap + parts.at(0) + ' ' + marks.value(parts.at(1));
+    return cap + text;
 }
 
 void AACFocusManager::announceTyped(const QString& text) { announce(spokenText(text)); }
