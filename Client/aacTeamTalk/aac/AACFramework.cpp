@@ -336,44 +336,44 @@ void AACAccessibilityManager::saveProfile()
     s.setValue("aac/vocabId",      m_setup.vocabId);
 
     // Modes
-    s.setValue("aac/modes/largeTargets",      m_modes.largeTargets);
+    s.setValue("aac/modes/largeTargets",      access.largeTargets);
     s.setValue("aac/modes/dwell",             access.dwell);
     s.setValue("aac/modes/scanning",          access.scanning);
-    s.setValue("aac/modes/auditoryFeedback",  m_modes.auditoryFeedback);
-    s.setValue("aac/modes/hapticFeedback",    m_modes.hapticFeedback);
-    s.setValue("aac/modes/deepWells",         m_modes.deepWells);
-    s.setValue("aac/modes/oneHandLayout",     m_modes.oneHandLayout);
-    s.setValue("aac/modes/oneHandSide",       m_modes.oneHandSide);
-    s.setValue("aac/modes/ultraMinimal",      m_modes.ultraMinimal);
-    s.setValue("aac/modes/predictiveStrip",   m_modes.predictiveStrip);
-    s.setValue("aac/modes/highContrast",      m_modes.highContrast);
-    s.setValue("aac/modes/fatigueMode",       m_modes.fatigueMode);
-    s.setValue("aac/modes/coreSymbolsFirst",  m_modes.coreSymbolsFirst);
-    s.setValue("aac/modes/curatedStripDwell", m_modes.curatedStripDwell);
+    s.setValue("aac/modes/auditoryFeedback",  access.auditoryFeedback);
+    s.setValue("aac/modes/hapticFeedback",    access.hapticFeedback);
+    s.setValue("aac/modes/deepWells",         access.deepWells);
+    s.setValue("aac/modes/oneHandLayout",     access.oneHandLayout);
+    s.setValue("aac/modes/oneHandSide",       access.oneHandSide);
+    s.setValue("aac/modes/ultraMinimal",      access.ultraMinimal);
+    s.setValue("aac/modes/predictiveStrip",   access.predictiveStrip);
+    s.setValue("aac/modes/highContrast",      access.highContrast);
+    s.setValue("aac/modes/fatigueMode",       access.fatigueMode);
+    s.setValue("aac/modes/coreSymbolsFirst",  access.coreSymbolsFirst);
+    s.setValue("aac/modes/curatedStripDwell", access.curatedStripDwell);
 
     // Newly added AAC-native feedback modes
-    s.setValue("aac/modes/visualPulses",      m_modes.visualPulses);
-    s.setValue("aac/modes/talkBackMode",      m_modes.talkBackMode);
-    s.setValue("aac/modes/globalFeedback",    m_modes.globalFeedback);
-    s.setValue("aac/modes/helpMode",          m_modes.helpMode);
+    s.setValue("aac/modes/visualPulses",      access.visualPulses);
+    s.setValue("aac/modes/talkBackMode",      access.talkBackMode);
+    s.setValue("aac/modes/globalFeedback",    access.globalFeedback);
+    s.setValue("aac/modes/helpMode",          access.helpMode);
 
     // The rest of the settings screen
     s.setValue("aac/modes/stepScanning", access.stepScanning);
-    s.setValue("aac/modes/reduceScanningSoundIntensity", m_modes.reduceScanningSoundIntensity);
-    s.setValue("aac/modes/autoReconnect", m_modes.autoReconnect);
-    s.setValue("aac/modes/speakIncomingMessages", m_modes.speakIncomingMessages);
-    s.setValue("aac/modes/speakIntoChannel", m_modes.speakIntoChannel);
-    s.setValue("aac/modes/alwaysAACKeyboard", m_modes.alwaysAACKeyboard);
-    s.setValue("aac/modes/transmitMode", m_modes.transmitMode);
+    s.setValue("aac/modes/reduceScanningSoundIntensity", access.reduceScanningSoundIntensity);
+    s.setValue("aac/modes/autoReconnect", access.autoReconnect);
+    s.setValue("aac/modes/speakIncomingMessages", access.speakIncomingMessages);
+    s.setValue("aac/modes/speakIntoChannel", access.speakIntoChannel);
+    s.setValue("aac/modes/alwaysAACKeyboard", access.alwaysAACKeyboard);
+    s.setValue("aac/modes/transmitMode", access.transmitMode);
     s.setValue("aac/modes/autoScanSpeed", access.autoScanSpeed);
-    s.setValue("aac/modes/stepScanSpeed", m_modes.stepScanSpeed);
-    s.setValue("aac/modes/repeatWhileHeld", m_modes.repeatWhileHeld);
+    s.setValue("aac/modes/stepScanSpeed", access.stepScanSpeed);
+    s.setValue("aac/modes/repeatWhileHeld", access.repeatWhileHeld);
     s.setValue("aac/modes/holdToChoose", access.holdToChoose);
-    s.setValue("aac/modes/holdToChooseMs", m_modes.holdToChooseMs);
-    s.setValue("aac/modes/sipThreshold", m_modes.sipThreshold);
-    s.setValue("aac/modes/puffThreshold", m_modes.puffThreshold);
-    s.setValue("aac/modes/sipPuffSensitivity", m_modes.sipPuffSensitivity);
-    s.setValue("aac/modes/sipPuffHoldBehaviour", m_modes.sipPuffHoldBehaviour);
+    s.setValue("aac/modes/holdToChooseMs", access.holdToChooseMs);
+    s.setValue("aac/modes/sipThreshold", access.sipThreshold);
+    s.setValue("aac/modes/puffThreshold", access.puffThreshold);
+    s.setValue("aac/modes/sipPuffSensitivity", access.sipPuffSensitivity);
+    s.setValue("aac/modes/sipPuffHoldBehaviour", access.sipPuffHoldBehaviour);
     s.setValue("aac/modes/dualSwitchAssignment", access.dualSwitchAssignment);
     s.setValue("aac/modes/moveSwitchKey", access.moveSwitchKey);
     s.setValue("aac/modes/chooseSwitchKey", access.chooseSwitchKey);
@@ -384,9 +384,9 @@ void AACAccessibilityManager::saveProfile()
 
     // Timing
     s.setValue("aac/modes/dwellTimeMs",       access.dwellTimeMs);
-    s.setValue("aac/modes/touchHoldDelayMs",  m_modes.touchHoldDelayMs);
-    s.setValue("aac/modes/earconVolume", m_modes.earconVolume);
-    s.setValue("aac/modes/earconPitch", m_modes.earconPitch);
+    s.setValue("aac/modes/touchHoldDelayMs",  access.touchHoldDelayMs);
+    s.setValue("aac/modes/earconVolume", access.earconVolume);
+    s.setValue("aac/modes/earconPitch", access.earconPitch);
 
     // sip‑and‑puff transport
     s.setValue("aac/modes/sipPuffTransport",
@@ -913,6 +913,12 @@ void AACAccessibilityManager::tryModes(const AACModeFlags& modes)
     m_trying = false;
 }
 
+void AACAccessibilityManager::keepTriedModes()
+{
+    m_beforeTrying.reset();
+    saveProfile();
+}
+
 void AACAccessibilityManager::tryCommMethod(const AACSetupConfig& setup)
 {
     const bool switches = setup.commMethod == CommMethod::SwitchScanning;
@@ -945,6 +951,8 @@ void AACAccessibilityManager::applySetup()
 void AACAccessibilityManager::setFatigueMode(bool on)
 {
     m_modes.fatigueMode = on;
+    if (m_beforeTrying)
+        m_beforeTrying->fatigueMode = on;
     emit modesChanged(m_modes);
     saveProfile();
 }

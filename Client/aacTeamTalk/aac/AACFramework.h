@@ -378,6 +378,7 @@ public slots:
     void finishSetup(const AACSetupConfig& setup);
     // Used at once, but not saved until setup is finished or a setting is changed
     void tryModes(const AACModeFlags& modes);
+    void keepTriedModes();
     void tryCommMethod(const AACSetupConfig& setup);
     void setSpeechConfig(const AACSpeechConfig& config);
     void setPredictionEnabled(bool enabled);

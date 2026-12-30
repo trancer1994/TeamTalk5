@@ -36,8 +36,6 @@ AACKeepSettingScreen::AACKeepSettingScreen(const AACStrengths& before, AACStreng
     , m_before(before)
     , m_only(only)
 {
-    setScreenTitle(tr("Keep this setting?"));
-
     const AACStrengths now = AACStrengths::of(aac->modes());
     QStringList changes;
     if (now.sip != before.sip)
@@ -51,6 +49,39 @@ AACKeepSettingScreen::AACKeepSettingScreen(const AACStrengths& before, AACStreng
     else if (now.breaths.swapped != before.breaths.swapped)
         changes << (now.breaths.swapped ? tr("Sip and puff are now swapped.") : tr("Sip and puff are not swapped now."));
     m_change = changes.join(QLatin1Char(' '));
+    build();
+    aac->inputController()->letTakeSipAndPuff(this, [this](bool puff) { return takeSipOrPuff(puff); });
+}
+
+AACKeepSettingScreen::AACKeepSettingScreen(const AACModeFlags& before, const QString& preset, AACAccessibilityManager* aac, QWidget* parent)
+    : AACScreenBase(aac, parent)
+    , m_accessBefore(before)
+    , m_only(AACStrengths::Only::Both)
+{
+    const AACModeFlags now = aac->modes();
+    const bool scanned = before.scanning || before.stepScanning;
+    const bool scans = now.scanning || now.stepScanning;
+    QStringList changes;
+    if (!preset.isEmpty())
+        changes << tr("%1.").arg(preset);
+    if (before.dwell != now.dwell)
+        changes << (now.dwell ? tr("Dwell is now on.") : tr("Dwell is now off."));
+    if (scanned != scans)
+        changes << (scans ? tr("Scanning is now on.") : tr("Scanning is now off."));
+    m_change = changes.join(QLatin1Char(' '));
+    build();
+}
+
+bool AACKeepSettingScreen::losesAccess(const AACModeFlags& before, const AACModeFlags& after)
+{
+    return (before.dwell && !after.dwell)
+        || ((before.scanning || before.stepScanning) && !after.scanning && !after.stepScanning);
+}
+
+void AACKeepSettingScreen::build()
+{
+    AACAccessibilityManager* aac = m_aac;
+    setScreenTitle(tr("Keep this setting?"));
 
     QVBoxLayout* column = AACPagedArea::fill(this, aac);
 
@@ -73,12 +104,14 @@ AACKeepSettingScreen::AACKeepSettingScreen(const AACStrengths& before, AACStreng
     findChild<AACPagedArea*>()->addRow({back, m_keepKey});
     column->addStretch();
 
-    aac->inputController()->letTakeSipAndPuff(this, [this](bool puff) { return takeSipOrPuff(puff); });
-
     m_second.setInterval(1000);
     connect(&m_second, &QTimer::timeout, this, &AACKeepSettingScreen::tick);
-    // Someone who is moving between the keys gets all of the time again
+    // Someone who is moving between the keys gets all of the time again. Scanning that moves by
+    // itself is not them, or the time would never end.
     connect(aac->focusManager(), &AACFocusManager::focusChanged, this, [this](QWidget* control) {
+        const AACModeFlags modes = m_aac->modes();
+        if (modes.scanning && !modes.stepScanning)
+            return;
         if (control && isAncestorOf(control)) {
             m_left = Seconds;
             showTime();
@@ -88,15 +121,21 @@ AACKeepSettingScreen::AACKeepSettingScreen(const AACStrengths& before, AACStreng
 
 QString AACKeepSettingScreen::contextualHelp() const
 {
+    if (m_accessBefore)
+        return tr("You turned off dwell or scanning. "
+                  "If you can still use the app without it, press Keep it. "
+                  "Press Put it back, or wait, and the old settings come back.");
     return tr("You changed how your sip and puff work. "
-              "If they still work for you, %1, or press Keep it. "
+              "If they still work for you, %1. "
               "Press Put it back, or wait, and the old setting comes back.").arg(howToKeep());
 }
 
 QString AACKeepSettingScreen::howToKeep() const
 {
-    return m_only == AACStrengths::Only::Sip ? tr("sip twice")
-         : m_only == AACStrengths::Only::Puff ? tr("puff twice") : tr("sip then puff");
+    if (m_accessBefore)
+        return tr("press Keep it");
+    return m_only == AACStrengths::Only::Sip ? tr("sip twice, or press Keep it")
+         : m_only == AACStrengths::Only::Puff ? tr("puff twice, or press Keep it") : tr("sip then puff, or press Keep it");
 }
 
 void AACKeepSettingScreen::showEvent(QShowEvent* event)
@@ -107,7 +146,7 @@ void AACKeepSettingScreen::showEvent(QShowEvent* event)
         return;
     m_said = true;
     QTimer::singleShot(0, this, [this]() { // after AACFocus has arrived
-        say(tr("Keep this setting? %1 To keep it, %2, or press Keep it. If not, it goes back in %3 seconds.")
+        say(tr("Keep this setting? %1 To keep it, %2. If not, it goes back in %3 seconds.")
                 .arg(m_change, howToKeep()).arg(Seconds));
     });
 }
@@ -117,8 +156,11 @@ void AACKeepSettingScreen::closeEvent(QCloseEvent* event)
     m_second.stop();
     if (!m_kept) {
         m_kept = true; // only once
-        m_before.giveTo(m_aac);
-        say(tr("The old setting is back."));
+        if (m_accessBefore)
+            m_aac->setModes(*m_accessBefore);
+        else
+            m_before.giveTo(m_aac);
+        say(m_accessBefore ? tr("The old settings are back.") : tr("The old setting is back."));
     }
     AACScreenBase::closeEvent(event);
 }
@@ -128,6 +170,8 @@ void AACKeepSettingScreen::keep()
     if (m_kept)
         return;
     m_kept = true;
+    if (m_accessBefore)
+        m_aac->keepTriedModes();
     if (m_aac->earcons())
         m_aac->earcons()->confirm();
     say(tr("Kept."));
@@ -171,7 +215,7 @@ void AACKeepSettingScreen::tick()
 
 void AACKeepSettingScreen::showTime()
 {
-    m_time->setText(tr("To keep it, %1, or press Keep it. Seconds left: %2").arg(howToKeep()).arg(m_left));
+    m_time->setText(tr("To keep it, %1. Seconds left: %2").arg(howToKeep()).arg(m_left));
 }
 
 void AACKeepSettingScreen::say(const QString& text)

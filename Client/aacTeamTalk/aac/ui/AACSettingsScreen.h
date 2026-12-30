@@ -32,6 +32,10 @@ protected:
     void showEvent(QShowEvent* event) override;
 
 signals:
+    // Dwell or scanning would be turned off, and nobody has said yet that they can do without
+    // it. The preset is empty when they turned it off by itself.
+    void accessLossRequested(const AACModeFlags& modes, const QString& preset);
+    void presetUsed(const QString& words);
     void transmitModeChanged(int modeIndex);
     void backRequested();
     void speechSettingsRequested();
@@ -45,7 +49,7 @@ private slots:
     void onModesChanged(const AACModeFlags& modes);
     void applyToManager();
 
-    void applyRecommendedDefaults();
+    void resetToDefaults();
     void applyPresetTouch();
     void applyPresetEyeGaze();
     void applyPresetSwitch();
@@ -60,7 +64,8 @@ private slots:
 private:
     void buildUI();
     void syncFromManager();
-    void applyPreset(const AACModeFlags& modes);
+    void applyPreset(const AACModeFlags& modes, const QString& name);
+    void useTogether(const AACModeFlags& modes, const QString& words);
 
     // The first section is the list, with a key that opens each of the others
     struct Section {
@@ -177,7 +182,6 @@ AACToggle*   m_swapSipPuff = nullptr;
     AACKeyButton* m_presetEyeGaze        = nullptr;
     AACKeyButton* m_presetSwitch         = nullptr;
     AACKeyButton* m_presetCognitiveLow   = nullptr;
-    AACKeyButton* m_presetRecommended    = nullptr;
     AACKeyButton* m_presetSipPuff        = nullptr;
 
     //

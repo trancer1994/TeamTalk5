@@ -1882,11 +1882,24 @@ m_strengthGuard->inSettings = [this]() {
     return now == m_settingsScreen || qobject_cast<AACSipPuffConfigScreen*>(now);
 };
 m_strengthGuard->canAsk = [this]() {
-    return !m_typingIn && !qobject_cast<AACCalibrateScreen*>(m_stack->currentWidget())
+    return !m_typingIn && !qobject_cast<AACKeepSettingScreen*>(m_stack->currentWidget())
+        && !qobject_cast<AACCalibrateScreen*>(m_stack->currentWidget())
         && !qobject_cast<AACTeachBreathsScreen*>(m_stack->currentWidget())
         && !qobject_cast<AACLearnSwitchesScreen*>(m_stack->currentWidget());
 };
 connect(m_strengthGuard, &AACStrengthGuard::ask, this, &AACMainWindow::openOnTop);
+
+// Nor may anybody be left without a way to press keys. Queued, so that a toggle has said that it
+// is off before the question is asked.
+connect(m_settingsScreen, &AACSettingsScreen::accessLossRequested, this,
+        [this](const AACModeFlags& modes, const QString& preset) {
+    const AACModeFlags before = m_aac->modes();
+    m_aac->tryModes(modes);
+    openOnTop(new AACKeepSettingScreen(before, preset, m_aac, this));
+}, Qt::QueuedConnection);
+connect(m_settingsScreen, &AACSettingsScreen::presetUsed, this, [this](const QString& words) {
+    m_titleBar->showNotice(QStringLiteral("✓"), words, words, true);
+});
 
 connect(m_settingsScreen, &AACSettingsScreen::backRequested,
         this, &AACMainWindow::backFromSettings);

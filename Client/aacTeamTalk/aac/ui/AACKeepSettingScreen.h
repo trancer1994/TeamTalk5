@@ -6,6 +6,7 @@
 #include <QPointer>
 #include <QTimer>
 #include <functional>
+#include <optional>
 
 class AACKeyButton;
 class QLabel;
@@ -40,6 +41,13 @@ public:
     static constexpr int Seconds = 30;
 
     AACKeepSettingScreen(const AACStrengths& before, AACStrengths::Only only, AACAccessibilityManager* aac, QWidget* parent = nullptr);
+    // For dwell or scanning that has just been turned off, by itself or by a preset. The new
+    // modes are being tried, see AACAccessibilityManager::tryModes. Pressing Keep it shows
+    // that the person can still press keys, so a sip or a puff only does what it always does.
+    AACKeepSettingScreen(const AACModeFlags& before, const QString& preset, AACAccessibilityManager* aac, QWidget* parent = nullptr);
+
+    // Somebody who uses dwell or scanning may have no other way to press a key
+    static bool losesAccess(const AACModeFlags& before, const AACModeFlags& after);
 
     QString contextualHelp() const override;
     QString screenLevelHelp() const override { return contextualHelp(); }
@@ -52,6 +60,7 @@ protected:
     void closeEvent(QCloseEvent* event) override;
 
 private:
+    void build();
     void keep();
     bool takeSipOrPuff(bool puff);
     void tick();
@@ -61,6 +70,7 @@ private:
     QString howToKeep() const;
 
     AACStrengths m_before;
+    const std::optional<AACModeFlags> m_accessBefore;
     const AACStrengths::Only m_only;
     QString m_change; // such as "Sip is now 80. It was 50."
     AACKeyButton* m_keepKey = nullptr;

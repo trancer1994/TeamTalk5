@@ -2,6 +2,7 @@
 #include "AACInputController.h"
 #include "AACFramework.h"
 #include "AACElementRegistry.h"
+#include "AACKeepSettingScreen.h"
 #include "AACKeyButton.h"
 #include "AACToggle.h"
 #include "AACSlider.h"
@@ -354,6 +355,9 @@ QString AACSettingsScreen::contextualHelpForElement(const QString& id) const
     for (const Section& section : m_sections)
         if (section.opener && section.opener->objectName() == id)
             return section.help;
+    for (const AACKeyButton* key : {m_presetTouch, m_presetEyeGaze, m_presetSwitch, m_presetCognitiveLow, m_presetSipPuff, m_resetButton})
+        if (key->objectName() == id)
+            return key->accessibleDescription();
     return QString();
 }
 
@@ -901,7 +905,6 @@ if (m_aac->registry()) {
     m_presetEyeGaze      = new AACKeyButton(tr("Eye-gaze"), m_aac, this);
     m_presetSwitch       = new AACKeyButton(tr("Switch"), m_aac, this);
     m_presetCognitiveLow = new AACKeyButton(tr("Cognitive-low"), m_aac, this);
-    m_presetRecommended  = new AACKeyButton(tr("Recommended"), m_aac, this);
 m_presetSipPuff = new AACKeyButton(tr("Sip‑and‑Puff"), m_aac, this);
 
 
@@ -911,6 +914,17 @@ m_presetSipPuff = new AACKeyButton(tr("Sip‑and‑Puff"), m_aac, this);
     // ────────────────────────────────────────────────
     //
     m_resetButton          = new AACKeyButton(tr("Reset to defaults"), m_aac, this);
+    const auto helpFor = [](AACKeyButton* key, const char* id, const QString& help) {
+        key->setObjectName(QLatin1String(id));
+        key->setAccessibleDescription(help);
+    };
+    helpFor(m_presetTouch, "presetTouch", tr("Large targets and the predictive strip on. Dwell and scanning off."));
+    helpFor(m_presetEyeGaze, "presetEyeGaze", tr("Large targets and dwell on. Scanning and the predictive strip off."));
+    helpFor(m_presetSwitch, "presetSwitch", tr("Large targets and scanning on. Dwell and the predictive strip off. Step scanning stays on if you use it."));
+    helpFor(m_presetCognitiveLow, "presetCognitiveLow", tr("Large targets and ultra-minimal mode on. Dwell, scanning and the predictive strip off."));
+    helpFor(m_presetSipPuff, "presetSipPuff", tr("Large targets and the predictive strip on. Dwell and scanning off, so your sip and puff move and choose."));
+    helpFor(m_resetButton, "resetToDefaults", tr("Dwell, scanning and most other settings go back to how they started. "
+                                                 "High contrast, sounds, speeds and what the app has learned stay."));
     m_speechSettingsButton = new AACKeyButton(tr("Speech settings…"), m_aac, this);
     m_backButton           = new AACKeyButton(tr("Back"), m_aac, this);
 
@@ -958,8 +972,8 @@ m_presetSipPuff = new AACKeyButton(tr("Sip‑and‑Puff"), m_aac, this);
     addSection(tr("Test area"), tr("Three keys to practise on. They change nothing."),
                {m_testButtons.at(0), m_testButtons.at(1), m_testButtons.at(2)});
     addSection(tr("Presets and Reset"), tr("Change several settings at once, or put them back."),
-               {m_presetTouch, m_presetEyeGaze, m_presetSwitch, m_presetCognitiveLow, m_presetRecommended,
-                m_presetSipPuff, m_resetButton});
+               {m_presetTouch, m_presetEyeGaze, m_presetSwitch, m_presetCognitiveLow, m_presetSipPuff,
+                m_resetButton});
 
     // The list itself: a key for each section, then Speech settings, which has its own screen
     Section& list = m_sections.first();
@@ -1061,11 +1075,10 @@ connect(m_transmitMode, &AACComboBox::currentIndexChanged,
     connect(m_presetEyeGaze,      &AACKeyButton::keyActivated, this, &AACSettingsScreen::applyPresetEyeGaze);
     connect(m_presetSwitch,       &AACKeyButton::keyActivated, this, &AACSettingsScreen::applyPresetSwitch);
     connect(m_presetCognitiveLow, &AACKeyButton::keyActivated, this, &AACSettingsScreen::applyPresetCognitiveLow);
-    connect(m_presetRecommended,  &AACKeyButton::keyActivated, this, &AACSettingsScreen::applyRecommendedDefaults);
 connect(m_presetSipPuff, &AACKeyButton::keyActivated,
         this, &AACSettingsScreen::applyPresetSipPuff);
 
-    connect(m_resetButton, &AACKeyButton::keyActivated, this, &AACSettingsScreen::applyRecommendedDefaults);
+    connect(m_resetButton, &AACKeyButton::keyActivated, this, &AACSettingsScreen::resetToDefaults);
 
     connect(m_speechSettingsButton, &AACKeyButton::keyActivated,
             this, &AACSettingsScreen::speechSettingsRequested);
@@ -1278,65 +1291,95 @@ if (!(breaths == before.breaths))
         modes.dwell = false;
     }
 
-    m_aac->setModes(modes);
+    if (AACKeepSettingScreen::losesAccess(before, modes))
+        emit accessLossRequested(modes, QString());
+    else
+        m_aac->setModes(modes);
 }
 
-void AACSettingsScreen::applyPreset(const AACModeFlags& modes)
+// A preset is about how someone presses keys, and how much is on the screen. Everything else is
+// theirs: what they need to see, hear and feel, who hears them, what fits their body, how tired
+// they are, and which device they use.
+void AACSettingsScreen::applyPreset(const AACModeFlags& modes, const QString& name)
 {
     if (!m_aac)
         return;
 
-    // A preset is about how someone presses keys. It must not take away the
-    // high contrast that they need to see them.
-    AACModeFlags chosen = modes;
-    chosen.highContrast = m_aac->modes().highContrast;
-    // Nor turn the sounds on or off, or make them too quiet or too high to hear
-    chosen.auditoryFeedback = m_aac->modes().auditoryFeedback;
-    chosen.earconVolume = m_aac->modes().earconVolume;
-    chosen.earconPitch = m_aac->modes().earconPitch;
-    // Nor decide who hears them
-    chosen.speakIntoChannel = m_aac->modes().speakIntoChannel;
-    chosen.transmitMode = m_aac->modes().transmitMode;
-    // Nor which keyboard they write with
-    chosen.alwaysAACKeyboard = m_aac->modes().alwaysAACKeyboard;
-    // Nor which hand they use
-    chosen.oneHandSide = m_aac->modes().oneHandSide;
-    // Nor whether a lost connection comes back by itself
-    chosen.autoReconnect = m_aac->modes().autoReconnect;
-    // Nor make scanning too fast for them to follow
-    chosen.autoScanSpeed = m_aac->modes().autoScanSpeed;
-    chosen.stepScanSpeed = m_aac->modes().stepScanSpeed;
-    chosen.repeatWhileHeld = m_aac->modes().repeatWhileHeld;
-    chosen.holdToChoose = m_aac->modes().holdToChoose;
-    chosen.holdToChooseMs = m_aac->modes().holdToChooseMs;
-    // Nor change what fits their body: how long they rest or hold, how strong
-    // their sips and puffs are, and which switch does what
-    chosen.dwellTimeMs = m_aac->modes().dwellTimeMs;
-    chosen.touchHoldDelayMs = m_aac->modes().touchHoldDelayMs;
-    chosen.sipThreshold = m_aac->modes().sipThreshold;
-    chosen.puffThreshold = m_aac->modes().puffThreshold;
-    chosen.sipPuffSensitivity = m_aac->modes().sipPuffSensitivity;
-    chosen.sipPuffHoldBehaviour = m_aac->modes().sipPuffHoldBehaviour;
-    chosen.dualSwitchAssignment = m_aac->modes().dualSwitchAssignment;
-    chosen.moveSwitchKey = m_aac->modes().moveSwitchKey;
-    chosen.chooseSwitchKey = m_aac->modes().chooseSwitchKey;
-    chosen.keylessSwitchMoves = m_aac->modes().keylessSwitchMoves;
-    chosen.breaths = m_aac->modes().breaths;
-    // Nor change to another device
-    chosen.sipPuffTransport = m_aac->modes().sipPuffTransport;
-
-    m_aac->setModes(chosen);
-    onModesChanged(m_aac->modes());
+    AACModeFlags chosen = m_aac->modes();
+    chosen.largeTargets      = modes.largeTargets;
+    chosen.dwell             = modes.dwell;
+    chosen.scanning          = modes.scanning;
+    chosen.stepScanning      = modes.stepScanning;
+    chosen.ultraMinimal      = modes.ultraMinimal;
+    chosen.predictiveStrip   = modes.predictiveStrip;
+    chosen.coreSymbolsFirst  = modes.coreSymbolsFirst;
+    chosen.curatedStripDwell = modes.curatedStripDwell;
+    useTogether(chosen, tr("%1 preset on").arg(name));
 }
 
-void AACSettingsScreen::applyRecommendedDefaults()
+void AACSettingsScreen::useTogether(const AACModeFlags& modes, const QString& words)
 {
-    AACModeFlags modes;
+    if (AACKeepSettingScreen::losesAccess(m_aac->modes(), modes)) {
+        emit accessLossRequested(modes, words);
+        return;
+    }
+    m_aac->setModes(modes);
+    onModesChanged(m_aac->modes());
+    if (m_aac->earcons())
+        m_aac->earcons()->adjust();
+    if (m_aac->speechEngine())
+        m_aac->speechEngine()->speakNotification(words);
+    emit presetUsed(words);
+}
 
-    modes.coreSymbolsFirst  = true;
-    modes.curatedStripDwell = true;
+void AACSettingsScreen::resetToDefaults()
+{
+    if (!m_aac)
+        return;
 
-    applyPreset(modes);
+    const AACModeFlags now = m_aac->modes();
+    AACModeFlags chosen;
+    chosen.coreSymbolsFirst  = true;
+    chosen.curatedStripDwell = true;
+
+    // It must not take away the high contrast that they need to see the keys.
+    chosen.highContrast = now.highContrast;
+    // Nor turn the sounds on or off, or make them too quiet or too high to hear
+    chosen.auditoryFeedback = now.auditoryFeedback;
+    chosen.earconVolume = now.earconVolume;
+    chosen.earconPitch = now.earconPitch;
+    // Nor decide who hears them
+    chosen.speakIntoChannel = now.speakIntoChannel;
+    chosen.transmitMode = now.transmitMode;
+    // Nor which keyboard they write with
+    chosen.alwaysAACKeyboard = now.alwaysAACKeyboard;
+    // Nor which hand they use
+    chosen.oneHandSide = now.oneHandSide;
+    // Nor whether a lost connection comes back by itself
+    chosen.autoReconnect = now.autoReconnect;
+    // Nor make scanning too fast for them to follow
+    chosen.autoScanSpeed = now.autoScanSpeed;
+    chosen.stepScanSpeed = now.stepScanSpeed;
+    chosen.repeatWhileHeld = now.repeatWhileHeld;
+    chosen.holdToChoose = now.holdToChoose;
+    chosen.holdToChooseMs = now.holdToChooseMs;
+    // Nor change what fits their body: how long they rest or hold, how strong
+    // their sips and puffs are, and which switch does what
+    chosen.dwellTimeMs = now.dwellTimeMs;
+    chosen.touchHoldDelayMs = now.touchHoldDelayMs;
+    chosen.sipThreshold = now.sipThreshold;
+    chosen.puffThreshold = now.puffThreshold;
+    chosen.sipPuffSensitivity = now.sipPuffSensitivity;
+    chosen.sipPuffHoldBehaviour = now.sipPuffHoldBehaviour;
+    chosen.dualSwitchAssignment = now.dualSwitchAssignment;
+    chosen.moveSwitchKey = now.moveSwitchKey;
+    chosen.chooseSwitchKey = now.chooseSwitchKey;
+    chosen.keylessSwitchMoves = now.keylessSwitchMoves;
+    chosen.breaths = now.breaths;
+    // Nor change to another device
+    chosen.sipPuffTransport = now.sipPuffTransport;
+
+    useTogether(chosen, tr("Settings are back to the defaults"));
 }
 
 void AACSettingsScreen::applyPresetTouch()
@@ -1350,7 +1393,7 @@ void AACSettingsScreen::applyPresetTouch()
     modes.coreSymbolsFirst  = false;
     modes.curatedStripDwell = false;
 
-    applyPreset(modes);
+    applyPreset(modes, m_presetTouch->text());
 }
 
 void AACSettingsScreen::applyPresetEyeGaze()
@@ -1363,7 +1406,7 @@ void AACSettingsScreen::applyPresetEyeGaze()
     modes.coreSymbolsFirst  = false;
     modes.curatedStripDwell = false;
 
-    applyPreset(modes);
+    applyPreset(modes, m_presetEyeGaze->text());
 }
 
 void AACSettingsScreen::applyPresetSwitch()
@@ -1371,12 +1414,14 @@ void AACSettingsScreen::applyPresetSwitch()
     AACModeFlags modes;
     modes.largeTargets      = true;
     modes.dwell             = false;
-    modes.scanning          = true;
+    // Somebody who moves with their own switch goes on doing that
+    modes.stepScanning      = m_aac->modes().stepScanning;
+    modes.scanning          = !modes.stepScanning || m_aac->modes().scanning;
 
     modes.coreSymbolsFirst  = true;
     modes.curatedStripDwell = true;
 
-    applyPreset(modes);
+    applyPreset(modes, m_presetSwitch->text());
 }
 
 void AACSettingsScreen::applyPresetCognitiveLow()
@@ -1388,7 +1433,7 @@ void AACSettingsScreen::applyPresetCognitiveLow()
     modes.coreSymbolsFirst  = true;
     modes.curatedStripDwell = true;
 
-    applyPreset(modes);
+    applyPreset(modes, m_presetCognitiveLow->text());
 }
 
 void AACSettingsScreen::applyPresetSipPuff()
@@ -1417,7 +1462,7 @@ void AACSettingsScreen::applyPresetSipPuff()
     modes.coreSymbolsFirst  = true;   // high‑value row first
     modes.curatedStripDwell = false;  // sip‑and‑puff users do NOT dwell
 
-    applyPreset(modes);
+    applyPreset(modes, m_presetSipPuff->text());
 }
 // ------------------------------------------------------------
 // Extra controls
