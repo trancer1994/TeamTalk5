@@ -26,7 +26,7 @@ void AACSetupHelp::check()
 {
     // Scanning that somebody has turned on does the same, and learned switches can move
     const AACModeFlags modes = m_aac->modes();
-    if (!inSetup || !inSetup() || (modes.stepScanning ? modes.moveSwitchKey != 0 : modes.scanning)) {
+    if (!inSetup || !inSetup() || (modes.stepScanning ? modes.moveSwitchKey != 0 || modes.holdToChoose || m_twoSwitchesWork : modes.scanning)) {
         waitAgain();
         m_timer.stop();
         m_look.stop();

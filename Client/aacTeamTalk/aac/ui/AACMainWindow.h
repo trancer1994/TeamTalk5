@@ -6,6 +6,7 @@
 #include <QPointer>
 #include <QSet>
 #include <functional>
+#include "AACLearnSwitchesScreen.h"
 #include "backend/BackendAdapter.h"
 #include "core/AACSetupConfig.h"
 
@@ -225,7 +226,7 @@ ChannelPasswordScreen* m_channelPasswordScreen = nullptr;
     void showSetupSummary();
     void askAfterCommMethod(); // what comes next in setup
     void showCommMethodAgain();
-    void learnSwitches(bool oneSwitch, bool inSetup);
+    void learnSwitches(AACLearnSwitchesScreen::Kind kind, bool inSetup);
     void showSetupAgain(); // with what they chose before
     // Settings can be opened from anywhere, and Back goes to the screen before, such as the channel
     void rememberBeforeSettings(ScreenId opening);

@@ -21,6 +21,9 @@ public:
     bool isMoving() const { return m_state == State::Moving; }
     // Stops, and waits for nothing to happen again
     void waitAgain();
+    // Two switches have just worked, and one of them moves. A controller button, a sip or a puff
+    // has no key, so the modes alone don't show that.
+    void setTwoSwitchesWork(bool work) { m_twoSwitchesWork = work; check(); }
     // After another screen has opened
     void check();
 
@@ -48,6 +51,7 @@ private:
     QTimer m_look;
     QPoint m_pointer;
     State m_state = State::Waiting;
+    bool m_twoSwitchesWork = false;
     int m_waitMs = WaitMs;
     int m_rounds = 0;
 };

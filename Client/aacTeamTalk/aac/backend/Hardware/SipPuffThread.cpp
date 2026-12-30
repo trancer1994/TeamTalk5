@@ -143,6 +143,11 @@ void SipPuffThread::act(SipPuffEvent event)
     // The switch that moves in step scanning acts at once, and goes on until it is let go
     if (started) {
         const bool puff = event == SipPuffEvent::PuffStarted;
+        if (controller->holdsToChoose() && !m_manager->isMeasuring()) {
+            m_movedAtStart = true; // how long it is held decides, and nothing else does
+            controller->pressSwitch(puff);
+            return;
+        }
         if (controller->repeatsWhileHeld(puff)) {
             m_movedAtStart = true;
             if (puff)

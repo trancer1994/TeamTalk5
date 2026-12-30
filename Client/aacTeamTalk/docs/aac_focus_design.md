@@ -441,11 +441,22 @@ Recommended: let them work, and have any key press pause the scan or dwell timer
   - "Repeat while held" turns it off, because with two switches there is no way back after going too far. It is on by default. Presets and Reset keep it, and the speed.
   - It works with learned keys and clicks, game controllers and joysticks. Bluetooth, USB and serial devices do not say when a breath ends, so they move once for each breath.
   - If "Sip/Puff hold behaviour" gives that hold something to do, it does that and does not repeat.
+- **Step scanning with one switch** (project owner, 30 December 2026): a short press moves when it is let go, and holding it chooses.
+  - It chooses as soon as it has been held for "Hold time" (half a second to 3 seconds, 1 second at first), and only once. A hold does nothing if another program comes to the front, or AAC focus goes somewhere else.
+  - "Hold to choose" in AAC Settings, and "One switch, hold to choose" in setup, first open `AACLearnSwitchesScreen`: one short press, then a hold. It is only turned on when the hold works, because some switch boxes only send a quick press. After three short ones it stops and says so.
+  - Turning it off with one learned switch goes to scanning that moves by itself, because step scanning could never move then.
+  - It works with learned keys and clicks, game controllers and joysticks. For those two, "Sip/Puff hold behaviour" is paused. Bluetooth, USB and serial devices do not say when a breath ends, so a sip still moves and a puff chooses.
+  - "Repeat while held" does nothing then. Presets and Reset keep both settings.
+  - Turning on "Step scanning" also tries the switches first, when somebody scans or has a learned switch but none that moves. Holding the same switch turns on "Hold to choose" as well. Pressing another one makes them two switches: the first moves and the second chooses. If neither happens, nothing changes, so nobody is left without a way to move.
+  - Two switches can be of different kinds, such as a controller button and a switch box key, here and in "Set up switches" and setup. "Dual switch assignment" is then set to match. The other button of the controller does the other job.
+  - Some people can only sip, or only puff (project owner, 30 December 2026). One is enough when the app moves by itself. When Step scanning is turned on, and for "Two switches" in setup, the screen asks for both once: the first moves and the second chooses. The other one can also be another switch, in either order. If there is only one, nothing changes.
+  - In setup, the app goes on moving by itself until both have worked.
+  - The app remembers a pair whose moving switch has no key (`keylessSwitchMoves`), so turning on Step scanning again does not ask again. It asks if no such device is connected, because nothing might move then. Presets and Reset keep it. Showing one switch that is held to choose forgets it.
 - During the first setup the app does not know yet how somebody uses it (project owner, 30 December 2026):
   - After 15 seconds with no key, touch, pointer movement, sip or puff, `AACSetupHelp` says so and moves through the choices by itself, every 3 seconds. Space, Enter, a sip or a puff chooses. A click from a pointer that has been still chooses too. Any other key or click, touch or pointer movement stops it. It rests after three times round, and starts again after a minute. Somebody who has used other keys, a click or touch also gets a minute, because they can move by themself.
   - "Gaze + Dwell" can be dwelled on for 3 seconds while dwell is off. No other key can, and a pointer that was already there does nothing.
   - A choice works at once, but `tryModes` keeps it out of what is saved until Finish, or until another setting is changed. Scanning starts at speed 2 and dwell at 1.5 seconds, and the Summary has Slower and Faster keys.
-  - Switch Scanning asks about one switch, two switches, or sip and puff. Step scanning with one switch waits until holding it can choose.
+  - Switch Scanning asks about one switch, one switch that is held to choose, two switches, or sip and puff.
   - Finish pressed while the app moves by itself turns scanning on, because that person needs it. It asks for their switch and shows the Summary again.
 - Switch boxes type keys, so the app learns which keys are switches (project owner, 30 December 2026):
   - `AACLearnSwitchesScreen` opens in setup after One switch and Two switches, and from "Set up switches" in AAC Settings. It asks for the switch that moves, then the one that chooses, or only the second when the app scans by itself. After 30 seconds with no switch it goes back and changes nothing. With one switch, setup goes on instead, because the app already moves by itself.

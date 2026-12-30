@@ -11,12 +11,13 @@
 #include <QVBoxLayout>
 
 static constexpr int kBounceMs = 500; // a shaky press can arrive twice
+static constexpr int kHoldTries = 3;
 
-AACLearnSwitchesScreen::AACLearnSwitchesScreen(bool oneSwitch, AACAccessibilityManager* aac, QWidget* parent)
+AACLearnSwitchesScreen::AACLearnSwitchesScreen(Kind kind, AACAccessibilityManager* aac, QWidget* parent)
     : AACScreenBase(aac, parent)
-    , m_oneSwitch(oneSwitch)
+    , m_kind(kind)
 {
-    setScreenTitle(oneSwitch ? tr("Set up your switch") : tr("Set up your switches"));
+    setScreenTitle(kind == Kind::TwoSwitches || kind == Kind::OneOrTwo ? tr("Set up your switches") : tr("Set up your switch"));
 
     QVBoxLayout* column = AACPagedArea::fill(this, aac);
     const auto addLabel = [this, column]() {
@@ -28,7 +29,7 @@ AACLearnSwitchesScreen::AACLearnSwitchesScreen(bool oneSwitch, AACAccessibilityM
     m_ask = addLabel();
     m_ask->setProperty("aacBlockTitle", true);
     m_count = addLabel();
-    m_count->setVisible(!oneSwitch);
+    m_count->setVisible(kind != Kind::MovesByItself);
     m_time = addLabel();
 
     auto* back = new AACKeyButton(tr("Back"), aac, this);
@@ -39,6 +40,8 @@ AACLearnSwitchesScreen::AACLearnSwitchesScreen(bool oneSwitch, AACAccessibilityM
 
     m_second.setInterval(1000);
     connect(&m_second, &QTimer::timeout, this, &AACLearnSwitchesScreen::tick);
+    m_hold.setSingleShot(true);
+    connect(&m_hold, &QTimer::timeout, this, &AACLearnSwitchesScreen::heldLongEnough);
     showStep();
 }
 
@@ -55,15 +58,34 @@ void AACLearnSwitchesScreen::showEvent(QShowEvent* event)
         return;
     m_running = true;
     m_moveKey = 0;
+    m_oneSwitch = 0;
+    m_down = false;
+    m_tooShort = 0;
+    m_breath = false;
     m_heldKey = false;
     m_left = Seconds;
     showStep();
     m_sinceAsked.start();
     m_aac->inputController()->learnSwitches(this, [this](QKeyEvent* key) { return take(key); },
-                                             [this](int clickSwitch) { takeClick(clickSwitch); });
-    m_aac->inputController()->letTakeSipAndPuff(this, [this](bool) {
+                                             [this](int clickSwitch) { takeClick(clickSwitch); },
+                                             !canHold() ? std::function<void(int)>()
+                                                 : [this](int key) { letGo(key); });
+    m_aac->inputController()->letTakeSipAndPuff(this, [this](bool puff) {
+        const int key = puff ? AACInputController::SecondHeld : AACInputController::FirstHeld;
+        // Some people can only sip, or only puff. That is enough when the app moves by itself, but
+        // step scanning needs one to move with and one to choose with.
+        const AACModeFlags modes = m_aac->modes();
+        if (m_moveKey || m_kind == Kind::OneOrTwo
+            || (m_kind == Kind::TwoSwitches && (modes.stepScanning || modes.scanning))) {
+            takeBreath(key);
+            return true;
+        }
         close();
-        emit alreadyWorks();
+        if (m_kind == Kind::HoldToChoose) // the ones that can hold come to takeClick
+            emit nothingLearned(tr("That device cannot hold to choose. Nothing was changed."),
+                                tr("It does not say when a breath ends. In step scanning, its sip moves and its puff chooses."));
+        else
+            emit alreadyWorks(false);
         return true;
     });
     m_second.start();
@@ -77,6 +99,7 @@ void AACLearnSwitchesScreen::hideEvent(QHideEvent* event)
 {
     m_running = false;
     m_second.stop();
+    m_hold.stop();
     m_aac->inputController()->learnSwitches(nullptr, {});
     m_aac->inputController()->letTakeSipAndPuff(nullptr, {});
     AACScreenBase::hideEvent(event);
@@ -84,8 +107,18 @@ void AACLearnSwitchesScreen::hideEvent(QHideEvent* event)
 
 QString AACLearnSwitchesScreen::question() const
 {
-    if (m_oneSwitch)
+    if (m_breath)
+        return tr("Now do the other one: a sip, a puff or another switch.");
+    if (m_kind == Kind::MovesByItself)
         return tr("Press the switch you want to choose with.");
+    if (canHold()) {
+        const bool first = !m_oneSwitch || (m_down && !m_hold.isActive());
+        if (m_kind == Kind::OneOrTwo)
+            return first ? tr("Press your switch once, and let go. With two, press the one you want to move with.")
+                         : tr("With one switch, hold it until this screen closes. With two, press the other one.");
+        return first ? tr("Press your switch once, and let go.")
+                     : tr("Now press your switch again, and keep holding it until this screen closes.");
+    }
     return m_moveKey ? tr("Now press the switch you want to choose with.")
                      : tr("Press the switch you want to move with.");
 }
@@ -141,8 +174,31 @@ void AACLearnSwitchesScreen::takeClick(int clickSwitch)
 void AACLearnSwitchesScreen::takeSwitch(int key)
 {
     m_left = Seconds;
+    if (canHold()) {
+        if (m_down)
+            return;
+        if (m_kind == Kind::OneOrTwo && m_oneSwitch && key != m_oneSwitch) {
+            if (m_aac->earcons())
+                m_aac->earcons()->confirm();
+            const int moveKey = m_oneSwitch;
+            close();
+            emit learned(moveKey, key);
+            return;
+        }
+        if (m_oneSwitch && key != m_oneSwitch) {
+            showStep();
+            say(tr("That is another switch. %1").arg(question()));
+            return;
+        }
+        m_down = true;
+        if (m_oneSwitch)
+            m_hold.start(m_aac->modes().holdToChooseMs);
+        m_oneSwitch = key;
+        showStep();
+        return;
+    }
     m_sinceAsked.start();
-    if (!m_oneSwitch && !m_moveKey) {
+    if (m_kind == Kind::TwoSwitches && !m_moveKey) {
         m_moveKey = key;
         if (m_aac->earcons())
             m_aac->earcons()->adjust();
@@ -162,6 +218,72 @@ void AACLearnSwitchesScreen::takeSwitch(int key)
     emit learned(moveKey, key);
 }
 
+// From a device that never says when a breath ends
+void AACLearnSwitchesScreen::takeBreath(int key)
+{
+    if (m_down || m_sinceAsked.elapsed() < kBounceMs)
+        return;
+    const int first = m_kind == Kind::OneOrTwo ? m_oneSwitch : m_moveKey;
+    if (first == key) {
+        if (++m_tooShort >= kHoldTries) {
+            needsBoth();
+            return;
+        }
+        m_left = Seconds;
+        m_sinceAsked.start();
+        showStep();
+        say(tr("That is the one you move with. %1").arg(question()));
+        return;
+    }
+    m_breath = !first;
+    takeSwitch(key);
+    if (!first)
+        letGo(key); // the first one is only to find it
+}
+
+void AACLearnSwitchesScreen::needsBoth()
+{
+    close();
+    emit nothingLearned(tr("Step scanning needs two. Nothing was changed."),
+                        tr("One moves and the other chooses. Scanning that moves by itself works with just one."));
+}
+
+void AACLearnSwitchesScreen::letGo(int key)
+{
+    if (!m_down || key != m_oneSwitch)
+        return;
+    const bool wasShort = m_hold.isActive(); // the first press is only to find the switch
+    m_down = false;
+    m_hold.stop();
+    m_left = Seconds;
+    m_sinceAsked.start();
+    if (wasShort && ++m_tooShort >= kHoldTries) {
+        close();
+        emit nothingLearned(tr("Holding did not work. Nothing was changed."),
+                            tr("Your switch box may only send quick presses, however long you hold it. Scanning that "
+                               "moves by itself works with those. You can also make Hold time shorter in AAC Settings."));
+        return;
+    }
+    if (!wasShort && m_aac->earcons())
+        m_aac->earcons()->adjust();
+    showStep();
+    say(wasShort ? tr("That was too short. %1").arg(question()) : question());
+}
+
+void AACLearnSwitchesScreen::heldLongEnough()
+{
+    if (!m_running || !m_down)
+        return;
+    if (m_aac->earcons())
+        m_aac->earcons()->confirm();
+    const int key = m_oneSwitch;
+    close();
+    if (key < 0) // a controller or joystick
+        emit alreadyWorks(true);
+    else
+        emit learned(0, key);
+}
+
 void AACLearnSwitchesScreen::tick()
 {
     // Not while they use another program, or while a message is being spoken
@@ -174,7 +296,11 @@ void AACLearnSwitchesScreen::tick()
         say(tr("10 seconds left"));
     if (m_left > 0)
         return;
-    const QString reason = m_heldKey
+    if (m_breath || m_moveKey) {
+        needsBoth();
+        return;
+    }
+    const QString reason = m_oneSwitch ? tr("Your switch was not held. Nothing was changed.") : m_heldKey
         ? tr("Only keys that cannot be a switch were pressed, such as Shift or Control. Nothing was changed.")
         : tr("No switch was pressed. Nothing was changed.");
     close();
@@ -183,7 +309,7 @@ void AACLearnSwitchesScreen::tick()
 
 void AACLearnSwitchesScreen::showStep()
 {
-    const int done = m_moveKey ? 1 : 0;
+    const int done = m_moveKey || (m_oneSwitch && !(m_down && !m_hold.isActive())) ? 1 : 0;
     const QString words = tr("%1 of %2").arg(done).arg(2);
     m_ask->setText(question());
     m_count->setText(QString(done, QChar(0x25CF)) + QString(2 - done, QChar(0x25CB)) + QLatin1Char(' ') + words);

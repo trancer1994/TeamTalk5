@@ -136,7 +136,8 @@ public:
     // Gives every key, and every click that can be a switch, to a screen that learns which ones
     // are switches. Null for none.
     void learnSwitches(QObject* screen, const std::function<bool(QKeyEvent*)>& take,
-                       const std::function<void(int clickSwitch)>& takeClick = {});
+                       const std::function<void(int clickSwitch)>& takeClick = {},
+                       const std::function<void(int heldSwitch)>& takeLetGo = {});
     // The number that stands for a mouse button in moveSwitchKey and chooseSwitchKey
     static int switchFor(Qt::MouseButton button) { return ClickSwitch | int(button); }
     // People move a mouse before they click, and a switch box does not. Never true for touch.
@@ -149,9 +150,18 @@ public:
     // The first and second switch: the A and B buttons of a controller, buttons 1 and 2 of a
     // joystick, or a sip and a puff. While somebody scans, they work as switches.
 
+    // How a screen that learns switches is told about these two, which have no key
+    static constexpr int FirstHeld = -1;
+    static constexpr int SecondHeld = -2;
+
     // Does step scanning go on moving while this switch is held? Not if holding it already does
     // something else.
     bool repeatsWhileHeld(bool second) const;
+    // One switch in step scanning: a short press moves when it is let go, and holding it chooses.
+    // Devices that know when a switch is let go ask this first, and then only say when it is
+    // pressed and let go. For the others a sip still moves, and a puff chooses.
+    bool holdsToChoose() const;
+    void pressSwitch(bool second);
     // For devices that know when a switch is let go. Hold comes after its press has been handled.
     void holdSwitch(bool second);
     void letGoOfSwitch(bool second);
@@ -195,17 +205,22 @@ private:
     void useLearnedSwitch(int key);
 
     static constexpr int RepeatAfterMs = 1000; // a slow press is not a hold
-    static constexpr int FirstHeld = -1;       // these two are not learned
-    static constexpr int SecondHeld = -2;
     void startRepeating(int heldSwitch);
     void stopRepeating();
     void letGo(int heldSwitch);
     void repeatMove();
+    void press(int heldSwitch);
+    void chooseByHolding();
+    void forgetPress();
+    QTimer m_holdTimer;
+    int m_pressed = 0; // the switch that is down and has not chosen yet, while holding chooses
+    QPointer<QWidget> m_pressedOn;
     QTimer m_repeatTimer;
     int m_heldSwitch = 0; // a learned switch, FirstHeld or SecondHeld. 0 when none repeats.
     QPointer<QObject> m_learningScreen;
     std::function<bool(QKeyEvent*)> m_learnKey;
     std::function<void(int)> m_learnClick;
+    std::function<void(int)> m_learnLetGo; // only for a screen where a switch is held
 
     static constexpr int ClickSwitch = 0x40000000; // no Qt::Key has this
     static constexpr int PointerStillMs = 3000;

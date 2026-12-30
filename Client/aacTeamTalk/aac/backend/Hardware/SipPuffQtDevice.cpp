@@ -142,6 +142,10 @@ void SipPuffQtDevice::readButtons(bool a, bool b)
     if (!newA && !newB)
         return;
     m_pressTime.start();
+    if (controller->holdsToChoose() && !m_manager->isMeasuring()) {
+        controller->pressSwitch(newB); // how long it is held decides, and nothing else does
+        return;
+    }
     // It acts at once, unless holding this button does something else
     if (controller->modes().sipPuffHoldBehaviour == (newA ? 1 : 2))
         m_press = newA ? SipPuffEvent::Sip : SipPuffEvent::Puff;

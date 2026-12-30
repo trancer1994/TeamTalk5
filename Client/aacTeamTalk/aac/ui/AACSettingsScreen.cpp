@@ -486,6 +486,41 @@ if (m_aac->registry()) {
 }
 stepRow->addWidget(m_stepScanSpeed);
 
+// ------------------------------------------------------------
+// STEP SCANNING WITH ONE SWITCH
+// ------------------------------------------------------------
+const QString holdHelp = tr("Step scanning with one switch. A short press moves, and holding your switch chooses. "
+                            "You try it before it is turned on. While it is on, \"Repeat while held\" does nothing, "
+                            "and on controllers and joysticks \"Sip/Puff hold behaviour\" does nothing.");
+m_holdToChoose = makeToggle(tr("Hold to choose"));
+m_holdToChoose->setAsksFirst(true);
+m_holdToChoose->setAccessibleDescription(holdHelp);
+m_holdToChoose->setToolTip(holdHelp);
+if (m_aac->registry()) {
+    AACElementMetadata md;
+    md.label = tr("Hold to choose");
+    md.helpText = holdHelp;
+    m_aac->registry()->setMetadata(m_holdToChoose, md);
+}
+
+auto* holdTimeRow = settingRow(32);
+holdTimeRow->addWidget(new QLabel(tr("Hold time (ms)"), this));
+const QString holdTimeHelp = tr("How long you hold your switch before it chooses. 1000 is one second.");
+m_holdTime = new AACSlider(Qt::Horizontal, m_aac, this);
+m_holdTime->setRange(500, 3000);
+m_holdTime->setSingleStep(250);
+m_holdTime->setPageStep(250);
+m_holdTime->setAccessibleName(tr("Hold time (ms)"));
+m_holdTime->setAccessibleDescription(holdTimeHelp);
+m_holdTime->setToolTip(holdTimeHelp);
+if (m_aac->registry()) {
+    AACElementMetadata md;
+    md.label = tr("Hold time (ms)");
+    md.helpText = holdTimeHelp;
+    m_aac->registry()->setMetadata(m_holdTime, md);
+}
+holdTimeRow->addWidget(m_holdTime);
+
 
 // ------------------------------------------------------------
 // SIP-AND-PUFF THRESHOLDS
@@ -892,7 +927,7 @@ m_presetSipPuff = new AACKeyButton(tr("Sip‑and‑Puff"), m_aac, this);
                {m_largeTargets, m_highContrast, m_ultraMinimal, m_touchHoldDelay, m_oneHand, m_oneHandSide});
     addSection(tr("Dwell and scanning"), tr("Dwell, scanning, and what your switches do."),
                {m_dwell, m_dwellTime, m_scanning, m_scanningSpeed, m_stepScanning, m_stepScanSpeed,
-                m_repeatWhileHeld, m_reduceScanSound, m_dualSwitchAssign, m_learnSwitches});
+                m_repeatWhileHeld, m_holdToChoose, m_holdTime, m_reduceScanSound, m_dualSwitchAssign, m_learnSwitches});
     addSection(tr("Sip and puff"), tr("How strong a sip and a puff must be, what holding one does, and your device."),
                {m_sipThreshold, m_puffThreshold, m_sipPuffSensitivity, m_sipPuffHold, m_sipPuffTransport,
                 m_sipPuffCalibrate, m_sipPuffSettingsButton});
@@ -1031,6 +1066,33 @@ connect(m_presetSipPuff, &AACKeyButton::keyActivated,
 connect(m_sipPuffTransport, &AACComboBox::currentIndexChanged,
         this, &AACSettingsScreen::applyToManager);
 connect(m_repeatWhileHeld, &AACToggle::toggled, this, &AACSettingsScreen::applyToManager);
+connect(m_stepScanning, &AACToggle::changeRequested, this, &AACSettingsScreen::stepScanningRequested);
+connect(m_holdToChoose, &AACToggle::changeRequested, this, [this](bool on) {
+    if (on) {
+        emit holdToChooseRequested();
+        return;
+    }
+    AACModeFlags modes = m_aac->modes();
+    modes.holdToChoose = false;
+    // With one switch, step scanning could only choose now, and never move
+    const bool movesByItself = modes.stepScanning && !modes.moveSwitchKey && !modes.keylessSwitchMoves;
+    if (movesByItself) {
+        modes.stepScanning = false;
+        modes.scanning = true;
+    }
+    m_aac->setModes(modes);
+    if (m_aac->earcons())
+        m_aac->earcons()->adjust();
+    // A screen reader says itself that the toggle is off
+    QStringList words;
+    if (!QAccessible::isActive())
+        words << (movesByItself ? tr("Hold to choose off.") : tr("Hold to choose off"));
+    if (movesByItself)
+        words << tr("Scanning moves by itself now.");
+    if (m_aac->speechEngine() && !words.isEmpty())
+        m_aac->speechEngine()->speakNotification(words.join(QLatin1Char(' ')));
+});
+connect(m_holdTime, &AACSlider::valueChanged, this, &AACSettingsScreen::applyToManager);
 connect(m_stepScanSpeed, &AACSlider::valueChanged,
             this, &AACSettingsScreen::applyToManager);
 
@@ -1103,6 +1165,10 @@ void AACSettingsScreen::onModesChanged(const AACModeFlags& modes)
     m_dwell->setChecked(modes.dwell);
     m_scanning->setChecked(modes.scanning);
     m_stepScanning->setChecked(modes.stepScanning);
+    // Somebody scanning with one switch would have nothing to move with, so it is tried first.
+    // The main window knows whether a device they showed before is still connected.
+    m_stepScanning->setAsksFirst(!modes.stepScanning && !modes.holdToChoose && !modes.moveSwitchKey
+                                 && (modes.chooseSwitchKey || modes.scanning || modes.keylessSwitchMoves));
     m_reduceScanSound->setChecked(modes.reduceScanningSoundIntensity);
     m_auditory->setChecked(modes.auditoryFeedback);
     m_earconVolume->setCurrentIndex(modes.earconVolume);
@@ -1128,6 +1194,8 @@ void AACSettingsScreen::onModesChanged(const AACModeFlags& modes)
 
 m_scanningSpeed->setValue(modes.autoScanSpeed);
 m_repeatWhileHeld->setChecked(modes.repeatWhileHeld);
+m_holdToChoose->setChecked(modes.holdToChoose);
+m_holdTime->setValue(modes.holdToChooseMs);
 m_stepScanSpeed->setValue(modes.stepScanSpeed);
 
 m_sipThreshold->setValue(modes.sipThreshold);
@@ -1170,6 +1238,7 @@ modes.sipPuffTransport =
 
 modes.autoScanSpeed      = m_scanningSpeed->value();
 modes.repeatWhileHeld = m_repeatWhileHeld->isChecked();
+modes.holdToChooseMs = m_holdTime->value();
 modes.stepScanSpeed  = m_stepScanSpeed->value();
 
 modes.sipThreshold       = m_sipThreshold->value();
@@ -1217,6 +1286,8 @@ void AACSettingsScreen::applyPreset(const AACModeFlags& modes)
     chosen.autoScanSpeed = m_aac->modes().autoScanSpeed;
     chosen.stepScanSpeed = m_aac->modes().stepScanSpeed;
     chosen.repeatWhileHeld = m_aac->modes().repeatWhileHeld;
+    chosen.holdToChoose = m_aac->modes().holdToChoose;
+    chosen.holdToChooseMs = m_aac->modes().holdToChooseMs;
     // Nor change what fits their body: how long they rest or hold, how strong
     // their sips and puffs are, and which switch does what
     chosen.dwellTimeMs = m_aac->modes().dwellTimeMs;
@@ -1228,6 +1299,7 @@ void AACSettingsScreen::applyPreset(const AACModeFlags& modes)
     chosen.dualSwitchAssignment = m_aac->modes().dualSwitchAssignment;
     chosen.moveSwitchKey = m_aac->modes().moveSwitchKey;
     chosen.chooseSwitchKey = m_aac->modes().chooseSwitchKey;
+    chosen.keylessSwitchMoves = m_aac->modes().keylessSwitchMoves;
     // Nor change to another device
     chosen.sipPuffTransport = m_aac->modes().sipPuffTransport;
 

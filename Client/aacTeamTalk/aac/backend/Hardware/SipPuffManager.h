@@ -42,6 +42,7 @@ public:
     using Measure = std::function<void(bool puff, int strength, bool hold)>;
     void measureFor(QObject* screen, const Measure& take);
     void stopMeasuring();
+    bool isMeasuring() const { return m_measuring && m_measure; }
 
 signals:
     // The same news on the screen, with fewer words for a phone. Empty when there is none.

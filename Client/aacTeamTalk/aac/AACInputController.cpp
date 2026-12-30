@@ -35,6 +35,8 @@ AACInputController::AACInputController(AACAccessibilityManager* accessibility,
 
     m_repeatTimer.setSingleShot(true);
     connect(&m_repeatTimer, &QTimer::timeout, this, &AACInputController::repeatMove);
+    m_holdTimer.setSingleShot(true);
+    connect(&m_holdTimer, &QTimer::timeout, this, &AACInputController::chooseByHolding);
 
     //
     // Wire core callbacks to Qt signals
@@ -1322,11 +1324,14 @@ bool AACInputController::screenTakes(bool puff)
 }
 
 void AACInputController::learnSwitches(QObject* screen, const std::function<bool(QKeyEvent*)>& take,
-                                       const std::function<void(int)>& takeClick)
+                                       const std::function<void(int)>& takeClick,
+                                       const std::function<void(int)>& takeLetGo)
 {
+    forgetPress();
     m_learningScreen = screen;
     m_learnKey = take;
     m_learnClick = takeClick;
+    m_learnLetGo = takeLetGo;
     // Somebody may have clicked to get here, and the next click can already be the switch
     if (screen)
         m_pointerMoved = false;
@@ -1369,12 +1374,71 @@ void AACInputController::useLearnedSwitch(int key)
 {
     const AACModeFlags m = modes();
     emit switchUsed();
+    if (holdsToChoose()) {
+        press(key); // with one switch, both do the same
+        return;
+    }
     if (key == m.moveSwitchKey && m.stepScanning) {
         handleNext();
         startRepeating(key);
     } else {
         handleActivate(); // when it moves by itself, either switch chooses
     }
+}
+
+//
+// ONE SWITCH: A SHORT PRESS MOVES, AND HOLDING IT CHOOSES
+//
+// It moves when it is let go, so holding never moves off the control somebody wants. It chooses as
+// soon as it has been held for long enough, and once only, so a stuck switch does no more. Nothing
+// happens if AACFocus goes somewhere else, or another program comes to the front, while it is held.
+//
+
+bool AACInputController::holdsToChoose() const
+{
+    if (m_learningScreen)
+        return bool(m_learnLetGo);
+    const AACModeFlags m = modes();
+    return m.stepScanning && m.holdToChoose && !m_movingInSetup && !(m_sipPuffScreen && m_takeSipPuff);
+}
+
+void AACInputController::pressSwitch(bool second)
+{
+    const int key = second ? SecondHeld : FirstHeld;
+    if (m_learningScreen && m_learnClick) {
+        const auto take = m_learnClick; // it may close the screen
+        take(key);
+        return;
+    }
+    emit switchUsed();
+    press(key);
+}
+
+void AACInputController::press(int heldSwitch)
+{
+    if (m_pressed)
+        return; // another one is still down
+    stopRepeating();
+    stopDwell();
+    m_pressed = heldSwitch;
+    m_pressedOn = focus() ? focus()->current() : nullptr;
+    m_holdTimer.start(modes().holdToChooseMs);
+}
+
+void AACInputController::chooseByHolding()
+{
+    const bool same = m_pressedOn && focus() && focus()->current() == m_pressedOn;
+    const bool ready = m_pressed && same && holdsToChoose();
+    forgetPress(); // letting go does nothing now
+    if (ready)
+        handleActivate();
+}
+
+void AACInputController::forgetPress()
+{
+    m_holdTimer.stop();
+    m_pressed = 0;
+    m_pressedOn = nullptr;
 }
 
 //
@@ -1388,7 +1452,7 @@ void AACInputController::startRepeating(int heldSwitch)
 {
     stopRepeating();
     const AACModeFlags m = modes();
-    if (!m.stepScanning || !m.repeatWhileHeld)
+    if (!m.stepScanning || !m.repeatWhileHeld || m.holdToChoose)
         return;
     m_heldSwitch = heldSwitch;
     m_repeatTimer.start(RepeatAfterMs);
@@ -1396,12 +1460,25 @@ void AACInputController::startRepeating(int heldSwitch)
 
 void AACInputController::stopRepeating()
 {
+    forgetPress();
     m_heldSwitch = 0;
     m_repeatTimer.stop();
 }
 
 void AACInputController::letGo(int heldSwitch)
 {
+    if (m_learningScreen && m_learnLetGo) {
+        const auto take = m_learnLetGo; // it may close the screen
+        take(heldSwitch);
+        return;
+    }
+    if (m_pressed && m_pressed == heldSwitch) {
+        const bool moves = holdsToChoose();
+        forgetPress();
+        if (moves)
+            handleNext();
+        return;
+    }
     if (m_heldSwitch == heldSwitch)
         stopRepeating();
 }
@@ -1422,7 +1499,7 @@ void AACInputController::repeatMove()
 bool AACInputController::repeatsWhileHeld(bool second) const
 {
     const AACModeFlags m = modes();
-    return m.stepScanning && m.repeatWhileHeld && !m_movingInSetup && !(m_sipPuffScreen && m_takeSipPuff)
+    return m.stepScanning && m.repeatWhileHeld && !m.holdToChoose && !m_movingInSetup && !(m_sipPuffScreen && m_takeSipPuff)
         && second == (m.dualSwitchAssignment == 1) && m.sipPuffHoldBehaviour != (second ? 2 : 1);
 }
 

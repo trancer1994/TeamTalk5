@@ -769,13 +769,18 @@ connect(m_aacCommMethodScreen, &AACCommunicationMethodScreen::communicationMetho
 
 connect(m_aacSwitchMethodScreen, &AACSwitchActivationMethodScreen::activationMethodChosen,
         this, [this](SwitchActivationMethod method) {
-    m_pendingSetup.switchMethod = method;
+    // The app goes on moving by itself until their switches have worked, see learnSwitches
+    const bool holds = method == SwitchActivationMethod::StepScan;
+    m_pendingSetup.switchMethod = holds || method == SwitchActivationMethod::DualSwitch ? SwitchActivationMethod::AutoScan : method;
     m_aac->tryCommMethod(m_pendingSetup);
+    m_setupHelp->setTwoSwitchesWork(false);
     m_setupHelp->waitAgain();
     if (method == SwitchActivationMethod::SipAndPuff)
         askAfterCommMethod();
     else
-        learnSwitches(method == SwitchActivationMethod::AutoScan, true);
+        learnSwitches(holds ? AACLearnSwitchesScreen::Kind::HoldToChoose
+                      : method == SwitchActivationMethod::AutoScan ? AACLearnSwitchesScreen::Kind::MovesByItself
+                                                                   : AACLearnSwitchesScreen::Kind::TwoSwitches, true);
 });
 connect(m_aacSwitchMethodScreen, &AACSwitchActivationMethodScreen::backRequested,
         this, [this]() { showScreen(Screen_AACCommMethod); });
@@ -842,7 +847,7 @@ connect(m_aacSummaryScreen, &AACSetupSummaryScreen::setupComplete,
         m_pendingSetup.switchMethod = SwitchActivationMethod::AutoScan;
         m_aac->tryCommMethod(m_pendingSetup);
         m_aacSummaryScreen->setConfig(m_pendingSetup); // Back leads there
-        learnSwitches(true, true);
+        learnSwitches(AACLearnSwitchesScreen::Kind::MovesByItself, true);
         return;
     }
     m_aac->finishSetup(cfg);
@@ -1746,7 +1751,25 @@ connect(m_settingsScreen, &AACSettingsScreen::sipPuffSettingsRequested,
 
 connect(m_settingsScreen, &AACSettingsScreen::learnSwitchesRequested, this, [this]() {
     const AACModeFlags modes = m_aac->modes();
-    learnSwitches(modes.scanning && !modes.stepScanning, false);
+    learnSwitches(modes.stepScanning && modes.holdToChoose ? AACLearnSwitchesScreen::Kind::HoldToChoose
+                  : modes.scanning && !modes.stepScanning ? AACLearnSwitchesScreen::Kind::MovesByItself
+                                                          : AACLearnSwitchesScreen::Kind::TwoSwitches, false);
+});
+connect(m_settingsScreen, &AACSettingsScreen::stepScanningRequested, this, [this]() {
+    AACModeFlags modes = m_aac->modes();
+    if (modes.keylessSwitchMoves && m_inputManager->isConnected()) { // they have shown both before
+        modes.stepScanning = true;
+        m_aac->setModes(modes);
+        if (m_earcons)
+            m_earcons->adjust();
+        if (m_aac->speechEngine() && !QAccessible::isActive()) // a screen reader says it itself
+            m_aac->speechEngine()->speakNotification(tr("Step scanning on"));
+        return;
+    }
+    learnSwitches(AACLearnSwitchesScreen::Kind::OneOrTwo, false);
+});
+connect(m_settingsScreen, &AACSettingsScreen::holdToChooseRequested, this, [this]() {
+    learnSwitches(AACLearnSwitchesScreen::Kind::HoldToChoose, false);
 });
 
 connect(m_settingsScreen, &AACSettingsScreen::calibrateRequested,
@@ -1847,15 +1870,51 @@ void AACMainWindow::askAfterCommMethod()
 }
 
 // In setup it goes on to the next screen, and what it learned is saved at the end
-void AACMainWindow::learnSwitches(bool oneSwitch, bool inSetup)
+void AACMainWindow::learnSwitches(AACLearnSwitchesScreen::Kind kind, bool inSetup)
 {
-    auto* screen = new AACLearnSwitchesScreen(oneSwitch, m_aac, this);
-    connect(screen, &AACLearnSwitchesScreen::learned, this, [this, oneSwitch, inSetup](int moveKey, int chooseKey) {
+    using Kind = AACLearnSwitchesScreen::Kind;
+    auto* screen = new AACLearnSwitchesScreen(kind, m_aac, this);
+    // Only turned on once their switches have worked, so nobody is left without one that moves or
+    // one that chooses
+    const auto turnOn = [this, kind, inSetup](bool held) {
+        if (kind == Kind::MovesByItself || (kind == Kind::TwoSwitches && !inSetup))
+            return;
+        if (inSetup) {
+            m_pendingSetup.switchMethod = held ? SwitchActivationMethod::StepScan : SwitchActivationMethod::DualSwitch;
+            m_aac->tryCommMethod(m_pendingSetup);
+            return;
+        }
         AACModeFlags modes = m_aac->modes();
-        modes.chooseSwitchKey = chooseKey;
-        if (!oneSwitch || modes.moveSwitchKey == chooseKey)
-            modes.moveSwitchKey = moveKey;
+        modes.stepScanning = true;
+        modes.holdToChoose = held;
+        m_aac->setModes(modes);
+    };
+    connect(screen, &AACLearnSwitchesScreen::learned, this, [this, kind, inSetup, turnOn](int moveKey, int chooseKey) {
+        const bool oneSwitch = kind == Kind::OneOrTwo ? !moveKey : kind != Kind::TwoSwitches;
+        turnOn(oneSwitch);
+        AACModeFlags modes = m_aac->modes();
+        if (oneSwitch) {
+            modes.chooseSwitchKey = chooseKey;
+            if (modes.moveSwitchKey == chooseKey)
+                modes.moveSwitchKey = 0;
+            if (kind != Kind::MovesByItself)
+                modes.keylessSwitchMoves = false;
+        } else {
+            modes.keylessSwitchMoves = moveKey < 0;
+            // The first and second switch have no key. "Dual switch assignment" says which of
+            // them moves, so it follows what the person just showed.
+            if (moveKey < 0)
+                modes.dualSwitchAssignment = moveKey == AACInputController::SecondHeld ? 1 : 0;
+            else if (chooseKey < 0)
+                modes.dualSwitchAssignment = chooseKey == AACInputController::FirstHeld ? 1 : 0;
+            if (moveKey > 0 || chooseKey > 0) {
+                modes.moveSwitchKey = qMax(0, moveKey);
+                modes.chooseSwitchKey = qMax(0, chooseKey);
+            }
+        }
         inSetup ? m_aac->tryModes(modes) : m_aac->setModes(modes);
+        if (inSetup)
+            m_setupHelp->setTwoSwitchesWork(!oneSwitch);
 
         const QString ready = oneSwitch ? tr("Your switch is ready") : tr("Your switches are ready");
         m_titleBar->showNotice(QStringLiteral("✓"), ready, ready, true);
@@ -1864,19 +1923,27 @@ void AACMainWindow::learnSwitches(bool oneSwitch, bool inSetup)
         if (inSetup)
             askAfterCommMethod();
     });
-    connect(screen, &AACLearnSwitchesScreen::alreadyWorks, this, [this, inSetup]() {
-        const QString works = tr("That switch already works");
+    connect(screen, &AACLearnSwitchesScreen::alreadyWorks, this, [this, kind, inSetup, turnOn](bool held) {
+        turnOn(held);
+        if (held) {
+            AACModeFlags modes = m_aac->modes();
+            modes.keylessSwitchMoves = false;
+            inSetup ? m_aac->tryModes(modes) : m_aac->setModes(modes);
+        }
+        const bool ready = held || kind == Kind::OneOrTwo;
+        const QString works = held ? tr("Your switch is ready")
+                            : ready ? tr("Your switches are ready") : tr("That switch already works");
         m_titleBar->showNotice(QStringLiteral("✓"), works, works, true);
-        m_aacMainScreen->tell(tr("That switch already works. It has no key to learn."), true);
+        m_aacMainScreen->tell(ready ? works : tr("That switch already works. It has no key to learn."), true);
         if (inSetup)
             askAfterCommMethod();
     });
-    connect(screen, &AACLearnSwitchesScreen::nothingLearned, this, [this, oneSwitch, inSetup](const QString& reason) {
+    connect(screen, &AACLearnSwitchesScreen::nothingLearned, this, [this, kind, inSetup](const QString& reason, const QString& more) {
         // The app already moves for them, so one switch that cannot be learned never stops setup
-        const bool goOn = oneSwitch && inSetup;
+        const bool goOn = kind == Kind::MovesByItself && inSetup;
         const QString words = goOn ? tr("%1 You can set it up later in AAC Settings.").arg(reason) : reason;
         m_titleBar->showNotice(QStringLiteral("!"), words, tr("Nothing changed"), true);
-        m_aacMainScreen->tell(words, true);
+        m_aacMainScreen->tell(more.isEmpty() ? words : words + QLatin1Char(' ') + more, true);
         if (goOn)
             askAfterCommMethod();
     });

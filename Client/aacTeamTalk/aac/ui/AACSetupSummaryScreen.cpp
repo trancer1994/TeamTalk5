@@ -219,6 +219,7 @@ void AACSetupSummaryScreen::setConfig(const AACSetupConfig& cfg)
         case CommMethod::GazeDwell:    comm = tr("Communication: Gaze + Dwell"); break;
         case CommMethod::SwitchScanning:
             switch (cfg.switchMethod) {
+                case SwitchActivationMethod::StepScan: comm = tr("Communication: One switch, hold to choose"); break;
                 case SwitchActivationMethod::DualSwitch: comm = tr("Communication: Two switches"); break;
                 case SwitchActivationMethod::SipAndPuff: comm = tr("Communication: Sip and puff"); break;
                 default: comm = tr("Communication: Switch Scanning, one switch"); break;

@@ -206,6 +206,8 @@ void AACAccessibilityManager::loadProfile()
     m_modes.autoScanSpeed = s.value("aac/modes/autoScanSpeed", m_modes.autoScanSpeed).toInt();
     m_modes.stepScanSpeed = s.value("aac/modes/stepScanSpeed", m_modes.stepScanSpeed).toInt();
     m_modes.repeatWhileHeld = s.value("aac/modes/repeatWhileHeld", m_modes.repeatWhileHeld).toBool();
+    m_modes.holdToChoose = s.value("aac/modes/holdToChoose", m_modes.holdToChoose).toBool();
+    m_modes.holdToChooseMs = qBound(500, s.value("aac/modes/holdToChooseMs", m_modes.holdToChooseMs).toInt(), 3000);
     m_modes.sipThreshold = s.value("aac/modes/sipThreshold", m_modes.sipThreshold).toInt();
     m_modes.puffThreshold = s.value("aac/modes/puffThreshold", m_modes.puffThreshold).toInt();
     m_modes.sipPuffSensitivity = s.value("aac/modes/sipPuffSensitivity", m_modes.sipPuffSensitivity).toInt();
@@ -213,6 +215,7 @@ void AACAccessibilityManager::loadProfile()
     m_modes.dualSwitchAssignment = s.value("aac/modes/dualSwitchAssignment", m_modes.dualSwitchAssignment).toInt();
     m_modes.moveSwitchKey = s.value("aac/modes/moveSwitchKey", 0).toInt();
     m_modes.chooseSwitchKey = s.value("aac/modes/chooseSwitchKey", 0).toInt();
+    m_modes.keylessSwitchMoves = s.value("aac/modes/keylessSwitchMoves", false).toBool();
     m_modes.sipPuffMapping = static_cast<SipPuffMapping>(
         s.value("aac/modes/sipPuffMapping", static_cast<int>(m_modes.sipPuffMapping)).toInt());
 
@@ -357,13 +360,16 @@ void AACAccessibilityManager::saveProfile()
     s.setValue("aac/modes/autoScanSpeed", access.autoScanSpeed);
     s.setValue("aac/modes/stepScanSpeed", m_modes.stepScanSpeed);
     s.setValue("aac/modes/repeatWhileHeld", m_modes.repeatWhileHeld);
+    s.setValue("aac/modes/holdToChoose", access.holdToChoose);
+    s.setValue("aac/modes/holdToChooseMs", m_modes.holdToChooseMs);
     s.setValue("aac/modes/sipThreshold", m_modes.sipThreshold);
     s.setValue("aac/modes/puffThreshold", m_modes.puffThreshold);
     s.setValue("aac/modes/sipPuffSensitivity", m_modes.sipPuffSensitivity);
     s.setValue("aac/modes/sipPuffHoldBehaviour", m_modes.sipPuffHoldBehaviour);
-    s.setValue("aac/modes/dualSwitchAssignment", m_modes.dualSwitchAssignment);
+    s.setValue("aac/modes/dualSwitchAssignment", access.dualSwitchAssignment);
     s.setValue("aac/modes/moveSwitchKey", access.moveSwitchKey);
     s.setValue("aac/modes/chooseSwitchKey", access.chooseSwitchKey);
+    s.setValue("aac/modes/keylessSwitchMoves", access.keylessSwitchMoves);
     s.setValue("aac/modes/sipPuffMapping", static_cast<int>(access.sipPuffMapping));
 
     // Timing
@@ -779,6 +785,8 @@ void AACAccessibilityManager::setModes(const AACModeFlags& modes)
         old.autoScanSpeed == corrected.autoScanSpeed &&
         old.stepScanSpeed == corrected.stepScanSpeed &&
         old.repeatWhileHeld == corrected.repeatWhileHeld &&
+        old.holdToChoose == corrected.holdToChoose &&
+        old.holdToChooseMs == corrected.holdToChooseMs &&
         old.sipThreshold == corrected.sipThreshold &&
         old.puffThreshold == corrected.puffThreshold &&
         old.sipPuffSensitivity == corrected.sipPuffSensitivity &&
@@ -786,6 +794,7 @@ void AACAccessibilityManager::setModes(const AACModeFlags& modes)
         old.dualSwitchAssignment == corrected.dualSwitchAssignment &&
         old.moveSwitchKey == corrected.moveSwitchKey &&
         old.chooseSwitchKey == corrected.chooseSwitchKey &&
+        old.keylessSwitchMoves == corrected.keylessSwitchMoves &&
         old.sipPuffMapping == corrected.sipPuffMapping &&
         old.sipPuffTransport  == corrected.sipPuffTransport  &&   // ⭐ add this
         old.stepScanning      == corrected.stepScanning)          // ⭐ add this
@@ -852,7 +861,10 @@ void AACAccessibilityManager::tryCommMethod(const AACSetupConfig& setup)
     AACModeFlags modes = m_modes;
     modes.dwell = setup.commMethod == CommMethod::GazeDwell;
     modes.scanning = switches && setup.switchMethod == SwitchActivationMethod::AutoScan;
-    modes.stepScanning = switches && setup.switchMethod == SwitchActivationMethod::DualSwitch;
+    modes.stepScanning = switches && (setup.switchMethod == SwitchActivationMethod::DualSwitch
+                                      || setup.switchMethod == SwitchActivationMethod::StepScan);
+    if (switches)
+        modes.holdToChoose = setup.switchMethod == SwitchActivationMethod::StepScan;
     if (switches && setup.switchMethod == SwitchActivationMethod::SipAndPuff)
         modes.sipPuffMapping = SipPuffMapping::SipNext_PuffActivate;
 

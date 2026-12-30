@@ -198,6 +198,9 @@ static int scanStepMs(int speed)
 }
 int stepScanSpeed = 5;          // 1–10, while the switch that moves is held
 bool repeatWhileHeld = true;    // step scanning goes on moving then
+// Step scanning with one switch: a short press moves, and holding it chooses
+bool holdToChoose = false;
+int holdToChooseMs = 1000;      // 500–3000
 
 int sipThreshold = 50;          // 1–100
 int puffThreshold = 50;         // 1–100
@@ -209,6 +212,8 @@ int dualSwitchAssignment = 0;   // 0=Next=1, Activate=2; 1=Next=2, Activate=1
 // 0 until they are learned.
 int moveSwitchKey = 0;
 int chooseSwitchKey = 0;
+// They showed two switches, and the one that moves has no key: a controller button, a sip or a puff
+bool keylessSwitchMoves = false;
 
 SipPuffMapping sipPuffMapping = SipPuffMapping::SipNext_PuffActivate;
     SipPuffTransport sipPuffTransport = SipPuffTransport::None;

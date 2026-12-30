@@ -40,6 +40,9 @@ AACSwitchActivationMethodScreen::AACSwitchActivationMethodScreen(AACAccessibilit
     addMethod(tr("One switch"),
               tr("The app moves by itself, and your switch chooses. A sip or a puff works too. The next screen asks you to press it."),
               SwitchActivationMethod::AutoScan);
+    addMethod(tr("One switch, hold to choose"),
+              tr("You go at your own pace. A short press moves, and holding your switch chooses. The next screen lets you try it."),
+              SwitchActivationMethod::StepScan);
     addMethod(tr("Two switches"),
               tr("One switch moves, and the other chooses. The next screen asks you to press them."),
               SwitchActivationMethod::DualSwitch);

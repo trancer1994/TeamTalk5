@@ -4,8 +4,8 @@
 
 enum class CommMethod { TouchClick, GazeDwell, SwitchScanning };
 
-// How somebody uses their switch. Only the first, second and fourth can be chosen. Step scanning
-// with one switch waits until holding it can choose. One switch already takes a sip or a puff.
+// How somebody uses their switch. Only the first four can be chosen. StepScan is one switch: a
+// short press moves, and holding it chooses. AutoScan already takes a sip or a puff.
 enum class SwitchActivationMethod { AutoScan, DualSwitch, StepScan, SipAndPuff, SipOnly, PuffOnly };
 
 enum class TypingMethod { KeyboardOnly, SymbolGrid, Both };

@@ -38,6 +38,8 @@ signals:
     void sipPuffSettingsRequested();
     void calibrateRequested();
     void learnSwitchesRequested();
+    void stepScanningRequested(); // the same, for one switch or two
+    void holdToChooseRequested(); // it is tried first, and turned on if that works
 
 private slots:
     void onModesChanged(const AACModeFlags& modes);
@@ -117,6 +119,8 @@ private:
     AACToggle* m_scanning       = nullptr;
     AACToggle* m_stepScanning   = nullptr;
     AACToggle* m_repeatWhileHeld = nullptr;
+    AACToggle* m_holdToChoose = nullptr;
+    AACSlider* m_holdTime = nullptr;
     AACToggle* m_reduceScanSound = nullptr;
     AACToggle* m_oneHand        = nullptr;
     AACToggle* m_ultraMinimal   = nullptr;
