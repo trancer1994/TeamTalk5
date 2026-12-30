@@ -57,6 +57,7 @@ QString AACTextField::text() const
 
 void AACTextField::setText(const QString& t)
 {
+    m_filledIn = !t.isEmpty();
     if (m_text == t)
         return;
 
@@ -91,6 +92,35 @@ void AACTextField::setHidesText(bool hide)
 bool AACTextField::hidesText() const
 {
     return m_hidesText;
+}
+
+bool AACTextField::saysPassword() const
+{
+    return m_hidesText && !m_filledIn && m_mgr && m_mgr->passwordSaid() == this;
+}
+
+QString AACTextField::spelled(const QString& text)
+{
+    QStringList words;
+    for (const QChar c : text)
+        words << AACFocusManager::spokenCharacter(QString(c));
+    return words.join(QLatin1String(", "));
+}
+
+QString AACTextField::passwordToSay() const
+{
+    return saysPassword() ? spelled(m_text) : QString();
+}
+
+QString AACTextField::lengthInWords() const
+{
+    return m_text.size() == 1 ? tr("1 character") : tr("%1 characters").arg(m_text.size());
+}
+
+void AACTextField::sayPassword(const QString& text)
+{
+    if (m_mgr && m_mgr->speechEngine())
+        m_mgr->speechEngine()->speakPassword(text);
 }
 
 QString AACTextField::dots(const QString& text)
@@ -427,6 +457,10 @@ void AACTextField::change(int start, int end, const QString& with, Said said)
         m_undo.push({m_text, m_cursorPos});
     m_redo.clear();
 
+    // Once none of it is left, what comes next is their own
+    const bool says = saysPassword();
+    if (start == 0 && end == m_text.size())
+        m_filledIn = false;
     m_text.replace(start, end - start, with);
     m_cursorPos = start + int(with.size());
     m_anchor = -1;
@@ -436,8 +470,15 @@ void AACTextField::change(int start, int end, const QString& with, Said said)
     emit textEdited(m_text);
     emit cursorMoved(m_cursorPos);
 
-    if (m_hidesText || said == Said::Nothing)
+    if (said == Said::Nothing)
         return;
+    if (m_hidesText) { // what went in or out, and how long it is now
+        const QString what = with.isEmpty()
+            ? (says ? tr("%1 deleted").arg(spelled(before)) : tr("Deleted"))
+            : (saysPassword() ? spelled(with) : QString());
+        sayPassword(what.isEmpty() ? lengthInWords() : tr("%1, %2").arg(what, lengthInWords()));
+        return;
+    }
     auto* focus = m_mgr ? m_mgr->focusManager() : nullptr;
     if (with.isEmpty()) {
         if (focus)
@@ -487,7 +528,9 @@ void AACTextField::deleteLeft()
         change(selectionStart(), selectionEnd(), QString(), Said::Everything);
     else if (m_cursorPos > 0)
         change(graphemeLeft(m_cursorPos), m_cursorPos, QString(), Said::Everything);
-    else if (!m_readOnly && !m_hidesText && m_mgr && m_mgr->focusManager())
+    else if (!m_readOnly && m_hidesText)
+        sayPassword(tr("Nothing to delete"));
+    else if (!m_readOnly && m_mgr && m_mgr->focusManager())
         m_mgr->focusManager()->announceDeleted(QString()); // "nothing to delete"
 }
 
@@ -657,6 +700,11 @@ void AACTextField::moveAndSay(int pos, bool select, bool word)
     const int from = m_cursorPos;
     const int selectedBefore = int(selectedText().size());
     goTo(pos, select);
+    if (saysPassword()) { // a screen reader only has the dots
+        const QString next = m_text.mid(m_cursorPos, graphemeRight(m_cursorPos) - m_cursorPos);
+        sayPassword(next.isEmpty() ? tr("end of text") : spelled(next));
+        return;
+    }
     if (m_hidesText || AACFocusManager::hasFocus(this))
         return;
     if (select) {

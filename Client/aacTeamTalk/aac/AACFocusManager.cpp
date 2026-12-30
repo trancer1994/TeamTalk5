@@ -427,6 +427,13 @@ QString AACFocusManager::spokenText(const QString& text)
     return cap + text;
 }
 
+// Whether it is a capital has to be clear in a password
+QString AACFocusManager::spokenCharacter(const QString& text)
+{
+    const QString words = spokenText(text);
+    return words.startsWith(QLatin1String("cap ")) && text.size() == 1 ? "capital " + words.mid(4) : words;
+}
+
 void AACFocusManager::announceTyped(const QString& text) { announce(spokenText(text)); }
 
 void AACFocusManager::announceDeleted(const QString& text)

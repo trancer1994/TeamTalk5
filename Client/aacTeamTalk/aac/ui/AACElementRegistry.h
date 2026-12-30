@@ -41,7 +41,7 @@ public:
     }
 
     // Letters are heard as they are typed, so a key that also said its name would say them twice
-    static void setWrites(QWidget* key) { key->setProperty("aacWrites", true); }
+    static void setWrites(QWidget* key, bool writes = true) { key->setProperty("aacWrites", writes); }
 
 signals:
     void metadataChanged(QWidget* w);

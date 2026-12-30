@@ -144,6 +144,12 @@ void recordSpokenMessage(const AACMessage& msg, bool heardInChannel);
     AACTextField* stopTyping(); // the keyboard is for the message again
     void leaveTyping();         // for another screen, with what they wrote kept in the box
     void sayTyping();
+    // Somebody has asked to hear a password, or it has ended
+    void onPasswordSaid();
+    void endPasswordSaid();
+    bool m_passwordEnding = false; // by itself
+    bool m_passwordTyped = false;  // on a real keyboard, in the box itself
+    QPointer<QObject> m_passwordWatch;
     void writeIn(QWidget* textBox);
     // A real keyboard, while the AAC keyboard is open. False if the key is for moving or choosing.
     bool takeTyped(QKeyEvent* event);

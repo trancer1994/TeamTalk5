@@ -272,6 +272,10 @@ AACSpeechConfig speechConfig() const    { return m_speechConfig; }
     void setSpeakAsYouType(AACSpeechConfig::SpeakAsYouTypeMode mode);
     // Off, or back to what was last chosen. Letters if nothing has been.
     void turnSpeakAsYouType(bool on);
+    // The password box somebody has asked to hear, or null. Only ever for one box, never saved,
+    // and only on their own device. See AACPasswordToggle.
+    QWidget* passwordSaid() const { return m_passwordSaid; }
+    void setPasswordSaid(QWidget* box);
 bool predictionEnabled() const          { return m_predictionEnabled; }
     // Whether the person has suggestions. Nothing is learned from them without.
     bool suggestionsOn() const              { return m_predictionEnabled && m_modes.predictiveStrip; }
@@ -355,6 +359,7 @@ signals:
     void changeValueRequested(QWidget* control);
     void speechConfigChanged(const AACSpeechConfig& config);
     void speakAsYouTypeChanged(AACSpeechConfig::SpeakAsYouTypeMode mode);
+    void passwordSaidChanged();
     void predictionEnabledChanged(bool enabled);
     void speechStarted(const QString& text);
     void speechFinished(const QString& text);
@@ -409,6 +414,7 @@ AACAudioEngine* m_audioEngine = nullptr;
 
     AACSpeechConfig m_speechConfig;
     AACSpeechConfig::SpeakAsYouTypeMode m_lastSpeakAsYouType = AACSpeechConfig::SpeakLetters;
+    QPointer<QWidget> m_passwordSaid;
 
     QVector<QVector<QWidget*>> m_keyboardScanningLayout;
 
@@ -669,7 +675,11 @@ bool shouldSpeakScanning() const;
     void speakScanningHelp(const QString& help); // after the name of the control it came to
     // The name of the control AACFocus is on. Never talks over a message or a screen reader:
     // it waits for the message, and only the newest name is kept.
-    void speakFocusName(const QString& name);
+    // askedFor is for names somebody turned on themself, whatever the scanning speech settings are
+    void speakFocusName(const QString& name, bool askedFor = false);
+    // What happened in a password box. It goes to nobody else: it is not a message, and is not
+    // sent, recorded or passed on by speechStarted.
+    void speakPassword(const QString& text);
     // Something the person has to know, but that must not cut off what is being said. It waits
     // until that is finished. Newer news takes its place.
     void speakNews(const QString& text);
@@ -741,7 +751,7 @@ private:
     AACAccessibilityManager* m_mgr = nullptr;
     AACSpeechOutput* m_tts = nullptr;
     QString m_focusName;
-    enum class Waiting { Name, Word, Letter, Preview, Scanning }; // a value counts as a name
+    enum class Waiting { Name, Word, Letter, Preview, Scanning, Password }; // a value counts as a name
     void sayWhenFree(const QString& text, Waiting kind);
     QString m_waiting;
     Waiting m_waitingKind = Waiting::Word;
@@ -757,6 +767,7 @@ private:
     QTimer m_newsTimer;
     QElapsedTimer m_sinceSpeech;
     bool m_sayingWaiting = false;
+    bool m_saidPassword = false; // the last thing that was said
     bool m_otherSpeech = false; // the last thing said was a message or a notice
     AACSpeechConfig m_cfg;
 QQueue<SpeechItem> m_queue;

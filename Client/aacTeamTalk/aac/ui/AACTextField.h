@@ -27,9 +27,17 @@ public:
     // For the app itself, such as filling in a saved name. Does not count as the person editing.
     void setText(const QString& t);
 
-    // For passwords. The text is shown as dots, never announced, and cannot be copied.
+    // For passwords. The text is shown as dots, and cannot be copied. Only its length is said,
+    // unless somebody has asked to hear what they type (AACPasswordToggle).
     void setHidesText(bool hide);
     bool hidesText() const;
+    // One character at a time. Empty if nobody asked to hear it, or if the app filled it in:
+    // a saved password is never said, not even by deleting it.
+    QString passwordToSay() const;
+    // How long it is, such as "5 characters"
+    QString lengthInWords() const;
+    // From now on it counts as filled in
+    void keepPrivate() { m_filledIn = !m_text.isEmpty(); }
     // What is on the screen, and all that a screen reader is given: dots for a password.
     QString shownText() const;
 
@@ -151,6 +159,7 @@ private:
     int     m_buildingCursor = 0;
 
     bool m_hidesText = false;
+    bool m_filledIn = false; // a password with characters in it that were not just typed
     bool m_severalLines = false;
     bool m_enterSends = false;
     bool m_doubleSpace = false;
@@ -203,6 +212,9 @@ private:
     void moveAndSay(int pos, bool select, bool word = false);
     int positionOnLine(int step) const;
     void announce(const QString& message);
+    bool saysPassword() const;
+    static QString spelled(const QString& text);
+    void sayPassword(const QString& text);
 
     QStack<Version> m_undo;
     QStack<Version> m_redo;

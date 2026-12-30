@@ -113,7 +113,13 @@ m_audioEngine = new AACAudioEngine(this);
         // A switch keeps its name, so it also has to say whether it is on
         if (!name.isEmpty() && control->property("aacToggle").toBool())
             name = control->property("aacOn").toBool() ? tr("%1, on").arg(name) : tr("%1, off").arg(name);
-        m_speechEngine->speakFocusName(quiet ? QString() : name);
+        // The keys that write are silent, except for somebody who has asked to hear a password
+        const bool password = m_passwordSaid && control->property("aacWrites").toBool();
+        if (password) {
+            if (const QAccessibleInterface* key = QAccessible::queryAccessibleInterface(control))
+                name = AACFocusManager::spokenCharacter(key->text(QAccessible::Name));
+        }
+        m_speechEngine->speakFocusName(quiet ? QString() : name, password);
     });
 
     connect(m_history, &AACMessageHistory::historyChanged,
@@ -910,6 +916,14 @@ void AACAccessibilityManager::setSpeakAsYouType(AACSpeechConfig::SpeakAsYouTypeM
         m_lastSpeakAsYouType = mode;
     emit speakAsYouTypeChanged(mode);
     saveProfile();
+}
+
+void AACAccessibilityManager::setPasswordSaid(QWidget* box)
+{
+    if (box == m_passwordSaid)
+        return;
+    m_passwordSaid = box;
+    emit passwordSaidChanged();
 }
 
 void AACAccessibilityManager::turnSpeakAsYouType(bool on)
@@ -2511,6 +2525,7 @@ AACSpeechEngine::AACSpeechEngine(AACAccessibilityManager* mgr, QObject* parent)
     connect(m_tts, &AACSpeechOutput::aboutToSpeak, this, [this]() {
         m_otherSpeech = !m_sayingWaiting;
         m_ownWords = m_sayingOwn;
+        m_saidPassword = m_sayingWaiting && m_waitingKind == Waiting::Password;
         m_sinceSpeech.restart();
     });
     // Once the last word begins, the name before it has been heard
@@ -2886,9 +2901,22 @@ bool AACSpeechEngine::shouldSpeakFocus() const
     return !m.scanning || shouldSpeakScanning();
 }
 
-void AACSpeechEngine::speakFocusName(const QString& name)
+void AACSpeechEngine::speakPassword(const QString& text)
 {
-    m_focusName = m_mgr && m_tts && shouldSpeakFocus() ? name : QString();
+    if (readerListens()) {
+        m_mgr->focusManager()->announce(text);
+        return;
+    }
+    if (!m_tts || text.isEmpty())
+        return;
+    takeFocusName();
+    sayWhenFree(text, Waiting::Password);
+}
+
+void AACSpeechEngine::speakFocusName(const QString& name, bool askedFor)
+{
+    const bool says = shouldSpeakFocus() || (askedFor && !QAccessible::isActive());
+    m_focusName = m_mgr && m_tts && says ? name : QString();
     // Moving to a key without a name must not lose the word just typed
     if (m_focusName.isEmpty() && m_waitingKind != Waiting::Name && m_waitingKind != Waiting::Scanning)
         return;
@@ -3009,10 +3037,19 @@ void AACSpeechEngine::speakWaiting()
         return;
     }
 
+    // When the app moves by itself, the next key must not cut off which letter went in or out.
+    // Somebody who moves by themself has heard enough.
+    if (m_saidPassword && m_waitingKind == Waiting::Name && m_mgr->inputController()
+        && m_mgr->inputController()->isScanningByItself()
+        && (isSpeaking() || m_sinceSpeech.elapsed() < 400)) {
+        m_waitingTimer.start(100);
+        return;
+    }
+
     const QString words = m_waiting;
     m_waiting.clear();
     m_sayingWaiting = true;
-    m_sayingLetter = m_waitingKind == Waiting::Letter;
+    m_sayingLetter = m_waitingKind == Waiting::Letter || m_waitingKind == Waiting::Password;
     m_nameLength = spokenText(words).size();
     if (m_waitingKind == Waiting::Preview) {
         m_faster = m_waitingFaster;

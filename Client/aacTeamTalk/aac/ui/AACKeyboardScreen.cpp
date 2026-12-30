@@ -241,7 +241,7 @@ QWidget* AACKeyboardScreen::buildPopupForKey(AACKeyButton* btn, const QRect& roo
         opt->setFixedSize(size, size);
         dwellOn(opt);
         if (m_secret) {
-            AACElementRegistry::setWrites(opt); // a password is never said
+            AACElementRegistry::setWrites(opt); // silent, unless they asked to hear the password
         } else {
             // They look alike, so each one is said before it is chosen
             AACElementMetadata md;
@@ -752,6 +752,10 @@ void AACKeyboardScreen::startExact(bool numbers, bool secret)
         m_modeBefore = m_mode;
     m_exact = true;
     m_secret = secret;
+    if (secret) { // a password has no lines, and has to be checked somehow
+        m_newLineButton->setText(tr("Read back"));
+        AACElementRegistry::setWrites(m_newLineButton, false);
+    }
     setAccents(false);
     if (m_shift && !m_capsLock)
         toggleShift();
@@ -766,6 +770,8 @@ void AACKeyboardScreen::endExact()
         return;
     m_exact = false;
     m_secret = false;
+    m_newLineButton->setText(tr("New line"));
+    AACElementRegistry::setWrites(m_newLineButton);
     setAccents(false);
     if (m_shift && !m_capsLock)
         toggleShift();
@@ -1458,6 +1464,10 @@ void AACKeyboardScreen::handleEnterActivated()
 
 void AACKeyboardScreen::handleNewLineActivated()
 {
+    if (m_secret) {
+        emit readBackRequested();
+        return;
+    }
     emit characterTyped(QStringLiteral("\n"));
 }
 

@@ -69,6 +69,11 @@ ChannelPasswordScreen AACKeyButton[aacDeepWell="true"] {
     min-height: 94px;
 }
 
+/* The keyboard: at least 60 pixels with padding and border, for keys with a narrow symbol such as Enter */
+AACKeyboardScreen AACKeyButton {
+    min-width: 14px;
+}
+
 /* The keyboard: bigger letters, in keys that are as big as before */
 AACKeyboardScreen AACKeyButton[aacLargeTarget="true"] {
     padding: 16px 13px;

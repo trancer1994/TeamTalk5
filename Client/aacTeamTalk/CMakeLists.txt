@@ -252,6 +252,8 @@ set (AAC_SOURCES
   aac/ui/connect/AACCodeCamera.h
   aac/ui/connect/QRScannerScreen.cpp
   aac/ui/connect/QRScannerScreen.h
+  aac/ui/AACPasswordToggle.cpp
+  aac/ui/AACPasswordToggle.h
   aac/ui/session/ChannelPasswordScreen.cpp
   aac/ui/session/ChannelPasswordScreen.h
 )

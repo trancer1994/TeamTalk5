@@ -611,6 +611,8 @@ bool BackendAdapter::transmitEnabled() const
         return false;
     if (m_speaking)
         return m_microphoneAfter;
+    if (m_paused)
+        return m_pausedOn;
 
     const UINT32 flag = m_mode == AACTransmitMode::VoiceActivation
         ? CLIENT_SNDINPUT_VOICEACTIVATED : CLIENT_TX_VOICE;
@@ -666,8 +668,37 @@ void BackendAdapter::setTransmitEnabled(bool enabled)
         reportMicrophoneFailed();
 }
 
+bool BackendAdapter::pauseMicrophone(bool pause)
+{
+    if (!m_tt || pause == m_paused)
+        return false;
+    if (pause) {
+        // A message that is being spoken turns the microphone back on by itself when it ends
+        const bool on = !m_speaking && transmitEnabled();
+        if (on)
+            setMicrophone(false);
+        m_paused = true;
+        m_pausedOn = on;
+        updateSelfVoice();
+        return transmitEnabled();
+    }
+    m_paused = false;
+    const bool on = std::exchange(m_pausedOn, false);
+    if (on && !setMicrophone(true)) {
+        emit transmitStateChanged(false);
+        reportError(tr("The microphone could not be turned back on. Please turn it on again."));
+        return false;
+    }
+    updateSelfVoice();
+    return on;
+}
+
 bool BackendAdapter::setMicrophone(bool on)
 {
+    if (m_paused) {
+        m_pausedOn = on;
+        return true;
+    }
     return m_mode == AACTransmitMode::VoiceActivation
         ? TT_EnableVoiceActivation(m_tt, on)
         : TT_EnableVoiceTransmission(m_tt, on);

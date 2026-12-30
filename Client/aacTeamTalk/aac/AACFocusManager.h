@@ -92,6 +92,7 @@ public:
     void announceDeleted(const QString& text);
     // The words for a piece of text. A space, capital or full stop on its own gets a name.
     static QString spokenText(const QString& text);
+    static QString spokenCharacter(const QString& text); // for passwords
 
     // Switch boxes type keys. This takes the ones that are switches, before anything else does.
     std::function<bool(QKeyEvent*)> switchHandler;

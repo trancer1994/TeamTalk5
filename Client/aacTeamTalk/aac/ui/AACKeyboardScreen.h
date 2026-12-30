@@ -84,6 +84,7 @@ signals:
     void clearSentenceRequested();
 
     void doneRequested();
+    void readBackRequested(); // while writing a password
     void moveCursorLeft();
     void moveCursorRight();
     void moveCursorWordLeftRequested();

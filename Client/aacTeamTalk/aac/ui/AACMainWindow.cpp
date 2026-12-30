@@ -50,6 +50,8 @@
 #include "AACFocusManager.h"
 #include "serverservice.h"
 
+#include <QAccessible>
+#include <QScopedValueRollback>
 #include <QApplication>
 #include <QCloseEvent>
 #include <QFile>
@@ -507,6 +509,8 @@ void AACMainWindow::startTyping(AACTextField* field, const QString& title)
     if (!field)
         return;
     stopTyping();
+    if (field != m_aac->passwordSaid())
+        endPasswordSaid();
     m_typingIn = field;
     m_typingFrom = m_stack->currentWidget();
     m_typingTitle = title;
@@ -553,6 +557,8 @@ AACTextField* AACMainWindow::stopTyping()
     m_typingFrom = nullptr;
     if (!field)
         return nullptr;
+    if (field == m_aac->passwordSaid())
+        endPasswordSaid();
     disconnect(field, nullptr, m_titleBar, nullptr);
     disconnect(field, &AACTextField::typed, m_aac->speechEngine(), &AACSpeechEngine::speakLetter);
     m_aacKeyboardScreen->endExact();
@@ -575,10 +581,61 @@ void AACMainWindow::leaveTyping()
 
 void AACMainWindow::sayTyping()
 {
-    if (m_typingIn->hidesText())
-        m_aacMainScreen->tell(tr("Hidden. %1").arg(describeWriting(m_typingTitle, m_typingIn)), true);
+    if (m_typingIn->hidesText()) {
+        const QString password = m_typingIn->passwordToSay();
+        m_aac->speechEngine()->speakPassword(m_typingIn->text().isEmpty() ? tr("Empty")
+            : tr("%1, %2").arg(password.isEmpty() ? tr("Hidden") : password, m_typingIn->lengthInWords()));
+    }
     else
         m_aac->speechEngine()->speak(m_typingIn->text());
+}
+
+//
+// HEARING A PASSWORD
+//
+
+void AACMainWindow::onPasswordSaid()
+{
+    auto* box = qobject_cast<AACTextField*>(m_aac->passwordSaid());
+    delete m_passwordWatch;
+    m_passwordTyped = false;
+    // Their speakers must not reach the channel through the microphone
+    const bool microphone = m_backend->pauseMicrophone(box);
+    QStringList words;
+    if (!QAccessible::isActive()) // a screen reader says it itself
+        words << (box ? tr("Say password keys on.") : tr("Say password keys off."));
+    if (box) {
+        m_passwordWatch = new QObject(this);
+        connect(box, &AACTextField::textEdited, m_passwordWatch, [this]() {
+            if (!m_typingIn)
+                m_passwordTyped = true;
+        });
+        connect(box, &AACTextField::enterPressed, m_passwordWatch, [this]() {
+            QMetaObject::invokeMethod(this, &AACMainWindow::endPasswordSaid, Qt::QueuedConnection);
+        });
+        const QString warning = tr("People near you may hear. Headphones are safer.");
+        words << warning;
+        m_titleBar->showNotice(QStringLiteral("!"), warning, tr("People may hear"), true);
+        if (microphone)
+            words << tr("Your microphone is paused.");
+    } else if (microphone) {
+        words << tr("Your microphone is on again.");
+    }
+    if (m_passwordEnding) { // something else is happening, so only what they have to know
+        if (microphone)
+            m_aac->speechEngine()->speakNews(words.last());
+        return;
+    }
+    if (m_earcons)
+        m_earcons->adjust();
+    if (!words.isEmpty())
+        m_aac->speechEngine()->speakNotification(words.join(QLatin1Char(' ')));
+}
+
+void AACMainWindow::endPasswordSaid()
+{
+    QScopedValueRollback<bool> ending(m_passwordEnding, true);
+    m_aac->setPasswordSaid(nullptr);
 }
 
 // The symbols screen shows what the symbols go into
@@ -1786,6 +1843,24 @@ connect(m_settingsScreen, &AACSettingsScreen::calibrateRequested,
         });
 
 connect(m_aac->focusManager(), &AACFocusManager::writingRequested, this, &AACMainWindow::writeIn);
+connect(m_aacKeyboardScreen, &AACKeyboardScreen::readBackRequested, this, [this]() {
+    if (m_typingIn)
+        sayTyping();
+});
+connect(m_aac, &AACAccessibilityManager::passwordSaidChanged, this, &AACMainWindow::onPasswordSaid);
+connect(qApp, &QGuiApplication::applicationStateChanged, this, [this](Qt::ApplicationState state) {
+    if (state != Qt::ApplicationActive)
+        endPasswordSaid();
+});
+connect(m_aac->focusManager(), &AACFocusManager::focusChanged, this, [this](QWidget* control) {
+    QWidget* box = m_aac->passwordSaid();
+    if (!box || !control || control == box || m_typingIn || control->objectName() == QLatin1String("passwordToggle"))
+        return;
+    // Scanning can pass the box before they choose it, so on its own screen it only ends once
+    // they have typed
+    if (m_passwordTyped || !m_stack->currentWidget()->isAncestorOf(box) || !box->window()->isAncestorOf(control))
+        endPasswordSaid();
+});
 m_aac->focusManager()->textHandler = [this](QKeyEvent* event) { return takeTyped(event); };
 #if !defined(Q_OS_ANDROID) && !defined(Q_OS_IOS)
 // A phone would open its own keyboard on top of ours

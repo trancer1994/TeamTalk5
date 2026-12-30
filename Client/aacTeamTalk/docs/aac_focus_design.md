@@ -130,7 +130,7 @@ Long presses, from the project conversation:
 - **The Accents key** does the same without holding (project owner, 30 December 2026). Choose Accents, then the key. It works for one key and then turns itself off, and choosing it again turns it off too. A key with no other versions is written as usual, and the app says there are none.
   - It takes the place of the second Shift key, and is also on the numbers page. The symbols page has none, because no symbol there has other versions.
   - The popup goes onto as many lines as it needs, stays inside the window, and has Back last. Its keys are 64 pixels, with letters 28 pixels high, or 34 with Large targets, because é and ě look alike. Dwell works in it whenever dwell is on.
-  - The app says "Accents for e", and then each choice as AAC focus reaches it, such as "e acute". In a password box it says neither letter.
+  - The app says "Accents for e", and then each choice as AAC focus reaches it, such as "e acute". In a password box it says neither letter, unless "Say password keys" is on.
 - **Backspace:** one press deletes once, and holding keeps deleting until it is let go.
 - **Recorded conversations:** press for details, hold to replay the audio, double press to export (July 2026). A single press waits a moment, in case a second one follows.
 - **Deep well buttons**, such as Clear, Delete word and Leave: a safety lock for actions that would be bad to trigger by accident. Their hold time is 650 milliseconds instead of 500 (11 May 2026). A normal press still activates them, as the May code did. The lock is only the stronger look and feedback so far.
@@ -167,7 +167,7 @@ Every text box is an `AACTextField`. It never takes focus for itself. AAC focus 
 - move the cursor by letter and by word, select, copy, cut, paste and undo
 - accept dictation, on-screen keyboards and languages that build letters from several keys
 - tell screen readers its name, its text, the cursor position and each change
-- hide passwords on screen, and never speak them or pass them to a screen reader
+- hide passwords on screen, and never pass them to a screen reader or speak them, unless the person asks to hear what they type (see "Hearing a password")
 
 Built and tested separately, but not yet run in the app or with NVDA. Every `QLineEdit` and `QTextEdit` has been replaced:
 
@@ -184,6 +184,12 @@ How it works:
 - Every way of writing calls the same few editing functions, so each change is announced once and can be undone.
 - Text the app fills in itself, such as a saved name, is not announced and does not count as an edit.
 - A password is shown as dots, and dots are all a screen reader or on-screen keyboard gets. It cannot be copied, and undo keeps no old copies.
+- **Hearing a password** (project owner, 30 December 2026): "Say password keys" (`AACPasswordToggle`) is before the password box on `ConnectScreen` and `ChannelPasswordScreen`, for people who can't see the keys and have no screen reader.
+  - It is never saved, and is off again when they finish, leave the box after typing, go to another screen, or another program comes to the front. Turning it on warns that people near may hear.
+  - While it is on, each key is said as it is reached. Typing says "s, 5 characters", deleting says "s deleted, 4 characters", and moving the cursor says the character there. "Read back", in place of "New line" on the keyboard, reads the whole password one character at a time. F6 does the same.
+  - While it is off, only the length is said, such as "Deleted, 4 characters".
+  - A password the app filled in is never said, not even by deleting it. Nor is one that has been used to log in.
+  - It is only said on the person's own device. The microphone is paused meanwhile, and comes back by itself.
 - Letters, emoji and accents are never cut in half.
 - When the cursor is moved from the AAC keyboard, the app says the letter or word it reached.
 - The Grid page of the AAC keyboard has buttons that edit the message: Left, Right, Word Left, Word Right, Clear, Delete word and Clear sentence. They never type their own names. Clear sentence deletes only the sentence the cursor is in and leaves the rest of the message alone (project owner, 25 December 2026). A sentence ends at a full stop, question mark or exclamation mark followed by a space, or at a new line.

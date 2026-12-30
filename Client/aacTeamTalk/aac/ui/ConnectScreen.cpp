@@ -4,6 +4,7 @@
 #include "AACEarconRouter.h"
 #include "AACKeyButton.h"
 #include "AACPagedArea.h"
+#include "AACPasswordToggle.h"
 #include "AACTextField.h"
 #include "AACToggle.h"
 
@@ -65,8 +66,7 @@ ConnectScreen::ConnectScreen(AACAccessibilityManager* aac, QWidget* parent)
     column->addWidget(m_changeLoginBtn);
     m_changeLoginBtn->hide();
     m_userPart = addField(tr("Username"), m_userEdit);
-    m_passPart = addField(tr("Password"), m_passEdit);
-    m_passEdit->setHidesText(true);
+    m_passPart = addField(tr("Password"), m_passEdit, true);
     m_loginBtn = new AACKeyButton(tr("Add a username and password"), aac, this);
     column->addWidget(m_loginBtn);
     // Lists, links and join codes say this themselves. It is for an address that was typed.
@@ -186,16 +186,22 @@ ConnectScreen::ConnectScreen(AACAccessibilityManager* aac, QWidget* parent)
 }
 
 // The name and its box stay together when the screen is split into screenfuls
-QWidget* ConnectScreen::addField(const QString& name, AACTextField*& field)
+QWidget* ConnectScreen::addField(const QString& name, AACTextField*& field, bool password)
 {
     auto* part = new QWidget(this);
     auto* grid = new QGridLayout(part);
     grid->setContentsMargins(0, 0, 0, 0);
     grid->setSpacing(4);
-    grid->addWidget(new QLabel(name, part), 0, 0);
     field = new AACTextField(m_aac, part);
     field->setAccessibleName(name);
-    grid->addWidget(field, 1, 0);
+    if (password) { // first, so they find it before they type
+        field->setHidesText(true);
+        m_sayPassword = new AACPasswordToggle(field, m_aac, part);
+        field->raise(); // AACFocus goes in the order they are stacked
+        grid->addWidget(m_sayPassword, 0, 0);
+    }
+    grid->addWidget(new QLabel(name, part), 1, 0);
+    grid->addWidget(field, 2, 0);
     m_area->column()->addWidget(part);
     return part;
 }
@@ -405,6 +411,7 @@ void ConnectScreen::forgetChannel()
 {
     m_channel = ServerChannel();
     showChannel();
+    m_passEdit->keepPrivate(); // nobody who comes later can hear it
 }
 
 void ConnectScreen::setCurrentChannel(const QString& name)
@@ -840,7 +847,7 @@ void ConnectScreen::setUiEnabled(bool enabled)
 {
     for (AACTextField* field : {m_codeEdit, m_linkEdit, m_hostEdit, m_portEdit, m_userEdit, m_passEdit})
         field->setEnabled(enabled);
-    for (AACKeyButton* key : {m_pasteBtn, m_loginBtn, m_changeLoginBtn, static_cast<AACKeyButton*>(m_encrypted),
+    for (AACKeyButton* key : {m_pasteBtn, m_loginBtn, m_changeLoginBtn, static_cast<AACKeyButton*>(m_encrypted), static_cast<AACKeyButton*>(m_sayPassword),
                               m_connectBtn, m_reconnectBtn, m_manualBtn})
         key->setEnabled(enabled);
 }

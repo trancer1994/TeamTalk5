@@ -90,6 +90,9 @@ public:
     // The microphone, in every mode. With voice activation, on means that it listens for your voice.
     void setTransmitEnabled(bool enabled);
     bool transmitEnabled() const;
+    // Nothing goes out while it is paused. Turning the microphone on or off then counts for when
+    // the pause ends. True if it was on, or comes back on.
+    bool pauseMicrophone(bool pause);
 
     // Auto‑silence helpers
     void resetAutoSilence();        // called on speech / activity
@@ -202,6 +205,8 @@ private:
     void sendSpeech();
     void endSpeech(bool heard);
     bool setMicrophone(bool on);
+    bool m_paused = false;
+    bool m_pausedOn = false; // whether it is on after the pause
 
     // Auto‑silence state
     QTimer* m_autoSilenceTimer = nullptr;

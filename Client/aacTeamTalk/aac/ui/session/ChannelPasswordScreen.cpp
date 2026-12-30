@@ -1,6 +1,7 @@
 #include "ChannelPasswordScreen.h"
 #include "AACKeyButton.h"
 #include "AACPagedArea.h"
+#include "AACPasswordToggle.h"
 #include "AACTextField.h"
 #include <QVBoxLayout>
 #include <QLabel>
@@ -21,6 +22,8 @@ ChannelPasswordScreen::ChannelPasswordScreen(AACAccessibilityManager* aac, QWidg
     m_edit = new AACTextField(aac, this);
     m_edit->setAccessibleName(label->text());
     m_edit->setHidesText(true);
+    // First, so they find it before they type
+    area->column()->insertWidget(0, new AACPasswordToggle(m_edit, aac, this));
     area->column()->addWidget(m_edit);
 
     m_joinBtn = new AACKeyButton(tr("Join"), aac, this);
