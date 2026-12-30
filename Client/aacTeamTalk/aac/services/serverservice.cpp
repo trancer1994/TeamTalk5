@@ -383,9 +383,14 @@ ServerInfo ServerService::resolveQRPayload(const QString& payload)
     if (info.isValid())
         return info;
 
-    // Not a deep link; we just return an empty ServerInfo here.
-    // The UI can then call resolveJoinCode(payload).
+    // Not a link. The app asks looksLikeJoinCode() before it looks it up.
     return ServerInfo{};
+}
+
+bool ServerService::looksLikeJoinCode(const QString& payload)
+{
+    static const QRegularExpression pattern(QStringLiteral("\\A[A-Za-z0-9_-]{4,64}\\z"));
+    return pattern.match(payload.trimmed()).hasMatch();
 }
 
 QList<ServerInfo> ServerService::importTTFile(const QString& path)

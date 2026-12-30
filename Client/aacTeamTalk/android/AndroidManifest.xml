@@ -5,6 +5,10 @@
     <!-- Your haptic permission -->
     <uses-permission android:name="android.permission.VIBRATE"/>
 
+    <!-- The QR scanner. The app works without a camera too. -->
+    <uses-permission android:name="android.permission.CAMERA"/>
+    <uses-feature android:name="android.hardware.camera.any" android:required="false"/>
+
     <!-- Minimum + target SDK (Qt will override target if needed) -->
     <uses-sdk android:minSdkVersion="21"/>
 

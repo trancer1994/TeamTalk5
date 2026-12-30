@@ -274,6 +274,8 @@ These are two screens, with no dialogs (project owner, 10 June 2026). Each shows
 - **Join code**: Find server looks it up and shows the server, ready to connect.
 - **TeamTalk link**: `tt://address?...`, as the other TeamTalk apps make them, or `teamtalk://join?...`, typed or pasted. Connect uses it.
 
+- **QR code**: `QRScannerScreen` reads codes by itself while it is open, and `AACCodeCamera` has the camera. The app says when the camera is on, when a code is too small or not still, when the picture is dark, and when there is no camera. A `tt://` or `teamtalk://join` code opens `ConnectScreen` with everything that was in it, and the person chooses Connect. Only text that looks like a join code is looked up on the TeamTalk website. Any other code is refused, and the app goes on looking. The camera stops when the screen closes, and no picture is kept. Scan again and F5 start the camera again. Other camera is only there when there is more than one (project owner, 30 December 2026).
+
 Reconnect, and F5 on `ConnectScreen`, always go to the last server that let them in, and say which one it is.
 
 Control+Tab and Control+Shift+Tab on `ConnectScreen` go through its ways of connecting: manual, server details when there is a server, join code and TeamTalk link. The app says which one it is, and what was typed is kept.

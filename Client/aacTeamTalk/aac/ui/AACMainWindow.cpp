@@ -562,7 +562,7 @@ void AACMainWindow::initHelpRegistry()
 
     // QR Scanner
     m_helpRegistry[Screen_QRScanner].screenHelp =
-        tr("Point the camera at a TeamTalk QR code. Press F5 to scan it.");
+        tr("Hold a TeamTalk QR code in front of the camera. It is read by itself.");
 
     // Connect Screen
     m_helpRegistry[Screen_Connect].screenHelp =
@@ -1108,23 +1108,22 @@ connect(m_qrScannerScreen, &QRScannerScreen::backRequested,
 connect(m_qrScannerScreen, &QRScannerScreen::qrPayloadDetected,
         this, [this](const QString& payload) {
 
-    // Try deep link first
-    ServerInfo info = m_serverService->resolveQRPayload(payload);
-
-    if (info.isValid()) {
-        // Deep link success → go straight to Connect
-        showScreen(Screen_Connect);
-        m_ConnectScreen->setMode(ConnectMode::MetadataDriven);
-        m_ConnectScreen->setMetadata(info.host, info.tcpPort);
+    const ServerInfo info = m_serverService->resolveQRPayload(payload);
+    if (!info.isValid() && !ServerService::looksLikeJoinCode(payload)) {
+        m_qrScannerScreen->notForTeamTalk();
         return;
     }
 
-    // Not a deep link → treat as join code
+    if (m_earcons)
+        m_earcons->confirm(); // ConnectScreen says what was found
+    m_ConnectScreen->setErrorMessage(QString());
     showScreen(Screen_Connect);
-    m_ConnectScreen->setMode(ConnectMode::MetadataDriven);
-
-    // This will emit joinCodeResolved or joinCodeFailed
-    m_serverService->resolveJoinCode(payload);
+    // Nobody is connected until they choose Connect, because a code can lead anywhere
+    if (info.isValid())
+        m_ConnectScreen->configureForMetadata(info.name, info.host, QString::number(info.tcpPort), false,
+                                              info.username, info.password, info.route());
+    else
+        m_ConnectScreen->findJoinCode(payload);
 });
 
     //
@@ -2131,7 +2130,7 @@ if (auto* scr = qobject_cast<InChannelScreen*>(m_stack->currentWidget())) {
         if (m_stack->currentWidget() == m_qrScannerScreen) {
             if (!e->isAutoRepeat()) {
                 hapticActivate();
-                m_qrScannerScreen->onFakeScan();
+                m_qrScannerScreen->scanAgain();
             }
             return;
         }

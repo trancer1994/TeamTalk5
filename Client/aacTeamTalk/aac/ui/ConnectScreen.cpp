@@ -347,6 +347,14 @@ void ConnectScreen::requestJoinCode()
     focusOn(m_codeEdit);
 }
 
+void ConnectScreen::findJoinCode(const QString& code)
+{
+    showMode(ConnectMode::JoinCodeEntry);
+    m_codeEdit->setText(code.trimmed());
+    focusOn(m_connectBtn);
+    go();
+}
+
 //
 // Pre-fill host/port when metadata-driven
 //

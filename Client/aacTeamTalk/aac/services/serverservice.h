@@ -27,6 +27,9 @@ public:
 
     // QR payloads (we treat them as either join code or deep link)
     ServerInfo resolveQRPayload(const QString& payload);
+    // Join codes are looked up on the TeamTalk website, so nothing else that is in a QR code
+    // may be taken for one: no web address, no Wi-Fi password and no text.
+    static bool looksLikeJoinCode(const QString& payload);
 
     // .tt import/export
     QList<ServerInfo> importTTFile(const QString& path);

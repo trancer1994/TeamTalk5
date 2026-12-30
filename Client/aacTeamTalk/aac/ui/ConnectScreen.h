@@ -46,6 +46,8 @@ public:
     void configureForManual();
     void configureForDeepLinkEntry();
     void requestJoinCode();
+    // A join code from a QR code. It is shown, so that it can be put right or tried again.
+    void findJoinCode(const QString& code);
     // A server that was chosen or found, ready to connect. Without a host it clears the screen.
     void configureForMetadata(const QString& serverName, const QString& host,
                               const QString& port, bool accountBased,

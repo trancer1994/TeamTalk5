@@ -36,12 +36,16 @@ endif()
 # Sip/puff devices that connect over USB
 find_package (hidapi)
 
-if (NOT Qt6_FOUND OR NOT hidapi_FOUND)
+# Reads QR codes: https://github.com/zxing-cpp/zxing-cpp, version 3 or newer. The app only needs
+# ZXING_READERS and ZXING_ENABLE_QRCODE.
+find_package (ZXing 3)
+
+if (NOT Qt6_FOUND OR NOT hidapi_FOUND OR NOT ZXing_FOUND)
   if (CMAKE_CURRENT_SOURCE_DIR STREQUAL CMAKE_SOURCE_DIR)
-    message (FATAL_ERROR "The TeamTalk client needs Qt 6 and hidapi")
+    message (FATAL_ERROR "The TeamTalk client needs Qt 6, hidapi and zxing-cpp")
   endif()
   # Let the rest of the repository build without the client
-  message (WARNING "Skipping the TeamTalk client, which needs Qt 6 and hidapi")
+  message (WARNING "Skipping the TeamTalk client, which needs Qt 6, hidapi and zxing-cpp")
   return()
 endif()
 
@@ -238,6 +242,8 @@ set (AAC_SOURCES
   aac/ui/connect/AACServerDiscoveryScreen.h
   aac/ui/connect/ConnectionHubScreen.cpp
   aac/ui/connect/ConnectionHubScreen.h
+  aac/ui/connect/AACCodeCamera.cpp
+  aac/ui/connect/AACCodeCamera.h
   aac/ui/connect/QRScannerScreen.cpp
   aac/ui/connect/QRScannerScreen.h
   aac/ui/session/ChannelPasswordScreen.cpp
@@ -291,7 +297,7 @@ endif()
 target_link_libraries (${AAC_TARGET} PRIVATE
   Qt6::Widgets Qt6::Xml Qt6::Network Qt6::Multimedia
   Qt6::Sql Qt6::SerialPort Qt6::Bluetooth
-  hidapi::hidapi)
+  hidapi::hidapi ZXing::ZXing)
 
 if (WIN32)
   # Qt 6 headers don't work with the min and max macros in windows.h
@@ -305,7 +311,13 @@ if (WIN32)
   target_link_libraries (${AAC_TARGET} PRIVATE sapi)
 elseif (APPLE)
   target_link_libraries (${AAC_TARGET} PRIVATE "-framework AppKit")
-  set_target_properties (${AAC_TARGET} PROPERTIES MACOSX_BUNDLE TRUE)
+  set_target_properties (${AAC_TARGET} PROPERTIES
+    MACOSX_BUNDLE TRUE
+    # Says why the app needs the camera and the microphone
+    MACOSX_BUNDLE_INFO_PLIST ${CMAKE_CURRENT_SOURCE_DIR}/apple/Info.plist.in
+    MACOSX_BUNDLE_BUNDLE_NAME TeamTalk
+    MACOSX_BUNDLE_BUNDLE_VERSION ${PROJECT_VERSION}
+    MACOSX_BUNDLE_SHORT_VERSION_STRING ${PROJECT_VERSION})
 elseif (ANDROID)
   set_target_properties (${AAC_TARGET} PROPERTIES
     QT_ANDROID_PACKAGE_SOURCE_DIR ${CMAKE_CURRENT_SOURCE_DIR}/android)
@@ -319,6 +331,13 @@ if (MSVC)
 endif()
 
 install (TARGETS ${AAC_TARGET} DESTINATION Client/aacTeamTalk)
+
+# The licences of what is built into the app have to go with it
+add_custom_command (TARGET ${AAC_TARGET} POST_BUILD
+  COMMAND ${CMAKE_COMMAND} -E copy_directory
+    ${CMAKE_CURRENT_SOURCE_DIR}/licenses $<TARGET_FILE_DIR:${AAC_TARGET}>/licenses
+  VERBATIM)
+install (DIRECTORY licenses DESTINATION Client/aacTeamTalk)
 
 # AACVoiceHelper is a small 32-bit program for voices that only work in 32-bit programs. It is
 # 32-bit also when the app is 64-bit, so it has a compiler call of its own. Without it the app
