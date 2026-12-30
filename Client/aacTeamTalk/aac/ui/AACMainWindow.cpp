@@ -20,6 +20,7 @@
 #include "AACSaveScreen.h"
 #include "AACKeepSettingScreen.h"
 #include "AACCalibrateScreen.h"
+#include "AACTeachBreathsScreen.h"
 #include "AACChangeValueScreen.h"
 #include "AACSpeechSound.h"
 #include "AACTextField.h"
@@ -143,6 +144,7 @@ AACMainWindow::AACMainWindow(AACFramework* framework,
     connect(m_inputManager, &SipPuffManager::noticeChanged, m_titleBar, &AACTitleBar::showNotice);
     m_inputManager->prefer(m_aac->modes().sipPuffTransport);
     connect(m_aac, &AACAccessibilityManager::modesChanged, m_inputManager, [this]() {
+        m_inputManager->useBreaths();
         m_inputManager->prefer(m_aac->modes().sipPuffTransport);
     });
     SipPuffTransport t = m_inputManager->autoDetect();
@@ -833,7 +835,7 @@ connect(m_aacSwitchMethodScreen, &AACSwitchActivationMethodScreen::activationMet
     m_setupHelp->setTwoSwitchesWork(false);
     m_setupHelp->waitAgain();
     if (method == SwitchActivationMethod::SipAndPuff)
-        askAfterCommMethod();
+        m_inputManager->hasButtons() ? teachBreaths(true) : askAfterCommMethod();
     else
         learnSwitches(holds ? AACLearnSwitchesScreen::Kind::HoldToChoose
                       : method == SwitchActivationMethod::AutoScan ? AACLearnSwitchesScreen::Kind::MovesByItself
@@ -1830,17 +1832,7 @@ connect(m_settingsScreen, &AACSettingsScreen::holdToChooseRequested, this, [this
 });
 
 connect(m_settingsScreen, &AACSettingsScreen::calibrateRequested,
-        this, [this]() {
-            auto* screen = new AACCalibrateScreen(m_inputManager, m_aac, this);
-            connect(screen, &AACCalibrateScreen::measured, this, [this](const AACStrengths& strengths) {
-                if (m_strengthGuard->tryOut(strengths))
-                    return;
-                m_titleBar->showNotice(QStringLiteral("✓"), tr("Sip and puff were already right"),
-                                       tr("Already right"), true);
-                m_aacMainScreen->tell(tr("Your sip and puff strengths were already right."), true);
-            });
-            openOnTop(screen);
-        });
+        this, &AACMainWindow::calibrate);
 
 connect(m_aac->focusManager(), &AACFocusManager::writingRequested, this, &AACMainWindow::writeIn);
 connect(m_aacKeyboardScreen, &AACKeyboardScreen::readBackRequested, this, [this]() {
@@ -1891,6 +1883,7 @@ m_strengthGuard->inSettings = [this]() {
 };
 m_strengthGuard->canAsk = [this]() {
     return !m_typingIn && !qobject_cast<AACCalibrateScreen*>(m_stack->currentWidget())
+        && !qobject_cast<AACTeachBreathsScreen*>(m_stack->currentWidget())
         && !qobject_cast<AACLearnSwitchesScreen*>(m_stack->currentWidget());
 };
 connect(m_strengthGuard, &AACStrengthGuard::ask, this, &AACMainWindow::openOnTop);
@@ -1942,6 +1935,67 @@ void AACMainWindow::askAfterCommMethod()
         showScreen(Screen_AACTypingMethod);
     else
         showSetupSummary(); // there is only the keyboard to choose
+}
+
+// A joystick or controller has buttons to learn. Any other device has strengths to measure.
+void AACMainWindow::calibrate()
+{
+    if (m_inputManager->hasButtons()) {
+        teachBreaths(false);
+        return;
+    }
+    measureBreaths(std::nullopt);
+}
+
+void AACMainWindow::measureBreaths(const std::optional<AACBreathSettings>& breaths)
+{
+    auto* screen = new AACCalibrateScreen(m_inputManager, breaths, m_aac, this);
+    connect(screen, &AACCalibrateScreen::buttonsFirst, this, [this]() { teachBreaths(false); });
+    connect(screen, &AACCalibrateScreen::measured, this, [this](const AACStrengths& strengths) {
+        if (m_strengthGuard->tryOut(strengths))
+            return;
+        m_titleBar->showNotice(QStringLiteral("✓"), tr("Sip and puff were already right"),
+                               tr("Already right"), true);
+        m_aacMainScreen->tell(tr("Your sip and puff strengths were already right."), true);
+    });
+    openOnTop(screen);
+}
+
+void AACMainWindow::teachBreaths(bool inSetup)
+{
+    auto* screen = new AACTeachBreathsScreen(m_inputManager, inSetup, m_aac, this);
+    connect(screen, &AACTeachBreathsScreen::taught, this,
+            [this, inSetup](const AACBreathSettings& breaths, AACStrengths::Only only) {
+        if (inSetup) {
+            // They have just shown that these work, so setup does not ask again
+            AACModeFlags modes = m_aac->modes();
+            modes.useBreaths(breaths, m_aac->inputController()->breathDevice());
+            m_aac->tryModes(modes);
+            m_titleBar->showNotice(QStringLiteral("✓"), tr("Sip and puff are ready"), tr("Ready"), true);
+            m_aacMainScreen->tell(tr("Sip and puff are ready"), true);
+            askAfterCommMethod();
+            return;
+        }
+        if (breaths.of(m_aac->inputController()->breathDevice()).strength) {
+            measureBreaths(breaths); // and then one question about it all
+            return;
+        }
+        AACStrengths strengths = AACStrengths::of(m_aac->modes());
+        strengths.breaths = breaths;
+        strengths.only = only;
+        if (m_strengthGuard->tryOut(strengths))
+            return;
+        m_titleBar->showNotice(QStringLiteral("✓"), tr("Sip and puff were already right"),
+                               tr("Already right"), true);
+        m_aacMainScreen->tell(tr("Your sip and puff were already right."), true);
+    });
+    connect(screen, &AACTeachBreathsScreen::nothingTaught, this, [this](const QString& reason) {
+        const QString words = tr("%1 You can set it up later in AAC Settings.").arg(reason);
+        m_titleBar->showNotice(QStringLiteral("!"), words, tr("Nothing changed"), true);
+        m_aacMainScreen->tell(words, true);
+        askAfterCommMethod();
+    });
+    openOnTop(screen);
 }
 
 // In setup it goes on to the next screen, and what it learned is saved at the end

@@ -7,12 +7,15 @@
 #include <QList>
 #include <QTimer>
 
+#include <optional>
+
 class AACKeyButton;
 class QLabel;
 class SipPuffManager;
 
 // Finds how strong a sip and a puff must be, from the person's own. They sip a few times, and
 // then puff. The new strengths are only tried out: "Keep this setting?" asks about them next.
+// Waiting skips the sips or the puffs, because some people can only do one of them.
 // Until it has finished, a sip or puff does nothing else. It ends by itself when none comes, so
 // nobody who has no other way to use the app is left here.
 class AACCalibrateScreen : public AACScreenBase
@@ -22,7 +25,9 @@ public:
     static constexpr int Times = 3;
     static constexpr int Seconds = 30; // for each sip or puff
 
-    AACCalibrateScreen(SipPuffManager* device, AACAccessibilityManager* aac, QWidget* parent = nullptr);
+    // With what AACTeachBreathsScreen has just learned about the device, if anything
+    AACCalibrateScreen(SipPuffManager* device, const std::optional<AACBreathSettings>& breaths,
+                       AACAccessibilityManager* aac, QWidget* parent = nullptr);
 
     QString contextualHelp() const override;
     QString screenLevelHelp() const override { return contextualHelp(); }
@@ -34,6 +39,8 @@ public:
 signals:
     // It has closed, and these are the new strengths
     void measured(const AACStrengths& strengths);
+    // It has closed, because this device has buttons to learn instead
+    void buttonsFirst();
 
 protected:
     void showEvent(QShowEvent* event) override;
@@ -51,6 +58,7 @@ private:
     QString question() const;
 
     SipPuffManager* m_device = nullptr;
+    const std::optional<AACBreathSettings> m_breaths;
     bool m_running = false;
     bool m_puffing = false; // the sips are done
     QList<int> m_sips;

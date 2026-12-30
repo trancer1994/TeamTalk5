@@ -146,6 +146,8 @@ set (AAC_SOURCES
   aac/ui/AACEventSeekButton.h
   aac/ui/AACCalibrateScreen.cpp
   aac/ui/AACCalibrateScreen.h
+  aac/ui/AACTeachBreathsScreen.cpp
+  aac/ui/AACTeachBreathsScreen.h
   aac/ui/AACChangeValueScreen.cpp
   aac/ui/AACChangeValueScreen.h
   aac/ui/AACExportOptionsScreen.cpp

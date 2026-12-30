@@ -1,4 +1,5 @@
 #include "AACSettingsScreen.h"
+#include "AACInputController.h"
 #include "AACFramework.h"
 #include "AACElementRegistry.h"
 #include "AACKeyButton.h"
@@ -629,13 +630,13 @@ holdBehRow->addWidget(m_sipPuffHold);
 m_sipPuffCalibrate = new AACKeyButton(tr("Calibrate Sip-and-Puff"), m_aac, this);
 
 m_sipPuffCalibrate->setAccessibleName(tr("Calibrate Sip-and-Puff"));
-m_sipPuffCalibrate->setAccessibleDescription(tr("Sets how strong a sip and a puff must be, from your own sips and puffs."));
-m_sipPuffCalibrate->setToolTip(tr("Use this to calibrate sip and puff input for best accuracy."));
+m_sipPuffCalibrate->setAccessibleDescription(tr("Learns your sips and puffs: which buttons they are, or how strong they must be."));
+m_sipPuffCalibrate->setToolTip(tr("Use this when a sip or a puff does nothing, or the wrong thing."));
 
 if (m_aac->registry()) {
     AACElementMetadata md;
     md.label = tr("Calibrate Sip-and-Puff");
-    md.helpText = tr("Sets how strong a sip and a puff must be, from your own sips and puffs.");
+    md.helpText = tr("Learns your sips and puffs: which buttons they are, or how strong they must be.");
     md.speechText = tr("Calibrate Sip-and-Puff");
     m_aac->registry()->setMetadata(m_sipPuffCalibrate, md);
 }
@@ -828,14 +829,27 @@ m_sipPuffTransport->setAccessibleName(tr("Sip and puff device"));
 m_sipPuffTransport->setAccessibleDescription(tr("Which one to use when more than one is connected. "
                                                 "If the one you choose is not connected, the app uses another."));
 m_sipPuffTransport->addItem(tr("Automatic"),       (int)SipPuffTransport::None);
-m_sipPuffTransport->addItem(tr("Bluetooth"),       (int)SipPuffTransport::Ble);
+if (breathOnlyDevicesShown())
+    m_sipPuffTransport->addItem(tr("Bluetooth"),   (int)SipPuffTransport::Ble);
 #ifdef Q_OS_WIN // the only system where these can be read so far
 m_sipPuffTransport->addItem(tr("Game controller"), (int)SipPuffTransport::QtDevice);
 m_sipPuffTransport->addItem(tr("Joystick"),        (int)SipPuffTransport::Thread);
 #endif
-// USB (Hid) and Serial are left out until SipPuffManager has the numbers of the real devices
+// USB (Hid) and Serial are left out for the same reason as Bluetooth
 
 spRow->addWidget(m_sipPuffTransport);
+
+const QString swapHelp = tr("Turn this on if a sip does what a puff should do. "
+                            "It is for devices that are the wrong way round.");
+m_swapSipPuff = makeToggle(tr("Swap sip and puff"));
+m_swapSipPuff->setAccessibleDescription(swapHelp);
+m_swapSipPuff->setToolTip(swapHelp);
+if (m_aac->registry()) {
+    AACElementMetadata md;
+    md.label = tr("Swap sip and puff");
+    md.helpText = swapHelp;
+    m_aac->registry()->setMetadata(m_swapSipPuff, md);
+}
 
 m_autoReconnect = makeToggle(tr("Reconnect automatically"));
 m_speakIncoming = makeToggle(tr("Speak incoming messages"));
@@ -930,7 +944,7 @@ m_presetSipPuff = new AACKeyButton(tr("Sip‑and‑Puff"), m_aac, this);
                 m_repeatWhileHeld, m_holdToChoose, m_holdTime, m_reduceScanSound, m_dualSwitchAssign, m_learnSwitches});
     addSection(tr("Sip and puff"), tr("How strong a sip and a puff must be, what holding one does, and your device."),
                {m_sipThreshold, m_puffThreshold, m_sipPuffSensitivity, m_sipPuffHold, m_sipPuffTransport,
-                m_sipPuffCalibrate, m_sipPuffSettingsButton});
+                m_swapSipPuff, m_sipPuffCalibrate, m_sipPuffSettingsButton});
     addSection(tr("Sounds and vibration"), tr("The app's sounds, vibration, and how the control you are on is shown."),
                {m_auditory, m_earconVolume, m_earconPitch, m_haptics, m_highlightStyle});
     addSection(tr("Prediction"), tr("Word suggestions while you write."),
@@ -1065,6 +1079,7 @@ connect(m_presetSipPuff, &AACKeyButton::keyActivated,
     });
 connect(m_sipPuffTransport, &AACComboBox::currentIndexChanged,
         this, &AACSettingsScreen::applyToManager);
+connect(m_swapSipPuff, &AACToggle::toggled, this, &AACSettingsScreen::applyToManager);
 connect(m_repeatWhileHeld, &AACToggle::toggled, this, &AACSettingsScreen::applyToManager);
 connect(m_stepScanning, &AACToggle::changeRequested, this, &AACSettingsScreen::stepScanningRequested);
 connect(m_holdToChoose, &AACToggle::changeRequested, this, [this](bool on) {
@@ -1203,6 +1218,7 @@ m_puffThreshold->setValue(modes.puffThreshold);
 m_sipPuffSensitivity->setValue(modes.sipPuffSensitivity);
 
 m_sipPuffHold->setCurrentIndex(modes.sipPuffHoldBehaviour);
+m_swapSipPuff->setChecked(modes.breaths.swapped);
 m_dualSwitchAssign->setCurrentIndex(modes.dualSwitchAssignment);
 }
 
@@ -1247,6 +1263,11 @@ modes.sipPuffSensitivity = m_sipPuffSensitivity->value();
 
 modes.sipPuffHoldBehaviour = m_sipPuffHold->currentIndex();
 modes.dualSwitchAssignment = m_dualSwitchAssign->currentIndex();
+
+AACBreathSettings breaths = before.breaths;
+breaths.swapped = m_swapSipPuff->isChecked();
+if (!(breaths == before.breaths))
+    modes.useBreaths(breaths, m_aac->inputController()->breathDevice());
 
     // Dwell and scanning can't be on together. The one just turned on
     // wins, or its switch would go straight back off.
@@ -1300,6 +1321,7 @@ void AACSettingsScreen::applyPreset(const AACModeFlags& modes)
     chosen.moveSwitchKey = m_aac->modes().moveSwitchKey;
     chosen.chooseSwitchKey = m_aac->modes().chooseSwitchKey;
     chosen.keylessSwitchMoves = m_aac->modes().keylessSwitchMoves;
+    chosen.breaths = m_aac->modes().breaths;
     // Nor change to another device
     chosen.sipPuffTransport = m_aac->modes().sipPuffTransport;
 

@@ -1414,6 +1414,19 @@ void AACInputController::pressSwitch(bool second)
     press(key);
 }
 
+void AACInputController::heldLong(bool second)
+{
+    if (m_learningScreen && m_learnClick) { // it times the hold itself
+        pressSwitch(second);
+        QTimer::singleShot(modes().holdToChooseMs + 100, this, [this, second]() { letGoOfSwitch(second); });
+        return;
+    }
+    stopRepeating();
+    stopDwell();
+    emit switchUsed();
+    handleActivate();
+}
+
 void AACInputController::press(int heldSwitch)
 {
     if (m_pressed)

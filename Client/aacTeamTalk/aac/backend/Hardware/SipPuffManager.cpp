@@ -10,6 +10,7 @@
 #include <QLowEnergyDescriptor>
 #include <algorithm>
 
+// These names and numbers are made up, see breathOnlyDevicesShown
 static const QString kBleName = QStringLiteral("SipPuffBLE");
 
 // A Bluetooth device can need a while to connect
@@ -18,7 +19,7 @@ static constexpr int kGiveUpMs = 10000;
 // somebody who goes through the list has stopped.
 static constexpr int kSayChoiceMs = 1500;
 
-static constexpr int kSerialVendor = 0x1234; // TODO: the real one
+static constexpr int kSerialVendor = 0x1234;
 
 // The port of the serial device, or empty
 static QString findSerialPort()
@@ -64,6 +65,11 @@ SipPuffManager::SipPuffManager(AACInputController* controller, QObject* parent)
     connect(&m_sayTimer, &QTimer::timeout, this, &SipPuffManager::sayChoice);
 }
 
+static bool isBreathOnly(SipPuffTransport t)
+{
+    return t == SipPuffTransport::Hid || t == SipPuffTransport::Serial || t == SipPuffTransport::Ble;
+}
+
 // The one that was chosen, and then the order of SipPuffTransport
 bool SipPuffManager::isBetter(SipPuffTransport one, SipPuffTransport other) const
 {
@@ -75,6 +81,8 @@ bool SipPuffManager::isBetter(SipPuffTransport one, SipPuffTransport other) cons
 
 bool SipPuffManager::isHere(SipPuffTransport t)
 {
+    if (isBreathOnly(t) && !breathOnlyDevicesShown())
+        return false;
     switch (t) {
         case SipPuffTransport::Hid:      return HidReader::available();
         case SipPuffTransport::Serial:   return !findSerialPort().isEmpty();
@@ -89,6 +97,8 @@ bool SipPuffManager::isHere(SipPuffTransport t)
 
 void SipPuffManager::prefer(SipPuffTransport t)
 {
+    if (isBreathOnly(t) && !breathOnlyDevicesShown())
+        t = SipPuffTransport::None; // chosen before they were hidden
     if (t == m_preferred)
         return;
     m_preferred = t;
@@ -266,7 +276,6 @@ m_hid = new SipPuffHidDevice(m_controller, this);
             deviceConnected();
     });
 
-    // TODO: real VID/PID
     if (m_hidReader->open(0x1234, 0x5678))
         deviceConnected();
 }
@@ -366,32 +375,45 @@ void SipPuffManager::activateQt()
 {
 m_qt = new SipPuffQtDevice(m_controller, this);
 
-    connect(m_qt, &SipPuffQtDevice::controllerFound, this, &SipPuffManager::deviceConnected);
+    connect(m_qt, &SipPuffQtDevice::controllerFound, this, [this] {
+        m_controller->setBreathDevice(AACBreathSettings::controller());
+        deviceConnected();
+    });
     connect(m_qt, &SipPuffQtDevice::controllerLost, this, [this] {
         deviceLost(tr("Your game controller has disconnected."), tr("Controller disconnected"),
                    tr("Disconnected"));
         if (m_preferred == SipPuffTransport::QtDevice)
-            m_bleScanner->findDevice(kBleName); // it can take its place
+            isHere(SipPuffTransport::Ble); // it can take its place
     });
     m_qt->watchController();
 }
 void SipPuffManager::activateThread()
 {
 m_thread = new SipPuffThread(m_controller, this);
+    useBreaths();
 
     // It is still looking when it starts, so it says when there is one
-    connect(m_thread, &SipPuffThread::deviceFound, this, [this, thread = m_thread](bool late) {
+    connect(m_thread, &SipPuffThread::deviceFound, this, [this, thread = m_thread](bool late, const QString& device) {
         if (thread != m_thread)
             return;
+        m_controller->setBreathDevice(device);
         m_late = m_late || late;
         deviceConnected();
+    });
+    connect(m_thread, &SipPuffThread::buttonsChanged, this, [this, thread = m_thread](const QString& device, quint32 down, int pressure) {
+        if (thread == m_thread)
+            buttonsAre(device, down, pressure);
+    });
+    connect(m_thread, &SipPuffThread::strengthFelt, this, [this, thread = m_thread](bool puff, int strength) {
+        if (thread == m_thread && QGuiApplication::applicationState() == Qt::ApplicationActive)
+            isMeasured(puff, strength, false);
     });
     connect(m_thread, &SipPuffThread::deviceLost, this, [this, thread = m_thread] {
         if (thread != m_thread)
             return;
         deviceLost(tr("Your sip and puff device is unplugged."), tr("Sip and puff unplugged"), tr("Unplugged"));
         if (m_preferred == SipPuffTransport::Thread)
-            m_bleScanner->findDevice(kBleName); // it can take its place
+            isHere(SipPuffTransport::Ble); // it can take its place
     });
     m_thread->start();
 }
@@ -408,9 +430,9 @@ void SipPuffManager::lookForDevices()
     clock.start();
     QList<SipPuffTransport> here;
     // The USB reader that is being used says itself when it is unplugged
-    if (m_active == SipPuffTransport::Hid ? m_connected : HidReader::available())
+    if (m_active == SipPuffTransport::Hid ? m_connected : isHere(SipPuffTransport::Hid))
         here << SipPuffTransport::Hid;
-    if (!findSerialPort().isEmpty())
+    if (isHere(SipPuffTransport::Serial))
         here << SipPuffTransport::Serial;
     if (SipPuffQtDevice::controllerConnected())
         here << SipPuffTransport::QtDevice;
@@ -478,13 +500,77 @@ void SipPuffManager::measureFor(QObject* screen, const Measure& take)
 {
     m_measuring = screen;
     m_measure = take;
+    m_isMeasuring = true;
 }
 
 void SipPuffManager::stopMeasuring()
 {
+    m_isMeasuring = false;
     m_measuring = nullptr;
     m_measure = nullptr;
 }
+
+void SipPuffManager::teach(QObject* screen, const Teach& take)
+{
+    m_teaching = screen;
+    m_teach = take;
+    m_isTeaching = true;
+}
+
+void SipPuffManager::stopTeaching()
+{
+    m_isTeaching = false;
+    m_teaching = nullptr;
+    m_teach = nullptr;
+}
+
+void SipPuffManager::buttonsAre(const QString& device, quint32 down, int pressure)
+{
+    if (!m_teaching || !m_teach)
+        return;
+    const Teach take = m_teach; // it may stop teaching
+    take(device, down, pressure);
+}
+
+void SipPuffManager::useBreaths()
+{
+    if (!m_thread)
+        return;
+    const AACModeFlags modes = m_controller->modes();
+    const double times = qMax(1, modes.sipPuffSensitivity); // see applySensitivity
+    m_thread->setBreaths(breaths(), modes.sipThreshold / times, modes.puffThreshold / times);
+}
+
+void SipPuffManager::tryBreaths(const std::optional<AACBreathSettings>& breaths)
+{
+    m_tried = breaths;
+    useBreaths();
+}
+
+// Somebody whose breaths are always long must not lose them. A long one that has not been given
+// anything to do is an ordinary sip or puff.
+void SipPuffManager::longButton(bool puff)
+{
+    if (m_controller->holdsToChoose() && !isMeasuring()) {
+        m_controller->heldLong(puff);
+        return;
+    }
+    const bool hasJob = m_controller->modes().sipPuffHoldBehaviour == (puff ? 2 : 1);
+    if (puff)
+        hasJob ? handleRawPuffHold(100) : handleRawPuff(100);
+    else
+        hasJob ? handleRawSipHold(100) : handleRawSip(100);
+}
+
+bool SipPuffManager::swapsHere() const
+{
+    return isBreathOnly(m_active) && m_controller->modes().breaths.swapped;
+}
+
+void SipPuffManager::handleRawSip(int value)      { swapsHere() ? puffed(value) : sipped(value); }
+void SipPuffManager::handleRawPuff(int value)     { swapsHere() ? sipped(value) : puffed(value); }
+void SipPuffManager::handleRawSipHold(int value)  { swapsHere() ? puffHeld(value) : sipHeld(value); }
+void SipPuffManager::handleRawPuffHold(int value) { swapsHere() ? sipHeld(value) : puffHeld(value); }
 
 bool SipPuffManager::isMeasured(bool puff, int strength, bool hold)
 {
@@ -500,7 +586,7 @@ static int applySensitivity(int raw, int sensitivity)
     return raw * sensitivity;
 }
 
-void SipPuffManager::handleRawSip(int value)
+void SipPuffManager::sipped(int value)
 {
     if (isMeasured(false, value, false))
         return;
@@ -517,7 +603,7 @@ void SipPuffManager::handleRawSip(int value)
     m_controller->handleMappedSip();
 }
 
-void SipPuffManager::handleRawPuff(int value)
+void SipPuffManager::puffed(int value)
 {
     if (isMeasured(true, value, false))
         return;
@@ -534,7 +620,7 @@ void SipPuffManager::handleRawPuff(int value)
     m_controller->handleMappedPuff();
 }
 
-void SipPuffManager::handleRawSipHold(int value)
+void SipPuffManager::sipHeld(int value)
 {
     if (isMeasured(false, value, true))
         return;
@@ -552,7 +638,7 @@ void SipPuffManager::handleRawSipHold(int value)
         m_controller->handleEmergencyStop();
 }
 
-void SipPuffManager::handleRawPuffHold(int value)
+void SipPuffManager::puffHeld(int value)
 {
     if (isMeasured(true, value, true))
         return;

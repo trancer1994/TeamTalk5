@@ -19,8 +19,8 @@ public:
     static int slotInUse() { return s_slotInUse; }
 
     // A game controller, or an adaptive controller with a switch plugged in.
-    // Its A button is a sip and its B button is a puff, while this app is in front. The rest do
-    // nothing, so that pressing one by accident does no harm.
+    // Its A button is a sip and its B button is a puff, while this app is in front, unless the
+    // person has taught or swapped them. The rest do nothing, so that pressing one by accident does no harm.
     static bool controllerConnected();
     void watchController();
 
@@ -40,7 +40,11 @@ private slots:
 
 private:
     void readController();
-    void readButtons(bool a, bool b);
+    void readButtons(bool a, bool b); // the one for a sip, and the one for a puff
+    void readLong(bool sip, bool puff);
+    bool   m_longSipDown = false;
+    bool   m_longPuffDown = false;
+    std::optional<quint32> m_said; // to somebody who teaches the buttons
     QTimer m_controllerTimer;
     int    m_controllerSlot = -1;
     static inline int s_slotInUse = -1;

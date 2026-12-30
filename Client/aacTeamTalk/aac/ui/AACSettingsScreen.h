@@ -165,6 +165,7 @@ AACToggle* m_alwaysAACKeyboard = nullptr;
 AACComboBox* m_transmitMode = nullptr;
     //
 AACComboBox* m_sipPuffTransport = nullptr;
+AACToggle*   m_swapSipPuff = nullptr;
     // ACCESS TEST AREA
     //
     QVector<AACKeyButton*> m_testButtons;

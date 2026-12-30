@@ -222,6 +222,8 @@ void AACAccessibilityManager::loadProfile()
     m_modes.moveSwitchKey = s.value("aac/modes/moveSwitchKey", 0).toInt();
     m_modes.chooseSwitchKey = s.value("aac/modes/chooseSwitchKey", 0).toInt();
     m_modes.keylessSwitchMoves = s.value("aac/modes/keylessSwitchMoves", false).toBool();
+    m_modes.breaths.swapped = s.value("aac/modes/swapSipAndPuff", false).toBool();
+    m_modes.breaths.takeStrings(s.value("aac/modes/breathButtons").toStringList());
     m_modes.sipPuffMapping = static_cast<SipPuffMapping>(
         s.value("aac/modes/sipPuffMapping", static_cast<int>(m_modes.sipPuffMapping)).toInt());
 
@@ -376,6 +378,8 @@ void AACAccessibilityManager::saveProfile()
     s.setValue("aac/modes/moveSwitchKey", access.moveSwitchKey);
     s.setValue("aac/modes/chooseSwitchKey", access.chooseSwitchKey);
     s.setValue("aac/modes/keylessSwitchMoves", access.keylessSwitchMoves);
+    s.setValue("aac/modes/swapSipAndPuff", access.breaths.swapped);
+    s.setValue("aac/modes/breathButtons", access.breaths.toStrings());
     s.setValue("aac/modes/sipPuffMapping", static_cast<int>(access.sipPuffMapping));
 
     // Timing
@@ -801,6 +805,7 @@ void AACAccessibilityManager::setModes(const AACModeFlags& modes)
         old.moveSwitchKey == corrected.moveSwitchKey &&
         old.chooseSwitchKey == corrected.chooseSwitchKey &&
         old.keylessSwitchMoves == corrected.keylessSwitchMoves &&
+        old.breaths == corrected.breaths &&
         old.sipPuffMapping == corrected.sipPuffMapping &&
         old.sipPuffTransport  == corrected.sipPuffTransport  &&   // ⭐ add this
         old.stepScanning      == corrected.stepScanning)          // ⭐ add this
@@ -834,6 +839,53 @@ void AACAccessibilityManager::setModes(const AACModeFlags& modes)
     }
 
     saveProfile();
+}
+
+AACBreathButtons AACBreathSettings::usual(const QString& device)
+{
+    // A and B of a controller, as Windows numbers them, or buttons 1 and 2 of a joystick
+    return device == controller() ? AACBreathButtons{0x1000, 0x2000} : AACBreathButtons{1, 2};
+}
+
+AACBreathButtons AACBreathSettings::of(const QString& device) const
+{
+    const AACBreathButtons b = taught.value(device, usual(device));
+    return swapped ? AACBreathButtons{b.puff, b.sip, b.longPuff, b.longSip, -b.strength} : b;
+}
+
+QStringList AACBreathSettings::toStrings() const
+{
+    QStringList saved;
+    for (auto it = taught.cbegin(); it != taught.cend(); ++it)
+        saved << QStringLiteral("%1=%2,%3,%4,%5,%6").arg(it.key()).arg(it->sip).arg(it->puff)
+                     .arg(it->longSip).arg(it->longPuff).arg(it->strength);
+    saved.sort();
+    return saved;
+}
+
+void AACBreathSettings::takeStrings(const QStringList& saved)
+{
+    taught.clear();
+    for (const QString& line : saved) {
+        const QStringList buttons = line.section(QLatin1Char('='), 1).split(QLatin1Char(','));
+        if (buttons.size() != 5)
+            continue;
+        const AACBreathButtons b{buttons.at(0).toUInt(), buttons.at(1).toUInt(), buttons.at(2).toUInt(), buttons.at(3).toUInt(),
+                                 qBound(-1, buttons.at(4).toInt(), 1)};
+        if (b.sip || b.puff || b.longSip || b.longPuff || b.strength) // or nothing would work
+            taught.insert(line.section(QLatin1Char('='), 0, 0), b);
+    }
+}
+
+void AACModeFlags::useBreaths(const AACBreathSettings& next, const QString& device)
+{
+    const AACBreathButtons before = breaths.of(device);
+    const AACBreathButtons now = next.of(device);
+    const bool turned = (before.sip & now.puff) || (before.puff & now.sip);
+    const bool shown = keylessSwitchMoves || (moveSwitchKey && !chooseSwitchKey);
+    breaths = next;
+    if (turned && shown)
+        dualSwitchAssignment = dualSwitchAssignment == 1 ? 0 : 1;
 }
 
 void AACAccessibilityManager::finishSetup(const AACSetupConfig& setup)

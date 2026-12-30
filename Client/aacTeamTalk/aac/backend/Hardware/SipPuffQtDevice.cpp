@@ -56,6 +56,9 @@ void SipPuffQtDevice::readController()
 {
     bool a = false;
     bool b = false;
+    bool longSip = false;
+    bool longPuff = false;
+    quint32 down = 0;
     const bool wasConnected = m_controllerSlot >= 0;
     if (!wasConnected)
         m_controllerSlot = findController();
@@ -64,8 +67,12 @@ void SipPuffQtDevice::readController()
     XINPUT_STATE state = {};
     if (m_controllerSlot >= 0) {
         if (XInputGetState(DWORD(m_controllerSlot), &state) == ERROR_SUCCESS) {
-            a = state.Gamepad.wButtons & XINPUT_GAMEPAD_A;
-            b = state.Gamepad.wButtons & XINPUT_GAMEPAD_B;
+            down = state.Gamepad.wButtons;
+            const AACBreathButtons mean = controller->modes().breaths.of(AACBreathSettings::controller());
+            a = down & mean.sip;
+            b = down & mean.puff;
+            longSip = down & mean.longSip;
+            longPuff = down & mean.longPuff;
         } else {
             m_controllerSlot = -1; // unplugged
         }
@@ -88,15 +95,38 @@ void SipPuffQtDevice::readController()
     // meant for this one when it is in front, like the keys of a keyboard.
     const bool inFront = QGuiApplication::applicationState() == Qt::ApplicationActive;
 
+    const bool teaching = m_manager->isTeaching() && isConnected;
+    if (!teaching)
+        m_said.reset();
+    else if (m_said != down) {
+        m_said = down;
+        m_manager->buttonsAre(AACBreathSettings::controller(), down);
+    }
+
     // A button already held when the controller connects, or when they come back here, is not a
     // new press
-    if (!wasConnected || !inFront) {
+    if (!wasConnected || !inFront || teaching) {
+        m_longSipDown = longSip;
+        m_longPuffDown = longPuff;
         m_press = SipPuffEvent::None;
         m_aDown = a;
         m_bDown = b;
         return;
     }
+    const QPointer<SipPuffQtDevice> here(this); // what a sip or puff does can close this device
     readButtons(a, b);
+    if (here)
+        readLong(longSip, longPuff);
+}
+
+void SipPuffQtDevice::readLong(bool sip, bool puff)
+{
+    const bool newSip = sip && !m_longSipDown;
+    const bool newPuff = puff && !m_longPuffDown;
+    m_longSipDown = sip;
+    m_longPuffDown = puff;
+    if (newSip || newPuff)
+        m_manager->longButton(!newSip);
 }
 
 void SipPuffQtDevice::readButtons(bool a, bool b)

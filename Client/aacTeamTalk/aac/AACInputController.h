@@ -161,6 +161,12 @@ public:
     // Devices that know when a switch is let go ask this first, and then only say when it is
     // pressed and let go. For the others a sip still moves, and a puff chooses.
     bool holdsToChoose() const;
+    // For a device that measures the breath itself, and sends another button for a long one
+    void heldLong(bool second);
+
+    // The joystick or controller that sips and puffs come from, as AACBreathSettings names it
+    void setBreathDevice(const QString& device) { m_breathDevice = device; }
+    QString breathDevice() const { return m_breathDevice; }
     void pressSwitch(bool second);
     // For devices that know when a switch is let go. Hold comes after its press has been handled.
     void holdSwitch(bool second);
@@ -216,6 +222,7 @@ private:
     int m_pressed = 0; // the switch that is down and has not chosen yet, while holding chooses
     QPointer<QWidget> m_pressedOn;
     QTimer m_repeatTimer;
+    QString m_breathDevice;
     int m_heldSwitch = 0; // a learned switch, FirstHeld or SecondHeld. 0 when none repeats.
     QPointer<QObject> m_learningScreen;
     std::function<bool(QKeyEvent*)> m_learnKey;

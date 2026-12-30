@@ -233,6 +233,9 @@ ChannelPasswordScreen* m_channelPasswordScreen = nullptr;
     void askAfterCommMethod(); // what comes next in setup
     void showCommMethodAgain();
     void learnSwitches(AACLearnSwitchesScreen::Kind kind, bool inSetup);
+    void calibrate();
+    void measureBreaths(const std::optional<AACBreathSettings>& breaths);
+    void teachBreaths(bool inSetup);
     void showSetupAgain(); // with what they chose before
     // Settings can be opened from anywhere, and Back goes to the screen before, such as the channel
     void rememberBeforeSettings(ScreenId opening);

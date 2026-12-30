@@ -9,7 +9,9 @@
 #include <QElapsedTimer>
 #include <QPointer>
 #include <QTimer>
+#include <atomic>
 #include <functional>
+#include <optional>
 
 class BleScanner;
 class HidReader;
@@ -34,7 +36,9 @@ public:
     // False for one that only says "sip" or "puff"
     bool saysStrength() const
     {
-        return m_connected && (m_active == SipPuffTransport::Hid || m_active == SipPuffTransport::Ble);
+        return m_connected && (m_active == SipPuffTransport::Hid || m_active == SipPuffTransport::Ble
+                               || (m_active == SipPuffTransport::Thread
+                                   && breaths().of(m_controller->breathDevice()).strength));
     }
 
     // While this screen measures, it gets every strength as the device sent it, and a sip or
@@ -43,6 +47,26 @@ public:
     void measureFor(QObject* screen, const Measure& take);
     void stopMeasuring();
     bool isMeasuring() const { return m_measuring && m_measure; }
+    bool isMeasuringNow() const { return m_isMeasuring; } // for the thread that reads joysticks
+
+    // While this screen learns the buttons, it gets every change of them, and first how they are
+    // now. A sip or puff does nothing else.
+    // The pressure is as SipPuffThread says it.
+    using Teach = std::function<void(const QString& device, quint32 down, int pressure)>;
+    void teach(QObject* screen, const Teach& take);
+    void stopTeaching();
+    bool isTeaching() const { return m_isTeaching; } // the thread that reads joysticks asks too
+    bool hasButtons() const
+    {
+        return m_connected && (m_active == SipPuffTransport::QtDevice || m_active == SipPuffTransport::Thread);
+    }
+    void buttonsAre(const QString& device, quint32 down, int pressure = 0);
+    // After the person has changed what their buttons do
+    void useBreaths();
+    // While somebody measures their breath with a device that is not saved yet
+    void tryBreaths(const std::optional<AACBreathSettings>& breaths);
+    // The device has a button for long breaths, and it was pressed
+    void longButton(bool puff);
 
 signals:
     // The same news on the screen, with fewer words for a phone. Empty when there is none.
@@ -55,6 +79,19 @@ private:
     bool isMeasured(bool puff, int strength, bool hold);
     QPointer<QObject> m_measuring;
     Measure m_measure;
+    QPointer<QObject> m_teaching;
+    Teach m_teach;
+    std::atomic<bool> m_isTeaching = false;
+    std::atomic<bool> m_isMeasuring = false;
+    std::optional<AACBreathSettings> m_tried;
+    AACBreathSettings breaths() const { return m_tried ? *m_tried : m_controller->modes().breaths; }
+
+    // Joysticks and controllers have swapped already, see AACBreathSettings
+    bool swapsHere() const;
+    void sipped(int value);
+    void puffed(int value);
+    void sipHeld(int value);
+    void puffHeld(int value);
 
     SipPuffHidDevice*    m_hid = nullptr;
     SipPuffSerial*       m_serial = nullptr;

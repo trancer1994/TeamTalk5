@@ -14,9 +14,11 @@ static constexpr int kBreathEndMs = 400; // nothing for this long, and the breat
 static constexpr int kHoldMs = 3000;     // news of a hold this soon is about the same breath
 static constexpr double kEnough = 0.6;   // of a normal breath, so that nobody has to strain
 
-AACCalibrateScreen::AACCalibrateScreen(SipPuffManager* device, AACAccessibilityManager* aac, QWidget* parent)
+AACCalibrateScreen::AACCalibrateScreen(SipPuffManager* device, const std::optional<AACBreathSettings>& breaths,
+                                       AACAccessibilityManager* aac, QWidget* parent)
     : AACScreenBase(aac, parent)
     , m_device(device)
+    , m_breaths(breaths)
 {
     setScreenTitle(tr("Calibrate Sip-and-Puff"));
 
@@ -36,12 +38,11 @@ AACCalibrateScreen::AACCalibrateScreen(SipPuffManager* device, AACAccessibilityM
     m_againKey->setAccessibleDescription(tr("Starts again with the first sip."));
     connect(m_againKey, &AACKeyButton::keyActivated, this, &AACCalibrateScreen::begin);
     m_againKey->hide();
-    column->addWidget(m_againKey);
 
     m_backKey = new AACKeyButton(tr("Back"), aac, this);
     m_backKey->setAccessibleDescription(tr("Goes back, and changes nothing."));
     connect(m_backKey, &AACKeyButton::keyActivated, this, &QWidget::close);
-    column->addWidget(m_backKey);
+    findChild<AACPagedArea*>()->addRow({m_againKey, m_backKey});
     column->addStretch();
 
     m_breath.setSingleShot(true);
@@ -57,7 +58,7 @@ QString AACCalibrateScreen::contextualHelp() const
         return tr("Press Try again to start again, or Back to go back. Nothing was changed.");
     return tr("This finds how strong your sips and puffs are. "
               "Sip as you normally would, %1 times, and then puff %1 times. "
-              "Press Back, or wait, and nothing changes.").arg(Times);
+              "To skip one that you cannot do, wait. Press Back, and nothing changes.").arg(Times);
 }
 
 void AACCalibrateScreen::showEvent(QShowEvent* event)
@@ -75,6 +76,8 @@ void AACCalibrateScreen::hideEvent(QHideEvent* event)
     m_breath.stop();
     m_second.stop();
     m_device->stopMeasuring();
+    if (m_breaths)
+        m_device->tryBreaths(std::nullopt);
     AACScreenBase::hideEvent(event);
 }
 
@@ -86,8 +89,16 @@ void AACCalibrateScreen::begin()
     m_sinceBreath.invalidate();
     m_puffing = false;
 
+    if (m_breaths)
+        m_device->tryBreaths(m_breaths);
+    if (m_device->hasButtons() && !m_device->saysStrength()) { // connected since the last try
+        close();
+        emit buttonsFirst();
+        return;
+    }
     if (!m_device->isConnected()) {
-        stopWith(tr("No sip and puff device is connected. Nothing was changed."));
+        stopWith(tr("No sip and puff device is connected. If yours works as a keyboard or mouse, go to "
+                    "Dwell and scanning and choose Set up switches. Nothing was changed."));
         return;
     }
     if (!m_device->saysStrength()) {
@@ -134,13 +145,12 @@ void AACCalibrateScreen::breathEnded()
     if (!m_running || peak <= 0)
         return;
 
-    m_left = Seconds;
-    if (puff != m_puffing) {
-        showStep();
+    if (puff != m_puffing) { // the time goes on, so nobody is stuck
         say(m_puffing ? tr("That was a sip. Please puff.") : tr("That was a puff. Please sip."));
         return;
     }
 
+    m_left = Seconds;
     QList<int>& breaths = m_puffing ? m_puffs : m_sips;
     breaths << peak;
     if (breaths.size() < Times) {
@@ -183,12 +193,26 @@ void AACCalibrateScreen::finish()
 {
     // The strength a device is given when it only says "sip" or "puff"
     const QList<int> all = m_sips + m_puffs;
-    if (std::all_of(all.begin(), all.end(), [](int strength) { return strength == 100; })) {
+    if (!m_breaths && std::all_of(all.begin(), all.end(), [](int strength) { return strength == 100; })) {
         stopWith(tr("Your device does not say how strong a sip or puff is, so there is nothing to set. "
                     "Nothing was changed."));
         return;
     }
-    const AACStrengths strengths = strengthsFor(m_sips, m_puffs, m_aac->modes().sipPuffSensitivity);
+    const AACModeFlags modes = m_aac->modes();
+    AACStrengths strengths = strengthsFor(m_sips.isEmpty() ? m_puffs : m_sips, m_puffs.isEmpty() ? m_sips : m_puffs,
+                                          modes.sipPuffSensitivity);
+    // The one that was skipped stays as strong as it was, also when the sensitivity is lowered
+    const auto asBefore = [&](int strength) {
+        return qBound(1, qRound(double(strength) * strengths.sensitivity / qMax(1, modes.sipPuffSensitivity)), 100);
+    };
+    if (m_sips.isEmpty()) {
+        strengths.sip = asBefore(modes.sipThreshold);
+        strengths.only = AACStrengths::Only::Puff;
+    } else if (m_puffs.isEmpty()) {
+        strengths.puff = asBefore(modes.puffThreshold);
+        strengths.only = AACStrengths::Only::Sip;
+    }
+    strengths.breaths = m_breaths.value_or(modes.breaths);
     close();
     emit measured(strengths);
 }
@@ -221,9 +245,20 @@ void AACCalibrateScreen::tick()
     showStep();
     if (m_left == 10)
         say(tr("10 seconds left"));
-    if (m_left <= 0)
-        stopWith(m_puffing ? tr("No puff was felt. Nothing was changed.")
-                           : tr("No sip was felt. Nothing was changed."));
+    if (m_left > 0)
+        return;
+    if (!m_puffing) {
+        m_puffing = true;
+        m_left = Seconds;
+        showStep();
+        say(question());
+    } else if (m_sips.isEmpty() && m_puffs.isEmpty()) {
+        stopWith(tr("No sip or puff was felt. Nothing was changed."));
+    } else {
+        if (m_aac->earcons())
+            m_aac->earcons()->confirm();
+        finish();
+    }
 }
 
 void AACCalibrateScreen::showStep()
@@ -234,7 +269,7 @@ void AACCalibrateScreen::showStep()
     m_count->setText(QString(done, QChar(0x25CF)) + QString(Times - done, QChar(0x25CB))
                      + QLatin1Char(' ') + words);
     m_count->setAccessibleName(words);
-    m_time->setText(tr("Seconds left: %1").arg(m_left));
+    m_time->setText(tr("To skip this, wait. Seconds left: %1").arg(m_left));
     m_count->show();
     m_time->show();
 }

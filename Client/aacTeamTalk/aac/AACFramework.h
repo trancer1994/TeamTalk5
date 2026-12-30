@@ -8,6 +8,7 @@
 #include <QList>
 #include <QMap>
 #include <QElapsedTimer>
+#include <QHash>
 #include <QRect>
 #include <QTimer>
 #include <QStringList>
@@ -100,6 +101,11 @@ enum class SipPuffTransport {
     Thread
 };
 
+// Devices that send nothing but breaths, by USB, serial or Bluetooth, instead of working as a
+// keyboard, mouse, joystick or controller. No real one has been found yet, so the app does not
+// look for them. Their names and numbers in SipPuffManager are made up.
+inline constexpr bool breathOnlyDevicesShown() { return false; }
+
 enum class SipPuffMapping {
     SipNext_PuffActivate,
     SipActivate_PuffCancel,
@@ -125,6 +131,35 @@ struct AACSpeechConfig {
     bool playPreTone      = false;
     bool highIntelligible = false;
     bool lowIntensity     = false;
+};
+
+// Which buttons of a joystick or controller are a sip and a puff, one bit for each button. Some
+// devices send another button for a long breath. Most only keep the same one down for longer.
+struct AACBreathButtons
+{
+    quint32 sip = 0;
+    quint32 puff = 0;
+    quint32 longSip = 0;
+    quint32 longPuff = 0;
+    // Not 0 when it says how strong each breath is, by how far the joystick is moved. A puff goes
+    // up when it is 1, and down when it is -1.
+    int strength = 0;
+    bool operator==(const AACBreathButtons& other) const = default;
+};
+
+struct AACBreathSettings
+{
+    bool swapped = false; // for a device that is the wrong way round
+    // For each kind of device that somebody has taught, see AACTeachBreathsScreen
+    QHash<QString, AACBreathButtons> taught;
+
+    static QString controller() { return QStringLiteral("controller"); } // every other name is a joystick
+    static AACBreathButtons usual(const QString& device);
+    AACBreathButtons of(const QString& device) const; // swapped too
+
+    QStringList toStrings() const;
+    void takeStrings(const QStringList& saved);
+    bool operator==(const AACBreathSettings& other) const = default;
 };
 
 struct AACModeFlags
@@ -214,6 +249,10 @@ int moveSwitchKey = 0;
 int chooseSwitchKey = 0;
 // They showed two switches, and the one that moves has no key: a controller button, a sip or a puff
 bool keylessSwitchMoves = false;
+
+AACBreathSettings breaths;
+// The switches that somebody has shown go on doing the same, also when a sip has become a puff
+void useBreaths(const AACBreathSettings& next, const QString& device);
 
 SipPuffMapping sipPuffMapping = SipPuffMapping::SipNext_PuffActivate;
     SipPuffTransport sipPuffTransport = SipPuffTransport::None;

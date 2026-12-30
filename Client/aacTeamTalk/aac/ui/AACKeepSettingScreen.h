@@ -10,32 +10,36 @@
 class AACKeyButton;
 class QLabel;
 
-// How hard a sip or puff has to be. Someone who uses the app with these could shut
+// How hard a sip or puff has to be, and which buttons they are. Someone who uses the app with these could shut
 // themselves out by setting them wrong.
 struct AACStrengths
 {
     int sip = 0;
     int puff = 0;
     int sensitivity = 0;
+    AACBreathSettings breaths;
+    // Set when somebody has only shown a sip, or only a puff, because they may not have the other
+    enum class Only { Both, Sip, Puff } only = Only::Both;
 
     static AACStrengths of(const AACModeFlags& modes);
     void giveTo(AACAccessibilityManager* aac) const;
     bool operator==(const AACStrengths& other) const
     {
-        return sip == other.sip && puff == other.puff && sensitivity == other.sensitivity;
+        return sip == other.sip && puff == other.puff && sensitivity == other.sensitivity && breaths == other.breaths;
     }
 };
 
 // "Keep this setting?" With no answer, the old setting comes back.
 // A sip then a puff keeps it, whichever sip and puff choice they use, because that shows that
-// both of them still work. A puff on its own puts it back.
+// both of them still work. A puff on its own puts it back. Somebody who has only shown one of
+// them does that one twice.
 class AACKeepSettingScreen : public AACScreenBase
 {
     Q_OBJECT
 public:
     static constexpr int Seconds = 30;
 
-    AACKeepSettingScreen(const AACStrengths& before, AACAccessibilityManager* aac, QWidget* parent = nullptr);
+    AACKeepSettingScreen(const AACStrengths& before, AACStrengths::Only only, AACAccessibilityManager* aac, QWidget* parent = nullptr);
 
     QString contextualHelp() const override;
     QString screenLevelHelp() const override { return contextualHelp(); }
@@ -54,7 +58,10 @@ private:
     void showTime();
     void say(const QString& text);
 
+    QString howToKeep() const;
+
     AACStrengths m_before;
+    const AACStrengths::Only m_only;
     QString m_change; // such as "Sip is now 80. It was 50."
     AACKeyButton* m_keepKey = nullptr;
     QLabel* m_time = nullptr;
