@@ -1,0 +1,186 @@
+name: AAC app for iPad
+
+# Compiles the app in Client/aacTeamTalk for a real iPad. It is not signed, so it cannot be put on
+# one. The steps are the ones in Client/aacTeamTalk/docs/aac_ipad_build.md.
+
+on:
+  push:
+    branches: [ "feature/aac-profiles" ]
+    paths:
+      - 'Client/aacTeamTalk/**'
+      - '!Client/aacTeamTalk/docs/**'
+      - 'Client/qtTeamTalk/license.h'
+      - 'Library/TeamTalkLib/**'
+      - 'Library/TeamTalk_DLL/**'
+      - 'Build/Makefile'
+      - '.github/workflows/aac-ipad.yml'
+      - '.github/scripts/show_build_errors.py'
+
+permissions:
+  contents: read
+
+# One at a time. The first build of the library is long, so it is not stopped by a newer push.
+concurrency:
+  group: aac-ipad-${{ github.ref }}
+
+jobs:
+  build:
+    name: Compile for iPad
+    runs-on: macos-26
+    timeout-minutes: 350
+
+    defaults:
+      run:
+        shell: bash # stops at the first command that fails, also before a |
+
+    env:
+      ZXING_VERSION: 3.2.3
+      ZXING_SHA256: 9942cf0a8fafe2c706017cd7a98eaf861852cc51c7d6fc813a15c7ea07265e69
+
+    steps:
+    - name: Checkout
+      uses: actions/checkout@v7
+
+    - name: Choose the folders
+      run: |
+        mkdir -p "$GITHUB_WORKSPACE/logs"
+        {
+          echo "LOGS=$GITHUB_WORKSPACE/logs"
+          echo "ZXING=$GITHUB_WORKSPACE/zxing-ios-install"
+          echo "TOOLCHAIN=$RUNNER_WORKSPACE/toolchain-arm64"
+          echo "WEBRTC=$RUNNER_WORKSPACE/webrtc"
+        } >> "$GITHUB_ENV"
+
+    # The TeamTalk library, which has this fork's own changes. It is kept until it changes.
+    - name: Look for the TeamTalk library from an earlier build
+      id: library
+      uses: actions/cache/restore@v6
+      with:
+        path: Library/TeamTalk_DLL/libTeamTalk5-arm64.a
+        key: teamtalk-ios-arm64-${{ hashFiles('Library/TeamTalkLib/**', 'Library/TeamTalk_DLL/TeamTalk.h', 'Build/Makefile', 'CMakeLists.txt') }}
+
+    - name: Install what the library needs
+      if: steps.library.outputs.cache-hit != 'true'
+      working-directory: Build
+      run: make depend-mac 2>&1 | tee "$LOGS/1-depend.log"
+
+    - name: Build the TeamTalk library
+      if: steps.library.outputs.cache-hit != 'true'
+      working-directory: Build
+      run: |
+        make CMAKE_EXTRA="-G Ninja \
+          -DWEBRTC_FETCH_PATH=$WEBRTC \
+          -DCMAKE_OSX_ARCHITECTURES=arm64 \
+          -DCMAKE_OSX_SYSROOT=iphoneos \
+          -DBUILD_TEAMTALK_LIBRARY_UNITTEST_CATCH2=OFF \
+          -DTOOLCHAIN_INSTALL_PREFIX=$TOOLCHAIN" \
+          BUILDDIR=build-arm64 ios-build 2>&1 | tee "$LOGS/2-library.log"
+
+    - name: Put the library together
+      if: steps.library.outputs.cache-hit != 'true'
+      run: |
+        libtool -static -o Library/TeamTalk_DLL/libTeamTalk5-arm64.a \
+          Library/TeamTalk_DLL/arm64/libTeamTalk5.a \
+          "$TOOLCHAIN/speex/lib/libspeex.a" \
+          "$TOOLCHAIN/speexdsp/lib/libspeexdsp.a" \
+          "$TOOLCHAIN/opus/lib/libopus.a" \
+          "$TOOLCHAIN/libvpx/lib/libvpx.a" \
+          "$TOOLCHAIN/ace/lib/libACE.a" \
+          "$TOOLCHAIN/ace/lib/libACE_SSL.a" \
+          "$TOOLCHAIN/ace/lib/libACE_INet.a" \
+          "$TOOLCHAIN/ace/lib/libACE_INet_SSL.a" \
+          "$TOOLCHAIN/openssl/lib/libcrypto.a" \
+          "$TOOLCHAIN/openssl/lib/libssl.a" \
+          "$TOOLCHAIN/webrtc/obj/modules/audio_processing/libteamtalk.a" \
+          2>&1 | tee "$LOGS/3-combine.log"
+
+    # Kept here and not at the end, so that errors in the app do not throw it away
+    - name: Keep the TeamTalk library
+      if: steps.library.outputs.cache-hit != 'true'
+      uses: actions/cache/save@v6
+      with:
+        path: Library/TeamTalk_DLL/libTeamTalk5-arm64.a
+        key: ${{ steps.library.outputs.cache-primary-key }}
+
+    - name: Make room on the disk
+      if: steps.library.outputs.cache-hit != 'true'
+      run: rm -rf "$WEBRTC" "$TOOLCHAIN" Build/build-arm64
+
+    # Reads QR codes
+    - name: Look for the QR code reader from an earlier build
+      id: zxing
+      uses: actions/cache/restore@v6
+      with:
+        path: zxing-ios-install
+        key: zxing-ios-arm64-${{ env.ZXING_SHA256 }}-1 # another number at the end builds it again
+
+    - name: Build the QR code reader
+      if: steps.zxing.outputs.cache-hit != 'true'
+      run: |
+        {
+          file="zxing-cpp-$ZXING_VERSION.tar.gz"
+          curl -fsSL --retry 3 -o "$RUNNER_TEMP/$file" \
+            "https://github.com/zxing-cpp/zxing-cpp/releases/download/v$ZXING_VERSION/$file"
+          echo "$ZXING_SHA256  $RUNNER_TEMP/$file" | shasum -a 256 -c -
+          mkdir "$RUNNER_TEMP/zxing"
+          tar -xzf "$RUNNER_TEMP/$file" -C "$RUNNER_TEMP/zxing" --strip-components=1
+          cmake -S "$RUNNER_TEMP/zxing" -B "$RUNNER_TEMP/zxing-build" -DCMAKE_BUILD_TYPE=Release \
+            -DCMAKE_SYSTEM_NAME=iOS -DCMAKE_OSX_ARCHITECTURES=arm64 -DCMAKE_OSX_DEPLOYMENT_TARGET=18.0 \
+            -DCMAKE_INSTALL_PREFIX="$ZXING" -DBUILD_SHARED_LIBS=OFF \
+            -DZXING_READERS=ON -DZXING_WRITERS=OFF -DZXING_C_API=OFF -DZXING_EXAMPLES=OFF \
+            -DZXING_DEPENDENCIES=LOCAL -DZXING_ENABLE_1D=OFF -DZXING_ENABLE_AZTEC=OFF \
+            -DZXING_ENABLE_DATAMATRIX=OFF -DZXING_ENABLE_MAXICODE=OFF -DZXING_ENABLE_PDF417=OFF
+          cmake --build "$RUNNER_TEMP/zxing-build" --parallel
+          cmake --install "$RUNNER_TEMP/zxing-build"
+        } 2>&1 | tee "$LOGS/4-zxing.log"
+
+    - name: Keep the QR code reader
+      if: steps.zxing.outputs.cache-hit != 'true'
+      uses: actions/cache/save@v6
+      with:
+        path: zxing-ios-install
+        key: ${{ steps.zxing.outputs.cache-primary-key }}
+
+    # Also installs Qt for the Mac itself, which has the tools that Qt for iPad needs
+    - name: Install Qt
+      uses: jurplel/install-qt-action@v4
+      with:
+        version: '6.12.0'
+        target: ios
+        arch: ios_device
+        modules: 'qtmultimedia qtconnectivity qtspeech'
+        cache: true
+        aqtsource: 'aqtinstall@git+https://github.com/miurahr/aqtinstall.git@master'
+
+    - name: Set up the app's build
+      run: |
+        "$QT_ROOT_DIR/bin/qt-cmake" -S Client/aacTeamTalk -B build-ipad -G Xcode \
+          -DZXing_DIR="$ZXING/lib/cmake/ZXing" \
+          -DTEAMTALK5_LIBRARY="$GITHUB_WORKSPACE/Library/TeamTalk_DLL/libTeamTalk5-arm64.a" \
+          -DCMAKE_XCODE_ATTRIBUTE_CODE_SIGNING_ALLOWED=NO \
+          2>&1 | tee "$LOGS/5-app-setup.log"
+
+    - name: Compile the app
+      run: |
+        cmake --build build-ipad --config Release -- \
+          CODE_SIGNING_ALLOWED=NO -IDEBuildingContinueBuildingAfterErrors=YES \
+          2>&1 | tee "$LOGS/6-app.log"
+
+    - name: Say that it compiled
+      run: |
+        app="$(find build-ipad -type d -name TeamTalk5.app | head -1)"
+        test -n "$app"
+        echo "::notice title=The iPad app compiled::Its size is $(du -sh "$app" | cut -f1)"
+
+    # Only somebody signed in to GitHub can read the logs, but anybody can read these messages
+    - name: Show the errors
+      if: failure()
+      run: python3 .github/scripts/show_build_errors.py "$LOGS"
+
+    - name: Keep the logs
+      if: always()
+      uses: actions/upload-artifact@v7
+      with:
+        name: aac-ipad-logs
+        path: logs
+        retention-days: 14

@@ -3,17 +3,22 @@
 **Nobody has built it for them yet.** These steps come from the documentation of Qt, zxing-cpp and
 TeamTalk. Expect errors the first time, and correct this file as they are fixed.
 
+`.github/workflows/aac-ipad.yml` does the same on GitHub's Macs when `feature/aac-profiles` is
+pushed, without signing the app. If it fails, the errors are on the page of that build.
+
 ## What it needs
 
 - A Mac with Xcode 16 or newer.
 - CMake 3.21 or newer.
-- Qt 6.12, both the macOS and the iOS kit, with Qt Multimedia, Qt Connectivity and Qt Speech.
+- Qt 6.12 for macOS and for iOS, with Qt Multimedia, Qt Connectivity and Qt Speech. Qt for iOS
+  comes in three parts since 6.12: one for real devices, one for the simulator on a Mac with an
+  Apple chip (arm64), and one for the simulator on a Mac with an Intel chip (x86_64).
 - zxing-cpp 3, which reads QR codes.
 - iPadOS or iOS 18 or newer on the device. Qt 6.12 does not work on older ones.
 - To put it on a real iPad, an Apple account in Xcode.
 
-Below, `<repo>` is this repository, `<Qt>` is the Qt folder that has `ios` and `macos` in it, and
-`<zxing-cpp>` is its source.
+Below, `<repo>` is this repository, `<Qt for iOS>` is the folder of the part of Qt that is used,
+the one with `bin/qt-cmake` in it, and `<zxing-cpp>` is its source.
 
 ## 1. The TeamTalk library
 
@@ -26,8 +31,8 @@ make ios-arm64
 ```
 
 This makes `Library/TeamTalk_DLL/libTeamTalk5-arm64.a`. For the simulator use
-`make ios-x64-simulator`, which makes `libTeamTalk5-x86_64-simulator.a`. FFmpeg and Ogg are left
-out, so media files cannot be played into a channel.
+`make ios-arm64-simulator` on a Mac with an Apple chip, or `make ios-x64-simulator` on one with an
+Intel chip. FFmpeg and Ogg are left out, so media files cannot be played into a channel.
 
 ## 2. The QR code reader
 
@@ -37,17 +42,19 @@ cmake --build zxing-ios --config Release
 cmake --install zxing-ios --config Release
 ```
 
-For the simulator add `-DCMAKE_OSX_SYSROOT=iphonesimulator`, and use `x86_64` in place of `arm64`.
+For the simulator add `-DCMAKE_OSX_SYSROOT=iphonesimulator`. On a Mac with an Intel chip also use
+`x86_64` in place of `arm64`.
 
 ## 3. The app
 
 ```
-<Qt>/ios/bin/qt-cmake -S <repo>/Client/aacTeamTalk -B build-ipad -G Xcode -DZXing_DIR=<repo>/../zxing-ios-install/lib/cmake/ZXing -DAAC_APPLE_APP_ID=<identifier>
+<Qt for iOS>/bin/qt-cmake -S <repo>/Client/aacTeamTalk -B build-ipad -G Xcode -DZXing_DIR=<repo>/../zxing-ios-install/lib/cmake/ZXing -DAAC_APPLE_APP_ID=<identifier>
 cmake --build build-ipad --config Release -- -allowProvisioningUpdates
 ```
 
-For the simulator add `-DCMAKE_OSX_SYSROOT=iphonesimulator -DCMAKE_OSX_ARCHITECTURES=x86_64`, and
-use another build folder. Qt's simulator libraries are x86_64, so on newer Macs it needs Rosetta.
+For the simulator use its own part of Qt and another build folder, and add
+`-DCMAKE_OSX_SYSROOT=iphonesimulator -DCMAKE_OSX_ARCHITECTURES=arm64`, or `x86_64` on a Mac with an
+Intel chip.
 
 `AAC_APPLE_APP_ID` is what Apple knows the app by. It belongs to the account of whoever publishes
 the app. The one it has without this, `com.example.teamtalk.aac`, is only for trying the build.

@@ -326,10 +326,12 @@ if (TARGET TeamTalk5DLL)
 else()
   set (TEAMTALK5_NAME TeamTalk5)
   if (IOS)
-    # The one that "make ios-arm64" and "make ios-x64-simulator" in Build put together, with
-    # everything the library needs inside it. Qt's own simulator libraries are x86_64.
-    if (CMAKE_OSX_SYSROOT MATCHES "[Ss]imulator")
+    # The one that "make ios-arm64", "make ios-arm64-simulator" or "make ios-x64-simulator" in
+    # Build puts together, with everything the library needs inside it
+    if (CMAKE_OSX_SYSROOT MATCHES "[Ss]imulator" AND CMAKE_OSX_ARCHITECTURES STREQUAL "x86_64")
       set (TEAMTALK5_NAME TeamTalk5-x86_64-simulator)
+    elseif (CMAKE_OSX_SYSROOT MATCHES "[Ss]imulator")
+      set (TEAMTALK5_NAME TeamTalk5-arm64-simulator)
     else()
       set (TEAMTALK5_NAME TeamTalk5-arm64)
     endif()
