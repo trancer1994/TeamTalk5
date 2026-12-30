@@ -8,6 +8,7 @@ struct DiscoveredServer {
     QString name;
     QString host;
     int port = 0;
+    bool encrypted = false;
 
     QString key() const {
         return host + ":" + QString::number(port);

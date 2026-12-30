@@ -1053,7 +1053,7 @@ if (m_aac->speechEngine() && m_aac->saysNotices())
             const ServerInfo s = m_serverService->parseDeepLink(link);
             if (!s.isValid()) {
                 m_ConnectScreen->setErrorMessage(tr("That is not a complete TeamTalk link. "
-                                                    "It should start with teamtalk://join"));
+                                                    "It should start with tt://"));
                 return;
             }
             m_ConnectScreen->setErrorMessage(QString());
@@ -1088,6 +1088,7 @@ if (m_aac->speechEngine() && m_aac->saysNotices())
                 e.host         = s.host;
                 e.port         = QString::number(s.port);
                 e.accountBased = false;
+                e.route.encrypted = s.encrypted;
                 entries.push_back(e);
             }
 

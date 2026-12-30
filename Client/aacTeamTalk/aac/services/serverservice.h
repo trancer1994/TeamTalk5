@@ -20,7 +20,8 @@ public:
     // Join codes
     void resolveJoinCode(const QString& code);
 
-    // Deep links (teamtalk://join?... style)
+    // Links. tt://address?tcpport=... is what the other TeamTalk apps make, and
+    // teamtalk://join?host=... works too.
     ServerInfo parseDeepLink(const QString& url) const;
     QString   toDeepLink(const ServerInfo& info) const;
 

@@ -279,7 +279,41 @@ void ServerService::onJoinCodeReply(QNetworkReply* reply)
 ServerInfo ServerService::parseDeepLink(const QString& urlStr) const
 {
     ServerInfo info;
-    QUrl url(urlStr);
+    const QString link = urlStr.trimmed();
+
+    if (link.startsWith(QLatin1String("tt://"), Qt::CaseInsensitive)) {
+        // Not as a QUrl, because the address can be a name that is not allowed in one
+        const QString rest = link.mid(5);
+        const qsizetype end = rest.indexOf(QRegularExpression(QStringLiteral("[/?]")));
+        const qsizetype question = rest.indexOf(QLatin1Char('?'));
+        info.host = rest.left(end).trimmed();
+        const QUrlQuery query(question < 0 ? QString() : rest.mid(question + 1));
+        const auto value = [&query](const char* name) {
+            return query.queryItemValue(QLatin1String(name), QUrl::FullyDecoded);
+        };
+        const auto port = [&value](const char* name, int usual) {
+            const QString text = value(name);
+            const int number = text.toInt();
+            return text.isEmpty() ? usual : number > 0 && number <= 65535 ? number : 0;
+        };
+        info.tcpPort         = port("tcpport", 10333);
+        info.udpPort         = port("udpport", 10333);
+        info.username        = value("username");
+        info.password        = value("password");
+        info.nickname        = value("nickname");
+        info.channel         = value("channel");
+        info.channelPassword = value("chanpasswd");
+        const QString encrypted = value("encrypted");
+        info.encrypted = encrypted == QLatin1String("1")
+            || encrypted.compare(QLatin1String("true"), Qt::CaseInsensitive) == 0;
+
+        info.source   = ServerSource::DeepLink;
+        info.lastSeen = QDateTime::currentDateTimeUtc();
+        info.updateId();
+        return info;
+    }
+
+    QUrl url(link);
     if (!url.isValid())
         return info;
 

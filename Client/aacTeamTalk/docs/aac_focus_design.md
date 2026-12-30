@@ -264,6 +264,7 @@ These are two screens, with no dialogs (project owner, 10 June 2026). Each shows
 
 - **The ways**: Reconnect when there is a server to go back to, network, public and recent servers, join code, QR code, TeamTalk link and Connect manually.
 - **Lists**: network, public and recent servers are listed on this screen. Each server is a big key, and arrows, Home and End stay in the list. The app says how many were found. A new list keeps the person on their server. Back goes to the ways of finding a server.
+- **The network search**: a TeamTalk server says its name as soon as something connects, so `AACServerDiscovery` tries port 10333 on every address near this one, with and without encryption, and sends nothing. It only looks when somebody asks, and only at private addresses. Servers on other ports, or in another part of a big network, are not found (project owner, 30 December 2026).
 - If a list does not arrive within 20 seconds, the app says so. Look again tries once more.
 
 `ConnectScreen` is where people connect.
@@ -271,7 +272,7 @@ These are two screens, with no dialogs (project owner, 10 June 2026). Each shows
 - **A chosen server**: the address and port are read-only. Username and password stay hidden until they are needed or asked for. The saved password is only filled in for the server it was saved for. Back returns to that server in the list.
 - **Connect manually**: address, port, username and password.
 - **Join code**: Find server looks it up and shows the server, ready to connect.
-- **TeamTalk link**: a deep link, `teamtalk://join?...`, typed or pasted. Connect uses it.
+- **TeamTalk link**: `tt://address?...`, as the other TeamTalk apps make them, or `teamtalk://join?...`, typed or pasted. Connect uses it.
 
 Reconnect, and F5 on `ConnectScreen`, always go to the last server that let them in, and say which one it is.
 

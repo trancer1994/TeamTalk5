@@ -1,210 +1,199 @@
 #include "aac_server_discovery.h"
 
-#include <QHostAddress>
-#include <QNetworkDatagram>
+#include <QNetworkInterface>
+#include <QNetworkProxy>
+#include <QRegularExpression>
+#include <QSslSocket>
+
+#include <algorithm>
 
 AACServerDiscovery::AACServerDiscovery(QObject* parent)
     : QObject(parent)
 {
-    // Window timer: fires once per discovery window
-    m_windowTimer.setSingleShot(true);
-    connect(&m_windowTimer, &QTimer::timeout,
-            this, &AACServerDiscovery::endWindow);
-
-    // Incremental timer: fires multiple times inside the window
-    m_incrementalTimer.setInterval(m_incrementalIntervalMs);
-    connect(&m_incrementalTimer, &QTimer::timeout,
-            this, &AACServerDiscovery::performIncremental);
-
-    // UDP socket (lazy-bound)
-    m_udpSocket = new QUdpSocket(this);
-    connect(m_udpSocket, &QUdpSocket::readyRead,
-            this, &AACServerDiscovery::onUdpReadyRead);
-}
-
-void AACServerDiscovery::setDiscoveryWindowMs(int ms)
-{
-    if (ms <= 0)
-        return;
-
-    m_discoveryWindowMs = ms;
+    m_longest.setSingleShot(true);
+    m_longest.setInterval(LongestMs);
+    connect(&m_longest, &QTimer::timeout, this, &AACServerDiscovery::finish);
 }
 
 void AACServerDiscovery::startDiscovery()
 {
     if (m_isScanning)
         return;
-
-    clearWindowBuffer();
-    beginWindow();
+    m_found.clear();
+    m_waiting = addressesNearby();
+    setScanning(true);
+    m_longest.start();
+    lookFurther();
 }
 
 void AACServerDiscovery::scanAgain()
 {
     stopDiscovery();
-    clearWindowBuffer();
-    beginWindow();
+    startDiscovery();
 }
 
 void AACServerDiscovery::stopDiscovery()
 {
     if (!m_isScanning)
         return;
-
-    m_windowTimer.stop();
-    m_incrementalTimer.stop();
+    stopLooking();
     setScanning(false);
 }
 
-void AACServerDiscovery::beginWindow()
+// This computer first, and then the ones around it. A big network is only searched near here.
+QList<QHostAddress> AACServerDiscovery::addressesNearby()
 {
-    setScanning(true);
-
-    ensureSocketBound();
-
-    // Start incremental scanning (re-send probe during window)
-    m_incrementalTimer.start();
-
-    // Start the discovery window
-    m_windowTimer.start(m_discoveryWindowMs);
-
-    // Initial probe
-    sendProbe();
+    QList<QHostAddress> own;
+    QList<QHostAddress> others;
+    QList<quint32> networks;
+    const auto interfaces = QNetworkInterface::allInterfaces();
+    for (const QNetworkInterface& interface : interfaces) {
+        const auto flags = interface.flags();
+        if (!(flags & QNetworkInterface::IsUp) || !(flags & QNetworkInterface::IsRunning)
+            || (flags & (QNetworkInterface::IsLoopBack | QNetworkInterface::IsPointToPoint)))
+            continue;
+        const auto entries = interface.addressEntries();
+        for (const QNetworkAddressEntry& entry : entries) {
+            const QHostAddress ip = entry.ip();
+            if (ip.protocol() != QAbstractSocket::IPv4Protocol || !ip.isPrivateUse())
+                continue;
+            const int length = qBound(24, entry.prefixLength(), 32);
+            const quint32 mask = 0xFFFFFFFFu << (32 - length);
+            const quint32 here = ip.toIPv4Address();
+            const quint32 network = here & mask;
+            own << ip;
+            if (networks.contains(network) || networks.size() >= MostNetworks)
+                continue;
+            networks << network;
+            for (quint32 other = network + 1; other < (network | ~mask); ++other)
+                if (other != here)
+                    others << QHostAddress(other);
+        }
+    }
+    if (own.isEmpty())
+        own << QHostAddress(QHostAddress::LocalHost);
+    return own + others;
 }
 
-void AACServerDiscovery::endWindow()
+void AACServerDiscovery::lookFurther()
 {
-    // Stop incremental scanning
-    m_incrementalTimer.stop();
+    while (m_isScanning && m_looking < AtOnce && !m_waiting.isEmpty())
+        look(m_waiting.takeFirst(), false);
+    if (m_isScanning && m_looking == 0)
+        finish();
+}
 
-    // Finalise results
-    m_model.setServers(m_windowBuffer);
+void AACServerDiscovery::look(const QHostAddress& address, bool encrypted)
+{
+    ++m_looking;
+    auto* socket = new QSslSocket(this);
+    socket->setProxy(QNetworkProxy::NoProxy);
+    // Only the name is read. The certificate matters when somebody connects.
+    socket->setPeerVerifyMode(QSslSocket::VerifyNone);
+    auto* giveUp = new QTimer(socket);
+    giveUp->setSingleShot(true);
 
-    updateLastUpdated();
-    emit serversUpdated(m_windowBuffer);
+    const auto leave = [this, socket, giveUp, address](bool tryEncrypted) {
+        giveUp->stop();
+        giveUp->disconnect(this);
+        socket->disconnect(this);
+        socket->abort();
+        socket->deleteLater();
+        --m_looking;
+        if (tryEncrypted)
+            look(address, true);
+        else
+            lookFurther();
+    };
 
+    connect(giveUp, &QTimer::timeout, this, [socket, leave, encrypted]() {
+        // Somebody is there but says nothing, so they may be waiting for encryption
+        leave(!encrypted && socket->state() == QAbstractSocket::ConnectedState && QSslSocket::supportsSsl());
+    });
+    connect(socket, &QAbstractSocket::errorOccurred, this, [leave]() { leave(false); });
+    connect(socket, &QIODevice::readyRead, this, [this, socket, leave, address, encrypted]() {
+        if (!socket->canReadLine()) {
+            if (socket->bytesAvailable() > 8192) // not a TeamTalk server
+                leave(false);
+            return;
+        }
+        QString name;
+        if (readWelcome(socket->readLine(), &name)) {
+            DiscoveredServer server;
+            server.host = address.toString();
+            server.port = Port;
+            server.name = name.isEmpty() ? server.host : name;
+            server.encrypted = encrypted;
+            m_found << server;
+        }
+        leave(false);
+    });
+    if (!encrypted)
+        connect(socket, &QAbstractSocket::connected, this, [giveUp]() { giveUp->start(WelcomeMs); });
+
+    giveUp->start(encrypted ? EncryptedMs : ConnectMs);
+    if (encrypted)
+        socket->connectToHostEncrypted(address.toString(), Port);
+    else
+        socket->connectToHost(address, Port);
+}
+
+// teamtalk userid=1 servername="The name" ... protocol="5.15"
+bool AACServerDiscovery::readWelcome(const QByteArray& line, QString* name)
+{
+    const QString text = QString::fromUtf8(line).trimmed();
+    if (!text.startsWith(QLatin1String("teamtalk ")) || !text.contains(QLatin1String(" protocol=")))
+        return false;
+
+    static const QRegularExpression pattern(QStringLiteral(" servername=\"((?:[^\"\\\\]|\\\\.)*)\""));
+    const QString written = pattern.match(text).captured(1);
+    QString read;
+    for (int i = 0; i < written.size(); ++i) {
+        QChar c = written.at(i);
+        if (c == QLatin1Char('\\') && i + 1 < written.size()) {
+            c = written.at(++i);
+            if (c == QLatin1Char('n') || c == QLatin1Char('r'))
+                c = QLatin1Char(' ');
+        }
+        read += c;
+    }
+    *name = read.simplified();
+    return true;
+}
+
+void AACServerDiscovery::finish()
+{
+    stopLooking();
+    std::sort(m_found.begin(), m_found.end(), [](const DiscoveredServer& a, const DiscoveredServer& b) {
+        return a.name.localeAwareCompare(b.name) < 0;
+    });
+    m_model.setServers(m_found);
+    m_lastUpdated = QDateTime::currentDateTime();
+    emit lastUpdatedChanged(m_lastUpdated);
+    emit serversUpdated(m_found);
     setScanning(false);
 }
 
-void AACServerDiscovery::performIncremental()
+void AACServerDiscovery::stopLooking()
 {
-    // Re-send probe during the discovery window to catch late servers
-    if (!m_isScanning)
-        return;
-
-    sendProbe();
-}
-
-void AACServerDiscovery::ensureSocketBound()
-{
-    if (!m_udpSocket)
-        return;
-
-    if (m_udpSocket->state() == QAbstractSocket::BoundState)
-        return;
-
-    // Bind to any available port on all interfaces, allow shared/broadcast
-    m_udpSocket->bind(QHostAddress::AnyIPv4, 0,
-                      QUdpSocket::ShareAddress | QUdpSocket::ReuseAddressHint);
-}
-
-void AACServerDiscovery::sendProbe()
-{
-    if (!m_udpSocket)
-        return;
-
-    QHostAddress broadcast = QHostAddress::Broadcast;
-    m_udpSocket->writeDatagram(m_probePayload, broadcast, m_discoveryPort);
-}
-
-void AACServerDiscovery::onUdpReadyRead()
-{
-    if (!m_isScanning)
-    {
-        // Ignore late packets outside the discovery window
-        while (m_udpSocket->hasPendingDatagrams())
-            m_udpSocket->readDatagram(nullptr, 0);
-        return;
+    m_longest.stop();
+    m_waiting.clear();
+    const auto sockets = findChildren<QSslSocket*>(Qt::FindDirectChildrenOnly);
+    for (QSslSocket* socket : sockets) {
+        const auto timers = socket->findChildren<QTimer*>(Qt::FindDirectChildrenOnly);
+        for (QTimer* timer : timers)
+            timer->disconnect(this);
+        socket->disconnect(this);
+        socket->abort();
+        socket->deleteLater();
     }
-
-    QVector<DiscoveredServer> partial;
-
-    while (m_udpSocket->hasPendingDatagrams()) {
-        QNetworkDatagram datagram = m_udpSocket->receiveDatagram();
-        const QByteArray data = datagram.data().trimmed();
-        if (data.isEmpty())
-            continue;
-
-        // Expected format: TT_SERVER <host> <port> <name...>
-        const QList<QByteArray> parts = data.split(' ');
-        if (parts.size() < 4)
-            continue;
-
-        if (!parts[0].startsWith("TT_SERVER"))
-            continue;
-
-        QString host = QString::fromUtf8(parts[1]);
-        bool ok = false;
-        int port = QString::fromUtf8(parts[2]).toInt(&ok);
-        if (!ok || port <= 0)
-            continue;
-
-        // Name may contain spaces; join remaining parts
-        QByteArray nameBytes;
-        for (int i = 3; i < parts.size(); ++i) {
-            if (!nameBytes.isEmpty())
-                nameBytes.append(' ');
-            nameBytes.append(parts[i]);
-        }
-        QString name = QString::fromUtf8(nameBytes);
-
-        // If host is empty, fall back to sender address
-        if (host.isEmpty())
-            host = datagram.senderAddress().toString();
-
-        DiscoveredServer info;
-        info.name = name;
-        info.host = host;
-        info.port = port;
-
-        partial.append(info);
-    }
-
-    if (!partial.isEmpty())
-        mergeIncremental(partial);
-}
-
-void AACServerDiscovery::mergeIncremental(const QVector<DiscoveredServer>& partial)
-{
-    for (const auto& p : partial) {
-        bool exists = false;
-        for (const auto& existing : m_windowBuffer) {
-            if (existing.host == p.host && existing.port == p.port) {
-                exists = true;
-                break;
-            }
-        }
-        if (!exists)
-            m_windowBuffer.append(p);
-    }
-}
-
-void AACServerDiscovery::clearWindowBuffer()
-{
-    m_windowBuffer.clear();
+    m_looking = 0;
 }
 
 void AACServerDiscovery::setScanning(bool scanning)
 {
     if (m_isScanning == scanning)
         return;
-
     m_isScanning = scanning;
     emit isScanningChanged(m_isScanning);
-}
-
-void AACServerDiscovery::updateLastUpdated()
-{
-    m_lastUpdated = QDateTime::currentDateTime();
-    emit lastUpdatedChanged(m_lastUpdated);
 }

@@ -1,14 +1,21 @@
 #pragma once
 
+#include <QDateTime>
+#include <QHostAddress>
+#include <QList>
 #include <QObject>
-#include <QVector>
 #include <QString>
 #include <QTimer>
-#include <QDateTime>
-#include <QUdpSocket>
+#include <QVector>
 
 #include "aac_server_discovery_model.h"
 
+// Finds TeamTalk servers on the person's own network.
+//
+// A TeamTalk server does not announce itself, but it says its name as soon as something connects,
+// before any login. So this connects to TeamTalk's usual port on each address nearby, reads the
+// name and leaves again. Nothing is sent. It only looks when somebody asks, and only at private
+// addresses, never the internet.
 class AACServerDiscovery : public QObject
 {
     Q_OBJECT
@@ -18,57 +25,45 @@ public:
 
     AACServerDiscoveryModel* model() { return &m_model; }
 
-    // High-level control
-    void startDiscovery();       // triggers a full discovery window
-    void scanAgain();            // user-triggered re-scan
-    void stopDiscovery();        // stops timers, freezes state
+    void startDiscovery();
+    void scanAgain();
+    void stopDiscovery(); // tells nobody what was found
 
     bool isScanning() const { return m_isScanning; }
     QDateTime lastUpdated() const { return m_lastUpdated; }
 
-    int discoveryWindowMs() const { return m_discoveryWindowMs; }
-    void setDiscoveryWindowMs(int ms);
+    // The name in a server's first line. False if it is not from a TeamTalk server.
+    static bool readWelcome(const QByteArray& line, QString* name);
 
 signals:
-    // Emitted once per discovery window when the final list is stable
+    // Once for each search, when the list is complete
     void serversUpdated(const QVector<DiscoveredServer>& servers);
 
-    // AAC-friendly state signalling
     void isScanningChanged(bool scanning);
     void lastUpdatedChanged(const QDateTime& dt);
 
-private slots:
-    void beginWindow();          // start of a discovery window
-    void endWindow();            // end of a discovery window
-    void performIncremental();   // incremental LAN scan tick
-    void onUdpReadyRead();       // handle incoming UDP replies
-
 private:
+    static constexpr quint16 Port = 10333;
+    static constexpr int AtOnce = 100;
+    static constexpr int MostNetworks = 3;
+    static constexpr int ConnectMs = 1200;  // most addresses have nobody there
+    static constexpr int WelcomeMs = 800;   // an encrypted server waits for us instead
+    static constexpr int EncryptedMs = 3000;
+    static constexpr int LongestMs = 16000; // the screen stops waiting after 20 seconds
+
+    static QList<QHostAddress> addressesNearby();
+    void lookFurther();
+    void look(const QHostAddress& address, bool encrypted);
+    void finish();
+    void stopLooking();
     void setScanning(bool scanning);
-    void updateLastUpdated();
 
-    // Internal helpers
-    void clearWindowBuffer();
-    void mergeIncremental(const QVector<DiscoveredServer>& partial);
-
-    void ensureSocketBound();
-    void sendProbe();
-
-    // Internal state
     AACServerDiscoveryModel m_model;
-
-    QTimer m_windowTimer;        // controls the discovery window
-    QTimer m_incrementalTimer;   // incremental LAN scan ticks
-
     bool m_isScanning = false;
     QDateTime m_lastUpdated;
 
-    int m_discoveryWindowMs = 1800;    // 1.8s stable window
-    int m_incrementalIntervalMs = 300; // 300ms incremental ticks
-
-    QVector<DiscoveredServer> m_windowBuffer; // accumulates results during window
-
-    QUdpSocket* m_udpSocket = nullptr;
-    quint16 m_discoveryPort = 10333;
-    QByteArray m_probePayload = QByteArrayLiteral("DISCOVER_TEAMTALK");
+    QList<QHostAddress> m_waiting;
+    int m_looking = 0;
+    QTimer m_longest;
+    QVector<DiscoveredServer> m_found;
 };
