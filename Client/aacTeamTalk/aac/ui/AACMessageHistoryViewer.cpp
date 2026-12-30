@@ -7,7 +7,10 @@
 #include <QClipboard>
 #include <QGuiApplication>
 #include <QLabel>
+#include <QHideEvent>
 #include <QVBoxLayout>
+
+#include <utility>
 
 static AACMessage messageOf(const AACMessageEvent& ev)
 {
@@ -48,6 +51,11 @@ AACMessageHistoryViewer::AACMessageHistoryViewer(AACMessageHistory* history,
     m_listLayout->setContentsMargins(0, 0, 0, 0);
     m_listLayout->setSpacing(m_area->column()->spacing());
     m_area->column()->addWidget(list);
+    m_putBackKey = new AACKeyButton(tr("Put it back"), m_aac, this);
+    m_putBackKey->setAccessibleDescription(tr("Brings back the message you deleted."));
+    m_putBackKey->hide();
+    connect(m_putBackKey, &AACKeyButton::keyActivated, this, &AACMessageHistoryViewer::putMessageBack);
+    m_area->column()->addWidget(m_putBackKey);
     m_area->column()->addStretch();
 
     m_earlier = new AACKeyButton(tr("Earlier messages"), m_aac, list);
@@ -86,6 +94,16 @@ void AACMessageHistoryViewer::showEvent(QShowEvent* e)
     AACScreenBase::showEvent(e);
 }
 
+// Until they leave
+void AACMessageHistoryViewer::hideEvent(QHideEvent* e)
+{
+    if (!e->spontaneous()) {
+        m_deletedFrom = -1;
+        m_putBackKey->hide();
+    }
+    AACScreenBase::hideEvent(e);
+}
+
 // Only changes what is different, so the person stays on their message when another arrives
 void AACMessageHistoryViewer::catchUp()
 {
@@ -103,8 +121,12 @@ void AACMessageHistoryViewer::catchUp()
             removeItem(i);
             continue;
         }
-        if (first < 0)
+        if (first < 0) {
             first = at;
+        } else { // one that was deleted is back
+            for (; next < at; ++next)
+                addItem(all.at(next), i++);
+        }
         next = at + 1;
         ++i;
     }
@@ -203,8 +225,42 @@ void AACMessageHistoryViewer::deleteMessage(AACMessageHistoryItem* item)
     AACMessageHistoryItem* next = m_items.value(at + 1, m_items.value(at - 1));
     if (next)
         m_aac->focusManager()->focusOn(next->messageKey());
+    const QList<AACMessageEvent> all = m_history->history();
+    for (int i = 0; i < all.size(); ++i) {
+        if (!isSame(item->event().msg, all.at(i)))
+            continue;
+        m_deleted = all.at(i);
+        m_deletedFrom = i;
+        break;
+    }
+    m_putBackKey->setVisible(m_deletedFrom >= 0);
     m_history->deleteEvent(item->event());
-    tell(m_items.isEmpty() ? tr("Deleted. No messages left") : tr("Deleted"));
+    if (!next)
+        m_aac->focusManager()->focusOn(m_putBackKey);
+    tell(m_items.isEmpty() ? tr("Deleted. No messages left. You can put it back.") : tr("Deleted. You can put it back."));
+}
+
+void AACMessageHistoryViewer::putMessageBack()
+{
+    if (m_deletedFrom < 0)
+        return;
+    const int at = m_history->putBack(m_deleted, std::exchange(m_deletedFrom, -1)); // and catches up
+
+    // It was before the first message shown now
+    const QList<AACMessageEvent> all = m_history->history();
+    if (at < m_first) {
+        for (int i = m_first - 1; i >= at; --i)
+            addItem(all.at(i), 0);
+        m_first = at;
+        m_earlier->setVisible(m_first > 0);
+    }
+    if (m_aac->layoutEngine())
+        m_aac->layoutEngine()->applyLayout(this);
+    if (AACMessageHistoryItem* item = m_items.value(at - m_first))
+        m_aac->focusManager()->focusOn(item->messageKey());
+    m_putBackKey->hide();
+    m_aac->focusManager()->controlsChanged();
+    tell(tr("The message is back"));
 }
 
 void AACMessageHistoryViewer::jumpToLastEvent()
@@ -237,6 +293,8 @@ QList<QWidget*> AACMessageHistoryViewer::interactiveWidgets() const
         out << item->copyButton();
         out << item->deleteButton();
     }
+    if (!m_putBackKey->isHidden())
+        out << m_putBackKey;
     if (m_back)
         out << m_back;
 
@@ -252,6 +310,8 @@ QList<QWidget*> AACMessageHistoryViewer::primaryWidgets() const
         out << item->speakButton();
         out << item->replayButton();
     }
+    if (!m_putBackKey->isHidden())
+        out << m_putBackKey;
     if (m_back)
         out << m_back;
 
@@ -272,6 +332,7 @@ QString AACMessageHistoryViewer::contextualHelp() const
         "Left and Right go to the keys of a message.\n"
         "Press Enter on a message, or choose Replay, to hear who wrote it and what it says.\n"
         "Speak says only the words.\n"
+        "After Delete, Put it back is after the messages, until you leave.\n"
         "Press Escape to go back."
     );
 }

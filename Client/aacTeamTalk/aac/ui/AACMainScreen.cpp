@@ -396,7 +396,8 @@ void AACMainScreen::writeTo(int userId, const QString& username)
 {
     goBack(); // from the history, where the message box can't be seen
     const AACMessage wanted = AACMessage::privateMsg(QString(), username, userId);
-    if (username.isEmpty() ? !m_toUsername.isEmpty() : !isForRecipient(wanted)) {
+    const bool changed = username.isEmpty() ? !m_toUsername.isEmpty() : !isForRecipient(wanted);
+    if (changed) {
         useWaitingSymbols(); // they were chosen for the other person
         if (!m_textBar->text().isEmpty())
             m_keptMessages.append(buildAACMessageForSend());
@@ -408,6 +409,8 @@ void AACMainScreen::writeTo(int userId, const QString& username)
 
     tell(tr("Message to %1").arg(nameFor(buildAACMessageForSend())));
     showKeptMessage();
+    if (changed) // or Undo could bring back what was for somebody else
+        m_textBar->field()->forgetChanges();
 }
 
 void AACMainScreen::applyTypingMethod()
@@ -472,16 +475,19 @@ void AACMainScreen::messageSent()
     const QString sent = tr("Sent to %1").arg(nameFor(buildAACMessageForSend()));
     const QString unsaid = m_textBar->unsaidEnding();
     clearMessage();
+    m_keptShown = AACMessage();
     if (m_aac->speechEngine())
         m_aac->speechEngine()->echoOnSend(
             unsaid, m_aac->modes().fatigueMode && !QAccessible::isActive() ? QString() : sent);
     showKeptMessage();
+    m_textBar->field()->forgetChanges(); // or Undo could bring it back, and it could be sent twice
 }
 
 void AACMainScreen::messageReturned(const AACMessage& msg)
 {
     if (isForRecipient(msg) && m_textBar->text().isEmpty() && m_messageBar->isEmpty()) {
         m_textBar->setText(msg.text);
+        m_textBar->field()->forgetChanges();
         tell(tr("Your message to %1 was not sent. It is back in the message box.").arg(nameFor(msg)), true);
         return;
     }
@@ -500,6 +506,7 @@ bool AACMainScreen::showKeptMessage()
             continue;
         const AACMessage msg = m_keptMessages.takeAt(i);
         m_textBar->setText(msg.text);
+        m_keptShown = msg;
         tell(tr("Your earlier message to %1 is back in the message box.").arg(nameFor(msg)));
         return true;
     }
@@ -683,6 +690,7 @@ void AACMainScreen::onClear()
     clearMessage();
     tell(wasEmpty ? tr("The message is empty") : tr("Message cleared"));
     emit clearRequested();
+    m_keptShown = AACMessage();
     showKeptMessage();
 }
 
@@ -729,6 +737,19 @@ void AACMainScreen::onClearSentence()
 {
     if (!m_textBar->deleteSentence())
         tell(tr("The message is empty"));
+}
+
+void AACMainScreen::onUndo()
+{
+    AACTextField* box = m_textBar->field();
+    // After Clear, an earlier message may have taken the place of the one that they want back.
+    // It is kept again.
+    if (!m_keptShown.text.isEmpty() && box->text() == m_keptShown.text && isForRecipient(m_keptShown)
+        && box->canUndo()) {
+        m_keptMessages.prepend(std::exchange(m_keptShown, AACMessage()));
+        box->undo();
+    }
+    tell(box->undoInWords());
 }
 
 void AACMainScreen::onMoveCursorLeft()

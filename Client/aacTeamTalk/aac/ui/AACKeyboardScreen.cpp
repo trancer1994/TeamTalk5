@@ -18,6 +18,8 @@
 #include <QLabel>
 #include <QTimer>
 #include <QSizePolicy>
+#include <algorithm>
+#include <numeric>
 
 // =====================================================
 //  LETTER + PUNCTUATION VARIANT TABLES (shift-aware)
@@ -174,6 +176,8 @@ static QString helpForEditingKey(const QString& item)
         return AACKeyboardScreen::tr("Deletes the last word");
     if (item == AACKeyboardScreen::tr("Clear sentence"))
         return AACKeyboardScreen::tr("Deletes the sentence at the cursor");
+    if (item == AACKeyboardScreen::tr("Undo"))
+        return AACKeyboardScreen::tr("Puts back what you changed last, such as a message you cleared");
     return QString();
 }
 
@@ -510,6 +514,7 @@ void AACKeyboardScreen::populateGridItems()
 << tr("Word Left") 
 << tr("Word Right")
                 << tr("Clear")
+                << tr("Undo")
                 << tr("Delete word")
                 << tr("Clear sentence");
 }
@@ -851,7 +856,7 @@ void AACKeyboardScreen::clearKeyboardLayout()
 bool AACKeyboardScreen::Plan::operator==(const Plan& o) const
 {
     return modes == o.modes && symbols == o.symbols && control == o.control && keys == o.keys
-        && spans == o.spans && columns == o.columns && gap == o.gap && margin == o.margin
+        && spans == o.spans && columns == o.columns && symbolsEach == o.symbolsEach && gap == o.gap && margin == o.margin
         && keyHeight == o.keyHeight && predictionsBelow == o.predictionsBelow && predictions == o.predictions
         && predictionsWithLetters == o.predictionsWithLetters;
 }
@@ -903,6 +908,12 @@ bool AACKeyboardScreen::planKeys(Plan& plan, int width, bool narrow) const
     bool fits = true;
     const auto spanOf = [&](const AACKeyButton* key) {
         const int needed = widthNeeded(key, narrow);
+        if (plan.symbolsEach > 0) {
+            const int room = needed + plan.gap;
+            const int span = key->text().at(0).isLetterOrNumber() ? room : columns / plan.symbolsEach;
+            fits = fits && span >= room && span <= columns;
+            return span;
+        }
         int span = 1;
         while (span < columns && span * (one + plan.gap) - plan.gap < needed)
             ++span;
@@ -941,7 +952,11 @@ bool AACKeyboardScreen::planKeys(Plan& plan, int width, bool narrow) const
             for (int i = from; i < end; ++i)
                 line << row.at(i);
             plan.keys << line;
-            plan.spans << spans.mid(from, end - from);
+            QVector<int> widths = spans.mid(from, end - from);
+            // The narrowest keys get the room that is left
+            for (int used = std::accumulate(widths.cbegin(), widths.cend(), 0); plan.symbolsEach > 0 && used < columns; ++used)
+                ++*std::min_element(widths.begin(), widths.end());
+            plan.spans << widths;
             from = end;
         }
     }
@@ -955,10 +970,10 @@ AACKeyboardScreen::Plan AACKeyboardScreen::planFor(QSize display) const
         longest = qMax(longest, int(row.size()));
     const QVector<int> choices = m_mode == GridMode ? QVector<int>{4, 8, 2}
         : QVector<int>{longest, (longest + 1) / 2, (longest + 2) / 3};
+    const int lineHeight = m_highContrast ? m_spaceButton->sizeHint().height() : AACPagedArea::KeyHeight + 4;
 
-    Plan best;
-    bool found = false;
-    for (bool narrow : {false, true}) {
+    // Everything except the keys in the middle
+    const auto planAround = [&](bool narrow) {
         Plan plan;
         plan.gap = narrow && m_highContrast ? 0 : 4;
         plan.margin = !narrow ? 4 : m_highContrast ? 0 : 2;
@@ -993,37 +1008,80 @@ AACKeyboardScreen::Plan AACKeyboardScreen::planFor(QSize display) const
 
         const Line control{m_backspaceButton, m_spaceButton, m_enterButton, m_newLineButton, m_doneButton};
         plan.control = widthOf(control) <= room ? QVector<Line>{control} : QVector<Line>{control.mid(0, 3), control.mid(3)};
+        return plan;
+    };
+    const auto fits = [&](const Plan& plan) { return plan.lines() * lineHeight + 8 <= display.height(); };
 
-        const int lineHeight = m_highContrast ? m_spaceButton->sizeHint().height() : AACPagedArea::KeyHeight + 4;
+    Plan best;
+    bool found = false;
+    for (bool narrow : {false, true}) {
+        Plan plan = planAround(narrow);
         for (int columns : choices) {
             plan.columns = columns;
             if (!planKeys(plan, display.width(), narrow) && (found || !narrow || columns != choices.last()))
                 continue;
-            if (plan.lines() * lineHeight + 8 <= display.height()) {
-                plan.predictionsWithLetters = plan.predictions && plan.predictionsBelow;
-                return plan;
-            }
-            if (!found || plan.lines() < best.lines())
+            if (!found || fits(plan) || plan.lines() < best.lines())
                 best = plan;
             found = true;
+            if (fits(best))
+                break;
         }
+        if (found && fits(best))
+            break;
     }
 
-    // On screenfuls: suggestions are above the letters, unless that would push Space and Enter,
-    // which are on the first line after the letters, off a screenful they fit on. Those are
-    // needed more often.
-    if (best.predictions) {
-        const int lineHeight = m_highContrast ? m_spaceButton->sizeHint().height() : AACPagedArea::KeyHeight + 4;
-        const int room = (display.height() - m_area->heightOfMovers()) / lineHeight;
-        const int together = best.typingLines() <= room ? best.typingLines() : int(best.keys.size()) + 1;
-        best.predictionsWithLetters = together != room;
-        best.predictionsBelow = best.predictionsBelow || best.predictionsWithLetters;
-    }
+    const auto finish = [&](Plan& plan) {
+        if (fits(plan)) {
+            plan.predictionsWithLetters = plan.predictions && plan.predictionsBelow;
+            return;
+        }
+        // On screenfuls: suggestions are above the letters, unless that would push Space and Enter,
+        // which are on the first line after the letters, off a screenful they fit on. Those are
+        // needed more often.
+        if (plan.predictions) {
+            const int room = (display.height() - m_area->heightOfMovers()) / lineHeight;
+            const int together = plan.typingLines() <= room ? plan.typingLines() : int(plan.keys.size()) + 1;
+            plan.predictionsWithLetters = together != room;
+            plan.predictionsBelow = plan.predictionsBelow || plan.predictionsWithLetters;
+        }
+        // The keys for typing fill their screenful, if they fit on one
+        if (!m_highContrast) {
+            const int most = qMax(plan.typingLines(), plan.lines() - plan.typingLines());
+            plan.keyHeight = qMax(int(AACPagedArea::KeyHeight), (display.height() - AACPagedArea::KeyHeight - 8) / most - 4);
+        }
+    };
+    finish(best);
 
-    // The keys for typing fill their screenful, if they fit on one
-    if (!m_highContrast) {
-        const int most = qMax(best.typingLines(), best.lines() - best.typingLines());
-        best.keyHeight = qMax(int(AACPagedArea::KeyHeight), (display.height() - AACPagedArea::KeyHeight - 8) / most - 4);
+    // Equal columns waste room when a word needs more than one of them
+    const bool wideWord = std::any_of(best.spans.cbegin(), best.spans.cend(), [](const QVector<int>& line) {
+        return std::any_of(line.cbegin(), line.cend(), [](int span) { return span > 1; });
+    });
+    if (m_mode != GridMode || !wideWord)
+        return best;
+
+    // So each word gets the room it needs, but only to save a screenful or make the keys taller
+    const auto screenfuls = [&](const Plan& plan) {
+        if (fits(plan))
+            return 1;
+        const int room = qMax(1, (display.height() - m_area->heightOfMovers()) / lineHeight);
+        const int typing = plan.typingLines(); // these start on a new one
+        return (plan.lines() - typing + room - 1) / room + (typing + room - 1) / room;
+    };
+    const auto heightOfKeys = [&](const Plan& plan) {
+        return fits(plan) ? display.height() / plan.lines() : m_highContrast ? lineHeight : plan.keyHeight;
+    };
+    for (bool narrow : {false, true}) {
+        for (int each : {8, 4}) {
+            Plan plan = planAround(narrow);
+            plan.symbolsEach = each;
+            plan.columns = display.width() - 2 * plan.margin + plan.gap;
+            if (!planKeys(plan, display.width(), false)) // every key keeps its full width
+                continue;
+            finish(plan);
+            const int more = screenfuls(plan) - screenfuls(best);
+            if (more < 0 || (more == 0 && heightOfKeys(plan) > heightOfKeys(best)))
+                best = plan;
+        }
     }
     return best;
 }
@@ -1079,16 +1137,18 @@ void AACKeyboardScreen::arrangeRows()
 
     while (QLayoutItem* item = m_keyboardGrid->takeAt(0))
         delete item; // the keys themselves stay
-    m_keyboardGrid->setHorizontalSpacing(plan.gap);
+    // Columns of one pixel have the gap inside them
+    const int gapInside = plan.symbolsEach > 0 ? plan.gap : 0;
+    m_keyboardGrid->setHorizontalSpacing(plan.gap - gapInside);
     m_keyboardGrid->setVerticalSpacing(gap);
     for (int i = 0; i < plan.keys.size(); ++i) {
         for (int k = 0, column = 0; k < plan.keys.at(i).size(); ++k) {
-            m_keyboardGrid->addWidget(plan.keys.at(i).at(k), i, column, 1, plan.spans.at(i).at(k));
+            m_keyboardGrid->addWidget(plan.keys.at(i).at(k), i, column, 1, plan.spans.at(i).at(k) - gapInside);
             column += plan.spans.at(i).at(k);
         }
     }
     for (int column = 0; column < qMax(plan.columns, m_keyboardGrid->columnCount()); ++column)
-        m_keyboardGrid->setColumnStretch(column, column < plan.columns ? 1 : 0);
+        m_keyboardGrid->setColumnStretch(column, column < plan.columns - gapInside ? 1 : 0);
 
     // Every line of keys gets as much of the display as the others, so no height is wasted
     m_mainLayout->setStretchFactor(m_topRowWidget, int(plan.modes.size()));
@@ -1390,6 +1450,8 @@ bool AACKeyboardScreen::handleEditingButton(const QString& text)
         emit deleteWordRequested();
     else if (text == tr("Clear sentence"))
         emit clearSentenceRequested();
+    else if (text == tr("Undo"))
+        emit undoRequested();
     else
         return false;
     return true;

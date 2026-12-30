@@ -3394,6 +3394,14 @@ void AACMessageHistory::deleteEvent(const AACMessageHistoryEvent& ev)
         }
     }
 }
+int AACMessageHistory::putBack(const AACMessageEvent& ev, int at)
+{
+    at = qBound(0, at, int(m_history.size()));
+    m_history.insert(at, ev);
+    emit historyChanged(m_history);
+    return at;
+}
+
 void AACMessageHistory::replayEvent(const AACMessageHistoryEvent& ev)
 {
     replay(ev.msg.fromUsername, ev.msg.text);

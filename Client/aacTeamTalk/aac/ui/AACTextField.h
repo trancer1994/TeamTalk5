@@ -91,7 +91,12 @@ public:
     void copy();
     void cut();
     void paste();
+    bool canUndo() const { return !m_undo.isEmpty() && !m_readOnly; }
     void undo();
+    // For an Undo key. Returns what to say about it.
+    QString undoInWords();
+    // Nothing from before can come back, such as a message that has been sent
+    void forgetChanges();
     void redo();
 
     // Moving and selecting

@@ -9,6 +9,7 @@
 #include "AACFocusManager.h"
 #include "AACPagedArea.h"
 
+#include <QAccessible>
 #include <QVBoxLayout>
 #include <QHBoxLayout>
 #include <QFormLayout>
@@ -872,6 +873,20 @@ AACSpeechResetBlock::AACSpeechResetBlock(AACAccessibilityManager *aac, QWidget *
 
     connect(m_resetButton, &AACKeyButton::keyActivated,
             this, &AACSpeechResetBlock::onResetClicked);
+
+    m_putBackButton = new AACKeyButton(tr("Put it back"), m_aac, this);
+    nameControl(m_aac, m_putBackButton, m_putBackButton->text());
+    m_putBackButton->setAccessibleDescription(
+        tr("Brings back your speech settings and pronunciations from before the reset."));
+    m_putBackButton->hide();
+    layout->addWidget(m_putBackButton);
+    connect(m_putBackButton, &AACKeyButton::keyActivated,
+            this, &AACSpeechResetBlock::putBackRequested);
+}
+
+void AACSpeechResetBlock::showPutBack(bool show)
+{
+    m_putBackButton->setVisible(show);
 }
 
 void AACSpeechResetBlock::onResetClicked()
@@ -1234,6 +1249,8 @@ void AACSpeechSettingsScreen::connectSignals()
             this, &AACSpeechSettingsScreen::onQrRequested);
     connect(m_resetBlock, &AACSpeechResetBlock::resetRequested,
             this, &AACSpeechSettingsScreen::onResetRequested);
+    connect(m_resetBlock, &AACSpeechResetBlock::putBackRequested,
+            this, &AACSpeechSettingsScreen::onPutBackRequested);
 connect(m_typingBlock, &AACSpeechTypingBlock::fatigueModeChanged,
         m_aac, &AACAccessibilityManager::setFatigueMode);
 }
@@ -1745,8 +1762,69 @@ void AACSpeechSettingsScreen::onQrRequested()
     QGuiApplication::clipboard()->setText(QString::fromUtf8(json));
 }
 
+AACSpeechSettingsScreen::Resettable AACSpeechSettingsScreen::resettable() const
+{
+    return {m_presetsBlock->currentPresetIndex(),
+            m_shapingBlock->rate(), m_shapingBlock->pitch(), m_shapingBlock->volume(),
+            m_pronunciationBlock->entries(), m_outputBlock->device(), m_outputBlock->deviceName(),
+            m_typingBlock->mode(), m_typingBlock->fatigueMode(),
+            m_voiceHistory, m_lockEnabled, m_lockMinutes, m_presetUsage, m_voiceUsage,
+            m_rateSum, m_pitchSum, m_volumeSum, m_shapingSamples};
+}
+
+void AACSpeechSettingsScreen::hideEvent(QHideEvent *event)
+{
+    if (!event->spontaneous()) {
+        m_beforeReset.reset();
+        m_resetBlock->showPutBack(false);
+    }
+    AACScreenBase::hideEvent(event);
+}
+
+void AACSpeechSettingsScreen::onPutBackRequested()
+{
+    if (!m_beforeReset)
+        return;
+    const Resettable before = *std::exchange(m_beforeReset, std::nullopt);
+    {
+        const QSignalBlocker quiet(m_presetsBlock); // their own numbers count
+        m_presetsBlock->setCurrentPresetIndex(before.preset);
+    }
+    m_shapingBlock->setRate(before.rate);
+    m_shapingBlock->setPitch(before.pitch);
+    m_shapingBlock->setVolume(before.volume);
+    m_pronunciationBlock->setEntries(before.pronunciations);
+    m_outputBlock->setDevice(before.device, before.deviceName);
+    m_typingBlock->setMode(before.mode);
+    m_typingBlock->setFatigueMode(before.fatigue);
+    m_voiceHistory = before.voiceHistory;
+    m_lockEnabled = before.lockEnabled;
+    m_lockMinutes = before.lockMinutes;
+    m_presetUsage = before.presetUsage;
+    m_voiceUsage = before.voiceUsage;
+    m_rateSum = before.rateSum;
+    m_pitchSum = before.pitchSum;
+    m_volumeSum = before.volumeSum;
+    m_shapingSamples = before.samples;
+
+    updateHistoryBlock();
+    updateAnalyticsBlock();
+    applyCurrentShapingToTts();
+
+    m_aac->focusManager()->focusOn(m_resetBlock->resetKey());
+    m_resetBlock->showPutBack(false);
+    m_aac->focusManager()->controlsChanged();
+    if (!m_aac->modes().fatigueMode || QAccessible::isActive())
+        m_aac->speechEngine()->speakNotification(tr("Your speech settings are back"));
+}
+
 void AACSpeechSettingsScreen::onResetRequested()
 {
+    // Pressing it twice must not lose what they had
+    const Resettable now = resettable();
+    if (!m_beforeReset || !(now == m_afterReset))
+        m_beforeReset = now;
+
     m_presetsBlock->setCurrentPresetIndex(0);
     m_shapingBlock->setRate(0);
     m_shapingBlock->setPitch(0);
@@ -1765,6 +1843,12 @@ void AACSpeechSettingsScreen::onResetRequested()
     updateHistoryBlock();
     updateAnalyticsBlock();
     applyCurrentShapingToTts();
+
+    m_afterReset = resettable();
+    m_resetBlock->showPutBack(true);
+    m_aac->focusManager()->controlsChanged();
+    if (!m_aac->modes().fatigueMode || QAccessible::isActive())
+        m_aac->speechEngine()->speakNotification(tr("Speech settings are back to normal. You can put yours back."));
 }
 
 void AACSpeechSettingsScreen::onTtsStateChanged(AACSpeechOutput::State)

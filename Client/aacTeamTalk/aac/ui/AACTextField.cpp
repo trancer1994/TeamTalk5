@@ -83,8 +83,7 @@ void AACTextField::setHidesText(bool hide)
 {
     m_hidesText = hide;
     if (hide) { // keep no copies of a password
-        m_undo.clear();
-        m_redo.clear();
+        forgetChanges();
     }
     update();
 }
@@ -623,6 +622,39 @@ void AACTextField::paste()
 void AACTextField::undo()
 {
     restore(m_undo, m_redo);
+}
+
+QString AACTextField::undoInWords()
+{
+    if (m_undo.isEmpty() || m_readOnly)
+        return tr("Nothing to undo");
+
+    const QString before = m_text;
+    undo();
+
+    // Only the part that is different, and never half of an emoji
+    const qsizetype shorter = qMin(before.size(), m_text.size());
+    qsizetype start = 0;
+    while (start < shorter && before.at(start) == m_text.at(start))
+        ++start;
+    if (start > 0 && before.at(start - 1).isHighSurrogate())
+        --start;
+    qsizetype end = 0;
+    while (end < shorter - start && before.at(before.size() - 1 - end) == m_text.at(m_text.size() - 1 - end))
+        ++end;
+    if (end > 0 && before.at(before.size() - end).isLowSurrogate())
+        --end;
+    const QString gone = before.mid(start, before.size() - end - start);
+    const QString back = m_text.mid(start, m_text.size() - end - start);
+    if (back.isEmpty())
+        return gone.isEmpty() ? tr("Undone") : tr("%1 deleted").arg(AACFocusManager::spokenText(gone));
+    return tr("%1 is back").arg(AACFocusManager::spokenText(back));
+}
+
+void AACTextField::forgetChanges()
+{
+    m_undo.clear();
+    m_redo.clear();
 }
 
 void AACTextField::redo()

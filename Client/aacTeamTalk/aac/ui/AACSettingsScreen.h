@@ -1,6 +1,7 @@
 #pragma once
 
 #include "AACScreenBase.h"
+#include <optional>
 
 class QBoxLayout;
 class AACComboBox;
@@ -30,6 +31,7 @@ protected:
     bool eventFilter(QObject* watched, QEvent* event) override;
     void resizeEvent(QResizeEvent* event) override;
     void showEvent(QShowEvent* event) override;
+    void hideEvent(QHideEvent* event) override;
 
 signals:
     // Dwell or scanning would be turned off, and nobody has said yet that they can do without
@@ -44,6 +46,10 @@ signals:
     void learnSwitchesRequested();
     void stepScanningRequested(); // the same, for one switch or two
     void holdToChooseRequested(); // it is tried first, and turned on if that works
+
+public slots:
+    // They said yes to "Keep this setting?"
+    void resetWasKept();
 
 private slots:
     void onModesChanged(const AACModeFlags& modes);
@@ -66,6 +72,8 @@ private:
     void syncFromManager();
     void applyPreset(const AACModeFlags& modes, const QString& name);
     void useTogether(const AACModeFlags& modes, const QString& words);
+    void showPutBack(bool show);
+    void putSettingsBack();
 
     // The first section is the list, with a key that opens each of the others
     struct Section {
@@ -188,6 +196,10 @@ AACToggle*   m_swapSipPuff = nullptr;
     // NAVIGATION
     //
     AACKeyButton* m_resetButton          = nullptr;
+    AACKeyButton* m_putBackKey           = nullptr; // after Reset, until they leave
+    std::optional<AACModeFlags> m_beforeReset;
+    std::optional<AACModeFlags> m_resetAsked; // before a Reset that "Keep this setting?" asks about
+    bool m_changedSinceReset = false;
     AACKeyButton* m_speechSettingsButton = nullptr;
     AACKeyButton* m_backButton           = nullptr;
     AACKeyButton* m_upButton             = nullptr;

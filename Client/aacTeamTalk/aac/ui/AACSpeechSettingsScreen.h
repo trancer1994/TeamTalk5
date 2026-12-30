@@ -399,8 +399,12 @@ class AACSpeechResetBlock : public QWidget
 public:
     explicit AACSpeechResetBlock(AACAccessibilityManager *aac, QWidget *parent = nullptr);
 
+    void showPutBack(bool show);
+    AACKeyButton *resetKey() const { return m_resetButton; }
+
 signals:
     void resetRequested();
+    void putBackRequested();
 
 private slots:
     void onResetClicked();
@@ -408,6 +412,7 @@ private slots:
 private:
     AACAccessibilityManager *m_aac = nullptr;
     AACKeyButton *m_resetButton = nullptr;
+    AACKeyButton *m_putBackButton = nullptr;
 };
 
 class AACSpeechStatusBlock : public QWidget
@@ -461,6 +466,7 @@ private slots:
     void onSnapshotRequested();
     void onQrRequested();
     void onResetRequested();
+    void onPutBackRequested();
     void onTtsStateChanged(AACSpeechOutput::State state);
 
 private:
@@ -497,6 +503,7 @@ private:
 
     // AACScreenAdapter overrides
     QList<QWidget*> interactiveWidgets() const override;
+    void hideEvent(QHideEvent *event) override;
     QList<QWidget*> primaryWidgets() const override;
     QLayout* rootLayout() const override;
     QString contextualHelp() const override;
@@ -505,6 +512,25 @@ private:
     QVBoxLayout *m_rootLayout = nullptr;
 
     QTimer m_saveTimer;
+
+    // Everything that Reset changes
+    struct Resettable
+    {
+        int preset = 0, rate = 0, pitch = 0, volume = 100;
+        QList<QPair<QString, QString>> pronunciations;
+        QString device, deviceName;
+        AACSpeechConfig::SpeakAsYouTypeMode mode = AACSpeechConfig::SpeakNone;
+        bool fatigue = false;
+        QStringList voiceHistory;
+        bool lockEnabled = false;
+        int lockMinutes = 0;
+        QMap<QString, int> presetUsage, voiceUsage;
+        int rateSum = 0, pitchSum = 0, volumeSum = 0, samples = 0;
+        bool operator==(const Resettable &) const = default;
+    };
+    Resettable resettable() const;
+    std::optional<Resettable> m_beforeReset; // until they leave
+    Resettable m_afterReset;
 
     AACVoiceResolver m_voiceResolver;
     AACPresetEngine  m_presetEngine;

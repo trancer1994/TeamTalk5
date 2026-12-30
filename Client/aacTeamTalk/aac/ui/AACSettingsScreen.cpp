@@ -355,7 +355,7 @@ QString AACSettingsScreen::contextualHelpForElement(const QString& id) const
     for (const Section& section : m_sections)
         if (section.opener && section.opener->objectName() == id)
             return section.help;
-    for (const AACKeyButton* key : {m_presetTouch, m_presetEyeGaze, m_presetSwitch, m_presetCognitiveLow, m_presetSipPuff, m_resetButton})
+    for (const AACKeyButton* key : {m_presetTouch, m_presetEyeGaze, m_presetSwitch, m_presetCognitiveLow, m_presetSipPuff, m_resetButton, m_putBackKey})
         if (key->objectName() == id)
             return key->accessibleDescription();
     return QString();
@@ -914,6 +914,7 @@ m_presetSipPuff = new AACKeyButton(tr("Sip‑and‑Puff"), m_aac, this);
     // ────────────────────────────────────────────────
     //
     m_resetButton          = new AACKeyButton(tr("Reset to defaults"), m_aac, this);
+    m_putBackKey = new AACKeyButton(tr("Put it back"), m_aac, this);
     const auto helpFor = [](AACKeyButton* key, const char* id, const QString& help) {
         key->setObjectName(QLatin1String(id));
         key->setAccessibleDescription(help);
@@ -925,6 +926,7 @@ m_presetSipPuff = new AACKeyButton(tr("Sip‑and‑Puff"), m_aac, this);
     helpFor(m_presetSipPuff, "presetSipPuff", tr("Large targets and the predictive strip on. Dwell and scanning off, so your sip and puff move and choose."));
     helpFor(m_resetButton, "resetToDefaults", tr("Dwell, scanning and most other settings go back to how they started. "
                                                  "High contrast, sounds, speeds and what the app has learned stay."));
+    helpFor(m_putBackKey, "putSettingsBack", tr("Brings back your settings from before the reset."));
     m_speechSettingsButton = new AACKeyButton(tr("Speech settings…"), m_aac, this);
     m_backButton           = new AACKeyButton(tr("Back"), m_aac, this);
 
@@ -973,7 +975,7 @@ m_presetSipPuff = new AACKeyButton(tr("Sip‑and‑Puff"), m_aac, this);
                {m_testButtons.at(0), m_testButtons.at(1), m_testButtons.at(2)});
     addSection(tr("Presets and Reset"), tr("Change several settings at once, or put them back."),
                {m_presetTouch, m_presetEyeGaze, m_presetSwitch, m_presetCognitiveLow, m_presetSipPuff,
-                m_resetButton});
+                m_resetButton, m_putBackKey});
 
     // The list itself: a key for each section, then Speech settings, which has its own screen
     Section& list = m_sections.first();
@@ -993,6 +995,7 @@ m_presetSipPuff = new AACKeyButton(tr("Sip‑and‑Puff"), m_aac, this);
         }
     }
     m_interactive << m_upButton << m_downButton << m_backButton;
+    showPutBack(false);
 
     for (QWidget* control : std::as_const(m_interactive)) {
         if (auto* list = qobject_cast<AACComboBox*>(control))
@@ -1079,6 +1082,8 @@ connect(m_presetSipPuff, &AACKeyButton::keyActivated,
         this, &AACSettingsScreen::applyPresetSipPuff);
 
     connect(m_resetButton, &AACKeyButton::keyActivated, this, &AACSettingsScreen::resetToDefaults);
+
+    connect(m_putBackKey, &AACKeyButton::keyActivated, this, &AACSettingsScreen::putSettingsBack);
 
     connect(m_speechSettingsButton, &AACKeyButton::keyActivated,
             this, &AACSettingsScreen::speechSettingsRequested);
@@ -1185,6 +1190,7 @@ void AACSettingsScreen::syncFromManager()
 
 void AACSettingsScreen::onModesChanged(const AACModeFlags& modes)
 {
+    m_changedSinceReset = true;
     // Showing the settings must not send them back half way through
     QScopedValueRollback<bool> syncing(m_syncing, true);
 
@@ -1291,10 +1297,12 @@ if (!(breaths == before.breaths))
         modes.dwell = false;
     }
 
-    if (AACKeepSettingScreen::losesAccess(before, modes))
+    if (AACKeepSettingScreen::losesAccess(before, modes)) {
+        m_resetAsked.reset();
         emit accessLossRequested(modes, QString());
-    else
+    } else {
         m_aac->setModes(modes);
+    }
 }
 
 // A preset is about how someone presses keys, and how much is on the screen. Everything else is
@@ -1314,6 +1322,7 @@ void AACSettingsScreen::applyPreset(const AACModeFlags& modes, const QString& na
     chosen.predictiveStrip   = modes.predictiveStrip;
     chosen.coreSymbolsFirst  = modes.coreSymbolsFirst;
     chosen.curatedStripDwell = modes.curatedStripDwell;
+    m_resetAsked.reset();
     useTogether(chosen, tr("%1 preset on").arg(name));
 }
 
@@ -1330,6 +1339,57 @@ void AACSettingsScreen::useTogether(const AACModeFlags& modes, const QString& wo
     if (m_aac->speechEngine())
         m_aac->speechEngine()->speakNotification(words);
     emit presetUsed(words);
+}
+
+// It is only in its section while there is something to put back, so it leaves no gap
+void AACSettingsScreen::showPutBack(bool show)
+{
+    Section& section = m_sections.last();
+    if (section.cells.contains(m_putBackKey) == show)
+        return;
+    if (show) {
+        section.cells << m_putBackKey;
+        section.controls << m_putBackKey;
+    } else {
+        section.cells.removeAll(m_putBackKey);
+        section.controls.removeAll(m_putBackKey);
+    }
+    m_putBackKey->setVisible(show && m_section == m_sections.size() - 1);
+    if (isVisible()) {
+        m_aac->layoutEngine()->applyLayout(this);
+        placeMovers();
+        arrange();
+        m_aac->focusManager()->controlsChanged();
+    }
+}
+
+void AACSettingsScreen::hideEvent(QHideEvent* event)
+{
+    if (!event->spontaneous()) {
+        m_beforeReset.reset();
+        showPutBack(false);
+    }
+    AACScreenBase::hideEvent(event);
+}
+
+void AACSettingsScreen::resetWasKept()
+{
+    if (!m_resetAsked)
+        return;
+    m_beforeReset = std::exchange(m_resetAsked, std::nullopt);
+    m_changedSinceReset = false;
+    showPutBack(true);
+}
+
+void AACSettingsScreen::putSettingsBack()
+{
+    if (!m_beforeReset)
+        return;
+    const AACModeFlags before = *std::exchange(m_beforeReset, std::nullopt);
+    m_aac->focusManager()->focusOn(m_resetButton);
+    showPutBack(false);
+    m_resetAsked.reset();
+    useTogether(before, tr("Your settings are back"));
 }
 
 void AACSettingsScreen::resetToDefaults()
@@ -1379,7 +1439,18 @@ void AACSettingsScreen::resetToDefaults()
     // Nor change to another device
     chosen.sipPuffTransport = now.sipPuffTransport;
 
-    useTogether(chosen, tr("Settings are back to the defaults"));
+    // Pressing it twice must not lose what they had
+    const AACModeFlags mine = m_beforeReset && !m_changedSinceReset ? *m_beforeReset : now;
+    const bool asks = AACKeepSettingScreen::losesAccess(now, chosen);
+    if (asks)
+        m_resetAsked = mine;
+    useTogether(chosen, asks ? tr("Settings are back to the defaults")
+                             : tr("Settings are back to the defaults. You can put yours back."));
+    if (!asks) {
+        m_beforeReset = mine;
+        m_changedSinceReset = false;
+        showPutBack(true);
+    }
 }
 
 void AACSettingsScreen::applyPresetTouch()

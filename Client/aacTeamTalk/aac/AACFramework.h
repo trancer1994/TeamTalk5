@@ -850,6 +850,8 @@ public:
     void replayLast();
 
     void deleteEvent(const AACMessageHistoryEvent& ev);
+    // Returns where it is now
+    int putBack(const AACMessageEvent& ev, int at);
     void replayEvent(const AACMessageHistoryEvent& ev);
 
 signals:

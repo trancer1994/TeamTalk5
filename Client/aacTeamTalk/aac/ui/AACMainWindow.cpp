@@ -1712,6 +1712,18 @@ connect(m_aacKeyboardScreen, &AACKeyboardScreen::clearSentenceRequested,
     m_aacMainScreen->onClearSentence();
 });
 
+connect(m_aacKeyboardScreen, &AACKeyboardScreen::undoRequested,
+        this, [this]() {
+    if (m_earcons) m_earcons->activate();
+    if (typeInField([this](AACTextField* field) {
+            const QString words = field->undoInWords();
+            if (!m_aac->modes().fatigueMode || QAccessible::isActive())
+                m_aac->speechEngine()->speakNotification(words);
+        }))
+        return;
+    m_aacMainScreen->onUndo();
+});
+
 connect(m_aacKeyboardScreen, &AACKeyboardScreen::moveCursorLeft,
         this, [this]() {
     if (m_earcons) m_earcons->activate();
@@ -1895,10 +1907,13 @@ connect(m_settingsScreen, &AACSettingsScreen::accessLossRequested, this,
         [this](const AACModeFlags& modes, const QString& preset) {
     const AACModeFlags before = m_aac->modes();
     m_aac->tryModes(modes);
-    openOnTop(new AACKeepSettingScreen(before, preset, m_aac, this));
+    auto* question = new AACKeepSettingScreen(before, preset, m_aac, this);
+    connect(question, &AACKeepSettingScreen::kept, m_settingsScreen, &AACSettingsScreen::resetWasKept);
+    openOnTop(question);
 }, Qt::QueuedConnection);
 connect(m_settingsScreen, &AACSettingsScreen::presetUsed, this, [this](const QString& words) {
-    m_titleBar->showNotice(QStringLiteral("✓"), words, words, true);
+    const QString first = words.section(QLatin1Char('.'), 0, 0);
+    m_titleBar->showNotice(QStringLiteral("✓"), first, first, true);
 });
 
 connect(m_settingsScreen, &AACSettingsScreen::backRequested,

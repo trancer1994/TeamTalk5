@@ -41,6 +41,7 @@ public:
 
 protected:
     void showEvent(QShowEvent* e) override;
+    void hideEvent(QHideEvent* e) override;
 
 private slots:
     void onHistoryChanged();
@@ -51,6 +52,7 @@ private:
     void removeItem(int at);
     void showEarlier();
     void deleteMessage(AACMessageHistoryItem* item);
+    void putMessageBack();
     void tell(const QString& text);
 
     // So many messages at a time. The rest are one key away, however long the history is.
@@ -62,6 +64,9 @@ private:
     QLabel* m_empty = nullptr;
     AACKeyButton* m_earlier = nullptr;
     AACKeyButton* m_back = nullptr;
+    AACKeyButton* m_putBackKey = nullptr; // only there after a message was deleted
+    AACMessageEvent m_deleted;
+    int m_deletedFrom = -1; // its place in the history
     QVBoxLayout* m_listLayout = nullptr;
 
     QList<AACMessageHistoryItem*> m_items;

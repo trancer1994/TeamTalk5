@@ -101,6 +101,7 @@ public slots:
     void onClear();
     void onDeleteWord();
     void onClearSentence();
+    void onUndo();
     void onMoveCursorLeft();
     void onMoveCursorRight();
     void onMoveCursorWordLeft();
@@ -119,6 +120,7 @@ private:
     void showRecipient();
     static QString nameFor(const AACMessage& msg);
     QList<AACMessage> m_keptMessages;
+    AACMessage m_keptShown; // the last of them that went back in the box
     // Who the message in the box is for. Without a name, it is for the channel.
     int m_toUserId = 0;
     QString m_toUsername;

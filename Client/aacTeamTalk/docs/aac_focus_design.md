@@ -151,7 +151,14 @@ How a setting is confirmed, from the project conversation (5 July 2026):
 
 Built: holding works with the mouse, touch, Enter and Space, and dwell confirms. A normal press on a dangerous or very dangerous setting asks for the "are you sure?" question (`dialogRequested`). Nothing shows that question yet, so for now the app says "Not changed" and why.
 
-Still to do: show the question, build the scanning confirmation, and decide which settings are dangerous. No setting is marked as dangerous in the code.
+No setting is marked as dangerous, and the app asks no "are you sure?" questions. Putting things back is used instead (project owner, 30 December 2026). The code for the questions stays. They would mean more presses each time for people with switches, dwell or sip and puff.
+
+### Undo and putting back
+
+- **Undo** on the AAC keyboard is on the page with Clear, Delete word and Clear sentence, right after Clear, where it takes the least room (project owner, 30 December 2026). When it saves a screenful or makes the keys taller, the words on that page are on fewer lines, each with the room it needs, instead of being in equal columns. None is narrower than its full size. It does the same as Control+Z in the box being written in, and says what is different. In a password box there is nothing to undo.
+- Undo never goes back past the last message sent, or past changing who the message is for, so nothing is sent twice or to somebody else by mistake.
+- **Put it back** is only there after something was deleted or reset, and goes when the person leaves the screen: removed servers, a deleted message in the history, all bookmarks ("Put them back"), and Reset in AAC settings and in Speech settings. Only the last deleted message can be put back. A second Reset straight after the first keeps what was there before the first.
+- If Reset would take away dwell or scanning, "Keep this setting?" comes first. If the person keeps it, "Put it back" is there too.
 
 ### Sliders and drop-down lists
 

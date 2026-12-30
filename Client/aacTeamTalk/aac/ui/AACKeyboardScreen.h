@@ -82,6 +82,7 @@ signals:
     void clearRequested();
     void deleteWordRequested();
     void clearSentenceRequested();
+    void undoRequested();
 
     void doneRequested();
     void readBackRequested(); // while writing a password
@@ -119,6 +120,7 @@ protected:
         QVector<Line> keys;
         QVector<QVector<int>> spans; // how many columns each key takes
         int columns = 1;
+        int symbolsEach = 0; // on a line, when words have just the room they need, in columns of one pixel
         int gap = 4;
         int margin = 4;
         int keyHeight = 60;
