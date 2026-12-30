@@ -201,7 +201,8 @@ int sipPuffSensitivity = 5;     // 1–10
 
 int sipPuffHoldBehaviour = 0;   // 0=none, 1=sip-hold stop, 2=puff-hold cancel
 int dualSwitchAssignment = 0;   // 0=Next=1, Activate=2; 1=Next=2, Activate=1
-// The keys that a switch box sends, as Qt::Key. 0 until they are learned.
+// What a switch box sends: a Qt::Key, or a click from AACInputController::switchFor.
+// 0 until they are learned.
 int moveSwitchKey = 0;
 int chooseSwitchKey = 0;
 

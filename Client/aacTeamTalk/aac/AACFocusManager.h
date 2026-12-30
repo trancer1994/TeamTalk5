@@ -94,6 +94,8 @@ public:
 
     // Switch boxes type keys. This takes the ones that are switches, before anything else does.
     std::function<bool(QKeyEvent*)> switchHandler;
+    // Some send mouse clicks instead. This sees everything the mouse does, before any control does.
+    std::function<bool(QEvent*)> clickHandler;
 
     // Lets the current screen take typed text before it is used for moving.
     std::function<bool(QKeyEvent*)> textHandler;

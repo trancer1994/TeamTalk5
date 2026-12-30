@@ -17,7 +17,9 @@ class AACScreenAdapter;
 struct AACModeFlags;
 class AACKeyButton;
 class AACSLPOverlay;
+class QEvent;
 class QKeyEvent;
+class QMouseEvent;
 class QWidget;
 class QGridLayout;
 class QHBoxLayout;
@@ -131,8 +133,16 @@ public:
     void handleCancel();        // the same as Escape
     void handleEmergencyStop(); // stops dwell, scanning and speech
     bool isScanningByItself() const { return m_scanStepTimer.isActive(); }
-    // Gives every key to a screen that learns which ones are switches. Null for none.
-    void learnSwitches(QObject* screen, const std::function<bool(QKeyEvent*)>& take);
+    // Gives every key, and every click that can be a switch, to a screen that learns which ones
+    // are switches. Null for none.
+    void learnSwitches(QObject* screen, const std::function<bool(QKeyEvent*)>& take,
+                       const std::function<void(int clickSwitch)>& takeClick = {});
+    // The number that stands for a mouse button in moveSwitchKey and chooseSwitchKey
+    static int switchFor(Qt::MouseButton button) { return ClickSwitch | int(button); }
+    // People move a mouse before they click, and a switch box does not. Never true for touch.
+    bool canBeSwitch(const QMouseEvent* click) const;
+    // While setup says that it is about to move, a click that can be a switch does nothing
+    void ignoreSwitchClicks(bool on) { m_ignoreSwitchClicks = on; }
     // Scanning for somebody who has not chosen how to use the app yet, see AACSetupHelp
     void moveInSetup(bool on);
 
@@ -175,8 +185,26 @@ private:
     QPointer<QObject> m_sipPuffScreen;
     std::function<bool(bool puff)> m_takeSipPuff;
     bool takeSwitchKey(QKeyEvent* event);
+    void useLearnedSwitch(int key);
     QPointer<QObject> m_learningScreen;
     std::function<bool(QKeyEvent*)> m_learnKey;
+    std::function<void(int)> m_learnClick;
+
+    static constexpr int ClickSwitch = 0x40000000; // no Qt::Key has this
+    static constexpr int PointerStillMs = 3000;
+    static constexpr int PointerShakePx = 4; // a mouse that lies still can still report this
+    bool takeMouse(QEvent* event);
+    bool takeClick(const QMouseEvent* click);
+    bool clicksAreSwitches() const;
+    void keepPointerInside();
+    void pointerIsAt(const QPoint& place);
+    QPoint m_pointerAt;
+    bool m_pointerMoved = false;
+    QElapsedTimer m_sinceMoved;
+    Qt::MouseButtons m_takenButtons; // pressed as switches, and not let go yet
+    bool m_tookLastClick = false;
+    bool m_ignoreSwitchClicks = false;
+    bool m_clicksWereSwitches = false;
     QPointer<QWidget> m_typingByHand; // a text box where somebody types on a real keyboard
     QElapsedTimer m_sinceTyped;
     static constexpr int TypingByHandMs = 30000; // then the switches work there again

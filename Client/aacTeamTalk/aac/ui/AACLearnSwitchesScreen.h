@@ -8,7 +8,8 @@
 class AACKeyButton;
 class QLabel;
 
-// A switch box types keys, so the app has to be told which ones are switches. The person presses
+// A switch box types keys or clicks a mouse button, so the app has to be told which ones are
+// switches. A click only counts when nobody has just moved the pointer. The person presses
 // the switch that moves, and then the one that chooses. Until then a key does nothing else here,
 // apart from Escape. It ends by itself when no switch is pressed, so nobody is left here.
 class AACLearnSwitchesScreen : public AACScreenBase
@@ -36,6 +37,7 @@ protected:
 
 private:
     bool take(QKeyEvent* event);
+    void takeClick(int clickSwitch);
     void takeSwitch(int key);
     void tick();
     void showStep();

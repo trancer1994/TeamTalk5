@@ -6,6 +6,7 @@
 #include <QApplication>
 #include <QCursor>
 #include <QKeyEvent>
+#include <QMouseEvent>
 
 AACSetupHelp::AACSetupHelp(AACAccessibilityManager* aac, QObject* parent)
     : QObject(parent)
@@ -44,6 +45,7 @@ void AACSetupHelp::check()
 void AACSetupHelp::waitAgain()
 {
     m_state = State::Waiting;
+    m_aac->inputController()->ignoreSwitchClicks(false);
     m_aac->inputController()->moveInSetup(false);
     if (m_look.isActive())
         m_timer.start(m_waitMs);
@@ -54,6 +56,7 @@ void AACSetupHelp::goOn()
     if (m_state == State::Telling) {
         m_state = State::Moving;
         m_rounds = 0;
+        m_aac->inputController()->ignoreSwitchClicks(false);
         m_aac->inputController()->moveInSetup(true);
         return;
     }
@@ -64,6 +67,7 @@ void AACSetupHelp::goOn()
         return;
     }
     m_state = State::Telling;
+    m_aac->inputController()->ignoreSwitchClicks(true);
     m_timer.start(TellMs);
     emit started();
     if (m_aac->speechEngine())
@@ -118,6 +122,14 @@ bool AACSetupHelp::eventFilter(QObject* object, QEvent* event)
         break;
     }
     case QEvent::MouseButtonPress:
+        if (!object->isWindowType())
+            break;
+        // It can be a switch that sends clicks, and the input controller uses it once the app moves
+        if (m_aac->inputController()->canBeSwitch(static_cast<QMouseEvent*>(event)))
+            onPress();
+        else
+            onOtherUse();
+        break;
     case QEvent::TouchBegin:
     case QEvent::TabletPress:
     case QEvent::Wheel:

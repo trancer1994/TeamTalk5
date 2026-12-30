@@ -539,7 +539,7 @@ if (m_aac->registry()) {
 dualRow->addWidget(m_dualSwitchAssign);
 accessBlock->addLayout(dualRow);
 
-// For switch boxes that type keys
+// For switch boxes that type keys or click a mouse button
 accessBlock->addSpacing(4);
 m_learnSwitches = new AACKeyButton(tr("Set up switches"), m_aac, this);
 const QString learnHelp = tr("Press your switches, so the app knows which ones they are. They work while scanning is on.");

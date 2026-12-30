@@ -10,7 +10,9 @@
 #include <QAccessible>
 #include <QApplication>
 #include <QCursor>
+#include <QContextMenuEvent>
 #include <QKeyEvent>
+#include <QMouseEvent>
 #include <QThread>
 #include <QGridLayout>
 #include <QHBoxLayout>
@@ -43,6 +45,12 @@ AACInputController::AACInputController(AACAccessibilityManager* accessibility,
     // If something else moves AACFocus, a dwell that was running must not press the new control
     if (focus()) {
         focus()->switchHandler = [this](QKeyEvent* event) { return takeSwitchKey(event); };
+        focus()->clickHandler = [this](QEvent* event) { return takeMouse(event); };
+        m_pointerAt = QCursor::pos();
+        connect(qApp, &QGuiApplication::applicationStateChanged, this, [this](Qt::ApplicationState state) {
+            if (state == Qt::ApplicationActive)
+                QTimer::singleShot(0, this, &AACInputController::keepPointerInside);
+        });
         connect(focus(), &AACFocusManager::focusChanged, this, [this](QWidget* control) {
             if (control != m_typingByHand)
                 m_typingByHand = nullptr;
@@ -755,6 +763,10 @@ void AACInputController::followModes()
     const bool byItself = (m.scanning && !m.stepScanning) || m_movingInSetup;
     if (byItself != (m_core.scanMode != ScanOff))
         setScanMode(byItself ? ScanLinear : ScanOff);
+
+    const bool before = std::exchange(m_clicksWereSwitches, clicksAreSwitches());
+    if (m_clicksWereSwitches && !before)
+        keepPointerInside();
 }
 
 void AACInputController::moveInSetup(bool on)
@@ -1300,10 +1312,15 @@ bool AACInputController::screenTakes(bool puff)
     return true;
 }
 
-void AACInputController::learnSwitches(QObject* screen, const std::function<bool(QKeyEvent*)>& take)
+void AACInputController::learnSwitches(QObject* screen, const std::function<bool(QKeyEvent*)>& take,
+                                       const std::function<void(int)>& takeClick)
 {
     m_learningScreen = screen;
     m_learnKey = take;
+    m_learnClick = takeClick;
+    // Somebody may have clicked to get here, and the next click can already be the switch
+    if (screen)
+        m_pointerMoved = false;
 }
 
 // The keys that a switch box sends, once they are learned. They are ordinary keys when nobody is
@@ -1335,12 +1352,119 @@ bool AACInputController::takeSwitchKey(QKeyEvent* event)
     if (event->isAutoRepeat()) // holding a switch is one press
         return true;
 
+    useLearnedSwitch(key);
+    return true;
+}
+
+void AACInputController::useLearnedSwitch(int key)
+{
+    const AACModeFlags m = modes();
     emit switchUsed();
-    if (moves && m.stepScanning)
+    if (key == m.moveSwitchKey && m.stepScanning)
         handleNext();
     else
         handleActivate(); // when it moves by itself, either switch chooses
+}
+
+//
+// SWITCHES THAT SEND MOUSE CLICKS
+//
+// A click from a pointer that has been still is the switch, and does not press what is under the
+// pointer. Any other click is somebody with a mouse.
+//
+
+void AACInputController::pointerIsAt(const QPoint& place)
+{
+    if ((place - m_pointerAt).manhattanLength() <= PointerShakePx)
+        return;
+    m_pointerAt = place;
+    m_pointerMoved = true;
+    m_sinceMoved.start();
+}
+
+bool AACInputController::canBeSwitch(const QMouseEvent* click) const
+{
+    if (click->deviceType() != QInputDevice::DeviceType::Mouse
+        && click->deviceType() != QInputDevice::DeviceType::TouchPad)
+        return false;
+    if (click->modifiers() & ~Qt::KeyboardModifiers(Qt::KeypadModifier))
+        return false;
+    if ((click->globalPosition().toPoint() - m_pointerAt).manhattanLength() > PointerShakePx)
+        return false; // it has only just come here
+    return !m_pointerMoved || m_sinceMoved.elapsed() >= PointerStillMs;
+}
+
+// Is a click one of the learned switches, and does somebody scan?
+bool AACInputController::clicksAreSwitches() const
+{
+    const AACModeFlags m = modes();
+    return (m.scanning || m.stepScanning) && ((m.moveSwitchKey | m.chooseSwitchKey) & ClickSwitch);
+}
+
+// True when it goes no further
+bool AACInputController::takeMouse(QEvent* event)
+{
+    switch (event->type()) {
+    case QEvent::MouseMove:
+        pointerIsAt(static_cast<QMouseEvent*>(event)->globalPosition().toPoint());
+        return false;
+    case QEvent::MouseButtonPress: {
+        const auto* click = static_cast<QMouseEvent*>(event);
+        const bool isSwitch = canBeSwitch(click);
+        pointerIsAt(click->globalPosition().toPoint());
+        m_tookLastClick = isSwitch && takeClick(click);
+        m_takenButtons.setFlag(click->button(), m_tookLastClick);
+        return m_tookLastClick;
+    }
+    case QEvent::MouseButtonDblClick: // comes as well as the second press
+        return m_takenButtons.testFlag(static_cast<QMouseEvent*>(event)->button());
+    case QEvent::MouseButtonRelease: {
+        const Qt::MouseButton button = static_cast<QMouseEvent*>(event)->button();
+        const bool taken = m_takenButtons.testFlag(button);
+        m_takenButtons.setFlag(button, false);
+        return taken;
+    }
+    case QEvent::ContextMenu:
+        return m_tookLastClick && static_cast<QContextMenuEvent*>(event)->reason() == QContextMenuEvent::Mouse;
+    default:
+        return false;
+    }
+}
+
+bool AACInputController::takeClick(const QMouseEvent* click)
+{
+    const int key = switchFor(click->button());
+    if (m_learningScreen && m_learnClick) {
+        const auto take = m_learnClick; // it may close the screen
+        take(key);
+        return true;
+    }
+    if (m_ignoreSwitchClicks)
+        return true;
+    if (m_movingInSetup) { // any switch chooses, and it is learned later
+        emit switchUsed();
+        handleActivate();
+        return true;
+    }
+    const AACModeFlags m = modes();
+    if (!clicksAreSwitches() || (key != m.moveSwitchKey && key != m.chooseSwitchKey))
+        return false;
+    useLearnedSwitch(key);
     return true;
+}
+
+// Windows gives a click to whatever is under the pointer, which can be another program or the
+// button that closes this one. The edge of the window has nothing on it to press by mistake.
+void AACInputController::keepPointerInside()
+{
+    QWidget* window = QApplication::activeWindow();
+    if (!clicksAreSwitches() || !window || QGuiApplication::applicationState() != Qt::ApplicationActive)
+        return;
+    if (window->rect().contains(window->mapFromGlobal(QCursor::pos())))
+        return;
+    QCursor::setPos(window->mapToGlobal(QPoint(2, window->height() / 2)));
+    m_pointerAt = QCursor::pos(); // nobody moved it, so the next click can be the switch
+    m_pointerMoved = false;
 }
 
 // False when nobody is scanning, so that the sip and puff choice decides

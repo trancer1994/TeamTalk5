@@ -44,7 +44,7 @@ AACLearnSwitchesScreen::AACLearnSwitchesScreen(bool oneSwitch, AACAccessibilityM
 
 QString AACLearnSwitchesScreen::contextualHelp() const
 {
-    return tr("This finds out which keys your switch box sends. %1 "
+    return tr("This finds out which keys or mouse clicks your switch box sends. %1 "
               "Press Escape, or wait, and nothing changes.").arg(question());
 }
 
@@ -59,7 +59,8 @@ void AACLearnSwitchesScreen::showEvent(QShowEvent* event)
     m_left = Seconds;
     showStep();
     m_sinceAsked.start();
-    m_aac->inputController()->learnSwitches(this, [this](QKeyEvent* key) { return take(key); });
+    m_aac->inputController()->learnSwitches(this, [this](QKeyEvent* key) { return take(key); },
+                                             [this](int clickSwitch) { takeClick(clickSwitch); });
     m_aac->inputController()->letTakeSipAndPuff(this, [this](bool) {
         close();
         emit alreadyWorks();
@@ -129,6 +130,12 @@ bool AACLearnSwitchesScreen::take(QKeyEvent* event)
     }
     takeSwitch(key);
     return true;
+}
+
+void AACLearnSwitchesScreen::takeClick(int clickSwitch)
+{
+    if (m_sinceAsked.elapsed() >= kBounceMs)
+        takeSwitch(clickSwitch);
 }
 
 void AACLearnSwitchesScreen::takeSwitch(int key)
