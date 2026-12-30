@@ -49,9 +49,17 @@ ConnectScreen::ConnectScreen(AACAccessibilityManager* aac, QWidget* parent)
     m_linkPart = addField(tr("TeamTalk link"), m_linkEdit);
     // Links are nearly always copied from somewhere, and are long to type
     m_pasteBtn = new AACKeyButton(tr("Paste link"), aac, this);
-    column->addWidget(m_pasteBtn);
     m_hostPart = addField(tr("Server address"), m_hostEdit);
     m_portPart = addField(tr("Port"), m_portEdit);
+    // Beside each other where there is room to write in both, so fewer screenfuls are needed
+    constexpr int roomToWrite = 270;
+    m_area->setShortSpacing(12);
+    const auto beside = [&](QWidget* first, QWidget* second) {
+        for (QWidget* part : {first, second})
+            part->raise(); // AACFocus goes in the order they are stacked
+        return m_area->addRow({first, second}, -1, roomToWrite);
+    };
+    beside(m_hostPart, m_portPart)->setStretch(0, 2); // addresses are long
     m_portEdit->setInputMethodHints(Qt::ImhDigitsOnly); // the keyboards open on numbers
     m_loginLabel = addLabel();
     m_loginLabel->hide();
@@ -66,14 +74,18 @@ ConnectScreen::ConnectScreen(AACAccessibilityManager* aac, QWidget* parent)
     column->addWidget(m_changeLoginBtn);
     m_changeLoginBtn->hide();
     m_userPart = addField(tr("Username"), m_userEdit);
-    m_passPart = addField(tr("Password"), m_passEdit, true);
-    m_loginBtn = new AACKeyButton(tr("Add a username and password"), aac, this);
-    column->addWidget(m_loginBtn);
+    m_passPart = addField(tr("Password"), m_passEdit);
+    m_passEdit->setHidesText(true);
+    // Before the password, so they find it before they type
+    m_sayPassword = new AACPasswordToggle(m_passEdit, aac, this);
+    beside(m_userPart, m_sayPassword);
     // Lists, links and join codes say this themselves. It is for an address that was typed.
     m_encrypted = new AACToggle(aac, this);
     m_encrypted->setObjectName("encryptedToggle");
     m_encrypted->setText(tr("Encrypted server"));
-    column->addWidget(m_encrypted);
+    beside(m_passPart, m_encrypted);
+    m_loginBtn = new AACKeyButton(tr("Add a username and password"), aac, this);
+    column->addWidget(m_loginBtn);
 
     // What went wrong, next to the buttons that try again
     m_tryAgainPart = new QWidget(this);
@@ -93,12 +105,12 @@ ConnectScreen::ConnectScreen(AACAccessibilityManager* aac, QWidget* parent)
     m_backBtn->setDeepWell(true);
     auto* tryAgainKeys = new QBoxLayout(QBoxLayout::LeftToRight);
     tryAgainKeys->setSpacing(column->spacing());
+    tryAgainKeys->addWidget(m_pasteBtn, 1); // beside Open link, so a sideways phone needs fewer screenfuls
     tryAgainKeys->addWidget(m_connectBtn, 1);
     tryAgainKeys->addWidget(m_reconnectBtn, 1);
     tryAgain->addLayout(tryAgainKeys);
     m_area->arrangeRow(tryAgainKeys);
-    column->addWidget(m_manualBtn);
-    m_area->addRow({makeMoreKey(), m_backBtn});
+    m_area->addRow({m_manualBtn, makeMoreKey(), m_backBtn});
     column->addStretch();
 
     // Reconnect overlay
@@ -186,7 +198,7 @@ ConnectScreen::ConnectScreen(AACAccessibilityManager* aac, QWidget* parent)
 }
 
 // The name and its box stay together when the screen is split into screenfuls
-QWidget* ConnectScreen::addField(const QString& name, AACTextField*& field, bool password)
+QWidget* ConnectScreen::addField(const QString& name, AACTextField*& field)
 {
     auto* part = new QWidget(this);
     auto* grid = new QGridLayout(part);
@@ -194,14 +206,8 @@ QWidget* ConnectScreen::addField(const QString& name, AACTextField*& field, bool
     grid->setSpacing(4);
     field = new AACTextField(m_aac, part);
     field->setAccessibleName(name);
-    if (password) { // first, so they find it before they type
-        field->setHidesText(true);
-        m_sayPassword = new AACPasswordToggle(field, m_aac, part);
-        field->raise(); // AACFocus goes in the order they are stacked
-        grid->addWidget(m_sayPassword, 0, 0);
-    }
-    grid->addWidget(new QLabel(name, part), 1, 0);
-    grid->addWidget(field, 2, 0);
+    grid->addWidget(new QLabel(name, part), 0, 0);
+    grid->addWidget(field, 1, 0);
     m_area->column()->addWidget(part);
     return part;
 }
@@ -314,8 +320,7 @@ void ConnectScreen::showMode(ConnectMode mode)
     m_portPart->setVisible(details);
     m_hostEdit->setReadOnly(mode == ConnectMode::MetadataDriven);
     m_portEdit->setReadOnly(mode == ConnectMode::MetadataDriven);
-    m_userPart->setVisible(details);
-    m_passPart->setVisible(details);
+    showLoginBoxes(details);
     m_loginBtn->hide();
     m_encrypted->setVisible(mode == ConnectMode::Manual);
 
@@ -611,8 +616,7 @@ void ConnectScreen::showLogins()
             m_loginKeys << key;
         }
         // Connect comes back when they have chosen
-        m_userPart->hide();
-        m_passPart->hide();
+        showLoginBoxes(false);
         m_loginBtn->hide();
         m_connectBtn->hide();
         m_reconnectBtn->hide();
@@ -679,10 +683,15 @@ bool ConnectScreen::isStaying() const
 }
 
 // Most servers let people in without these, so they are only there when they are wanted
+void ConnectScreen::showLoginBoxes(bool show)
+{
+    for (QWidget* part : QList<QWidget*>{m_userPart, m_sayPassword, m_passPart})
+        part->setVisible(show);
+}
+
 void ConnectScreen::showLogin(bool show)
 {
-    m_userPart->setVisible(show);
-    m_passPart->setVisible(show);
+    showLoginBoxes(show);
     m_loginBtn->setVisible(!show);
     if (m_aac)
         m_aac->focusManager()->controlsChanged();
@@ -787,7 +796,7 @@ void ConnectScreen::showReconnectSpinner()
     m_reconnectOverlay->raise();
     configureForReconnect(); // says which server
     // Only Back can be used, so on a small display it must not be on another screenful
-    for (QWidget* part : QList<QWidget*>{m_hostPart, m_portPart, m_userPart, m_passPart, m_loginBtn, m_encrypted,
+    for (QWidget* part : QList<QWidget*>{m_hostPart, m_portPart, m_userPart, m_sayPassword, m_passPart, m_loginBtn, m_encrypted,
                                          m_loginLabel, m_loginChoices, m_changeLoginBtn, m_connectBtn, m_reconnectBtn, m_manualBtn})
         setWanted(part, false);
     updateExtras();
@@ -846,7 +855,8 @@ void ConnectScreen::setErrorMessage(const QString& message, bool alreadySaid)
     m_errorLabel->setText(message);
     m_errorLabel->setVisible(!message.isEmpty());
     // The one who tries again also sees why, on every size of display
-    m_tryAgainPart->setProperty("aacTogether", !message.isEmpty()); // see AACPagedArea
+    // See AACPagedArea. With a link there are more keys, and on a phone they may not all fit with it.
+    m_tryAgainPart->setProperty("aacTogether", !message.isEmpty() && m_mode != ConnectMode::DeepLinkEntry);
     if (!message.isEmpty() && !alreadySaid)
         tell(message);
 }

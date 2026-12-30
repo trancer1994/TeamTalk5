@@ -14,6 +14,8 @@
 #include <QVBoxLayout>
 #include <QWheelEvent>
 
+#include <utility>
+
 AACPagedArea::AACPagedArea(AACAccessibilityManager* aac, QWidget* parent)
     : QWidget(parent)
     , m_aac(aac)
@@ -49,7 +51,7 @@ QVBoxLayout* AACPagedArea::fill(AACScreenBase* screen, AACAccessibilityManager* 
     return area->column();
 }
 
-QBoxLayout* AACPagedArea::addRow(const QList<QWidget*>& controls, int at)
+QBoxLayout* AACPagedArea::addRow(const QList<QWidget*>& controls, int at, int roomEach)
 {
     auto* row = new QBoxLayout(QBoxLayout::LeftToRight);
     row->setContentsMargins(0, 0, 0, 0);
@@ -57,12 +59,13 @@ QBoxLayout* AACPagedArea::addRow(const QList<QWidget*>& controls, int at)
     for (QWidget* control : controls)
         row->addWidget(control, 1);
     m_column->insertLayout(at, row);
-    arrangeRow(row);
+    arrangeRow(row, roomEach);
     return row;
 }
 
-void AACPagedArea::arrangeRow(QBoxLayout* row)
+void AACPagedArea::arrangeRow(QBoxLayout* row, int roomEach)
 {
+    row->setProperty("aacRoomEach", roomEach);
     m_rows.removeIf([](const QPointer<QBoxLayout>& old) { return old.isNull(); });
     m_rows << row;
 }
@@ -106,6 +109,22 @@ void AACPagedArea::putWordsBeside(bool beside)
     for (int i = 0; i < keys; ++i)
         m_wordKeys->setStretch(i, below ? 0 : 1);
     m_wordKeys->setStretch(keys, below ? 1 : 0);
+}
+
+// Large targets sets the spacing again whenever a screen opens
+void AACPagedArea::useShortSpacing()
+{
+    if (!m_shortSpacing)
+        return;
+    const int now = m_column->spacing();
+    if (height() < KeyHeight * 6) {
+        if (now > m_shortSpacing) {
+            m_fullSpacing = now;
+            m_column->setSpacing(m_shortSpacing);
+        }
+    } else if (m_fullSpacing && now == m_shortSpacing) {
+        m_column->setSpacing(std::exchange(m_fullSpacing, 0));
+    }
 }
 
 int AACPagedArea::heightOfPage() const
@@ -215,6 +234,8 @@ void AACPagedArea::arrange()
         return;
     QScopedValueRollback<bool> arranging(m_arranging, true);
 
+    useShortSpacing();
+
     // Long words go onto more lines, never off the side of the display
     const QMargins margins = m_column->contentsMargins();
     const int room = width() - margins.left() - margins.right();
@@ -227,13 +248,14 @@ void AACPagedArea::arrange()
     for (const auto& row : std::as_const(m_rows)) {
         if (!row)
             continue;
-        int widest = 0;
+        const int roomEach = row->property("aacRoomEach").toInt();
+        int widest = roomEach;
         int shown = 0;
         for (int i = 0; i < row->count(); ++i) {
             QWidget* control = row->itemAt(i)->widget();
             if (!control || control->isHidden())
                 continue;
-            widest = qMax(widest, control->sizeHint().width());
+            widest = qMax(widest, (roomEach ? control->minimumSizeHint() : control->sizeHint()).width());
             ++shown;
         }
         const bool narrow = widest * shown + row->spacing() * (shown - 1) > room;

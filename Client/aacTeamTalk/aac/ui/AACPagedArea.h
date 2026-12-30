@@ -27,9 +27,11 @@ public:
 
     QVBoxLayout* column() const { return m_column; }
     // Controls beside each other, or below each other when the display is too narrow
-    QBoxLayout* addRow(const QList<QWidget*>& controls, int at = -1);
-    // The same for a row that is inside something else in the column, such as a message
-    void arrangeRow(QBoxLayout* row);
+    QBoxLayout* addRow(const QList<QWidget*>& controls, int at = -1, int roomEach = 0);
+    // The same for a row that is inside something else in the column, such as a message.
+    // With roomEach they are beside each other when each has that much room, and long words go
+    // onto more lines. Without it, only when all their words fit on one line.
+    void arrangeRow(QBoxLayout* row, int roomEach = 0);
     // Words with their keys below them, beside each other. On a wide, short display where that
     // does not fit, the words go beside the keys, so that both can be seen at once.
     void addWordsAndKeys(const QList<QWidget*>& words, const QList<AACKeyButton*>& keys);
@@ -47,6 +49,9 @@ public:
     void showPart(int part);
     // For a screen to read. AACFocus goes to Down, if there is more than fits.
     void startAtTop();
+    // On a very short display, such as a phone on its side, the controls are no further apart
+    // than this. It never makes a control smaller.
+    void setShortSpacing(int spacing) { m_shortSpacing = spacing; }
     // How tall one control can be and still be seen whole when Up and Down are there
     int roomForOne() const;
     // How tall Up and Down are, when they are there
@@ -73,6 +78,9 @@ private:
     AACKeyButton* m_up = nullptr;
     AACKeyButton* m_down = nullptr;
     QVector<QPointer<QBoxLayout>> m_rows;
+    void useShortSpacing();
+    int m_shortSpacing = 0;
+    int m_fullSpacing = 0; // what it was, for when the display is taller again
     void putWordsBeside(bool beside);
     int heightOfPage() const;
     QBoxLayout* m_wordsAndKeys = nullptr;

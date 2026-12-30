@@ -107,7 +107,7 @@ signals:
     void deepLinkEntered(const QString& link);
 
 private:
-    QWidget* addField(const QString& name, AACTextField*& field, bool password = false);
+    QWidget* addField(const QString& name, AACTextField*& field);
     void showMode(ConnectMode mode);
     void fillLastServer();
     void showHeading();
@@ -174,6 +174,7 @@ private:
     AACKeyButton* m_changeLoginBtn = nullptr;
     QWidget* m_userPart = nullptr;
     QWidget* m_passPart = nullptr;
+    void showLoginBoxes(bool show);
     AACTextField* m_codeEdit = nullptr;
     AACTextField* m_linkEdit = nullptr;
     AACTextField* m_hostEdit = nullptr;
