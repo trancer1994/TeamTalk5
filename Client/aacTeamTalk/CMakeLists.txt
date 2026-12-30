@@ -111,6 +111,8 @@ set (AAC_SOURCES
   aac/models/AACMessage.h
   aac/models/serverinfo.h
   aac/models/serverroute.h
+  aac/services/AACLinkReceiver.cpp
+  aac/services/AACLinkReceiver.h
   aac/services/serverservice.cpp
   aac/services/serverservice.h
   aac/services/discovery/aac_server_discovery.cpp
@@ -313,7 +315,8 @@ elseif (APPLE)
   target_link_libraries (${AAC_TARGET} PRIVATE "-framework AppKit")
   set_target_properties (${AAC_TARGET} PROPERTIES
     MACOSX_BUNDLE TRUE
-    # Says why the app needs the camera, the microphone, Bluetooth and the network
+    # Says why the app needs the camera, the microphone, Bluetooth and the network, and that it
+    # opens TeamTalk links
     MACOSX_BUNDLE_INFO_PLIST ${CMAKE_CURRENT_SOURCE_DIR}/apple/Info.plist.in
     MACOSX_BUNDLE_BUNDLE_NAME TeamTalk
     MACOSX_BUNDLE_BUNDLE_VERSION ${PROJECT_VERSION}

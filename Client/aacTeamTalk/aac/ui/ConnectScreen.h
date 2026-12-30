@@ -8,6 +8,7 @@ struct ConnectDetails {
     QString username;
     QString password;
     ServerRoute route;
+    ServerChannel channel; // from a link or code
 };
 
 enum class ConnectMode {
@@ -52,7 +53,12 @@ public:
     void configureForMetadata(const QString& serverName, const QString& host,
                               const QString& port, bool accountBased,
                               const QString& username = QString(), const QString& password = QString(),
-                              const ServerRoute& route = ServerRoute());
+                              const ServerRoute& route = ServerRoute(),
+                              const ServerChannel& channel = ServerChannel());
+    // The channel they are in now, which connecting takes them out of. Empty if there is none.
+    void setCurrentChannel(const QString& name);
+    // Once they are on the server. The password of the channel is not kept either.
+    void forgetChannel();
 
     // Shows and says the last server that let them in. False if there has not been one yet.
     bool configureForReconnect();
@@ -91,9 +97,14 @@ private:
     void placeOverlay();
     void showServer(const QString& name, const QString& host, const QString& port, bool accountBased,
                     const QString& username = QString(), const QString& password = QString(),
-                    const ServerRoute& route = ServerRoute());
-    void setRoute(const ServerRoute& route);
+                    const ServerRoute& route = ServerRoute(),
+                    const ServerChannel& channel = ServerChannel());
+    void setRoute(const ServerRoute& route, const ServerChannel& channel = ServerChannel());
     ServerRoute route() const;
+    ServerChannel channel() const;
+    bool isRouteAddress() const;
+    QString channelName() const; // empty if no channel is joined
+    void showChannel();
     void showLogin(bool show);
     void go();
     void focusOn(QWidget* control);
@@ -109,11 +120,15 @@ private:
     // What came with the address and port that were filled in. If the person changes those,
     // it is another server, and only what m_encrypted shows is still used.
     ServerRoute m_route;
+    ServerChannel m_channel;
     QString m_routeHost;
     QString m_routePort;
 
     AACPagedArea* m_area = nullptr;
     QLabel* m_heading = nullptr;
+    QLabel* m_channelLabel = nullptr; // the channel that comes after connecting
+    QLabel* m_leavingLabel = nullptr; // the channel they are in
+    QString m_currentChannel;
 
     QWidget* m_codePart = nullptr;
     QWidget* m_linkPart = nullptr;

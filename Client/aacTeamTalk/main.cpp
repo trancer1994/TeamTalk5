@@ -25,6 +25,7 @@
 #include "aac/backend/AACTeamTalk.h"
 #include "aac/backend/BackendAdapter.h"
 #include "aac/services/discovery/aac_server_discovery.h"
+#include "aac/services/AACLinkReceiver.h"
 #include "aac/services/serverservice.h"
 
 #include "license.h" // from Client/qtTeamTalk
@@ -34,9 +35,40 @@
 
 #include <vector>
 
+#if defined(Q_OS_WIN32)
+#include <windows.h>
+#include <shellapi.h>
+#endif
+
+// As they were given. On Windows argv has lost every letter that is not in the old code page.
+static QStringList givenArguments(int argc, char* argv[])
+{
+    QStringList given;
+#if defined(Q_OS_WIN32)
+    Q_UNUSED(argc);
+    Q_UNUSED(argv);
+    int count = 0;
+    if (LPWSTR* wide = CommandLineToArgvW(GetCommandLineW(), &count)) {
+        for (int i = 0; i < count; ++i)
+            given << QString::fromWCharArray(wide[i]);
+        LocalFree(wide);
+    }
+#else
+    for (int i = 0; i < argc; ++i)
+        given << QString::fromLocal8Bit(argv[i]);
+#endif
+    return given;
+}
+
 int main(int argc, char* argv[])
 {
+    const QString link = AACLinkReceiver::linkIn(givenArguments(argc, argv));
+
     std::vector<char*> args(argv, argv + argc);
+    // A link comes from a web page or a message. Whatever else is in it must never reach Qt,
+    // which has options that load files.
+    if (!link.isEmpty())
+        args.resize(1);
 #if defined(Q_OS_WIN32)
     // Distinguish Alt+Gr from Ctrl+Alt on Windows
     static char platformOption[] = "-platform";
@@ -48,6 +80,9 @@ int main(int argc, char* argv[])
     args.push_back(nullptr);
 
     QApplication app(count, args.data());
+    // Before anything else is started, so that only one window ever opens
+    if (!link.isEmpty() && AACLinkReceiver::giveToOpenApp(link))
+        return 0;
     installAACAccessibility();
 
     QApplication::setOrganizationName(AACTeamTalk::Company);
@@ -73,5 +108,14 @@ int main(int argc, char* argv[])
     eventTimer.start(20);
 
     window.show();
+
+    AACLinkReceiver links;
+    QObject::connect(&links, &AACLinkReceiver::linkOpened, &window, &AACMainWindow::openLink);
+    links.start();
+    AACLinkReceiver::offerToWindows();
+    // Once the window is there, so that AACFocus can go to Connect
+    if (!link.isEmpty())
+        QTimer::singleShot(0, &window, [&window, link]() { window.openLink(link); });
+
     return app.exec();
 }

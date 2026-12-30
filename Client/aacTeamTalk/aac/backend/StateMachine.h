@@ -15,7 +15,11 @@ public:
     // channel they were in, and so does the person if they connect again themself.
     bool isReconnecting() const { return m_reconnecting; }
     // True while their own channel comes next, so the channel list is not shown first
-    bool isGoingBack() const { return m_reconnecting || m_goingBack; }
+    bool isGoingBack() const { return m_reconnecting || m_goingBack || !m_linkChannel.isEmpty(); }
+    // The channel a link or code leads to, for the next time it connects. Call this just before.
+    void setNextChannel(const ServerChannel& channel) { m_nextChannel = channel; }
+    // The same, when they are on that server already
+    void goToChannel(const ServerChannel& channel);
     void stopAutoReconnect();
     // Tries now instead of waiting. False if it is not reconnecting.
     bool reconnectNow();
@@ -36,7 +40,7 @@ signals:
     void reconnecting(int attempt, int delayMs);
     void reconnectFailed(); // it has given up, just before reconnectStopped
     void reconnectStopped();
-    void rejoinFailed(); // connected, but not back in the channel
+    void rejoinFailed(); // connected, but not back in the channel, or not in the one from a link
 
     void selfVoiceStateChanged(SelfVoiceState state);
     void audioDeviceStateChanged(AudioDeviceEventType type);
@@ -76,6 +80,8 @@ private:
     BackendState m_state;
     QString m_channelPath;              // the channel they are in, kept while reconnecting
     QString m_lostChannelPath;          // the channel an accident took them out of, until they are back
+    ServerChannel m_nextChannel;        // from a link, until it connects
+    ServerChannel m_linkChannel;        // from a link, until they are in it
     bool m_goingBack = false;           // connecting to the server which that channel is on
     bool m_reconnecting = false;        // from losing the connection until it stops
     bool m_reconnectInProgress = false; // one try, while it is waiting for the server

@@ -42,6 +42,9 @@ public:
     bool lostByAccident() const { return m_worthRetrying; }
     // True if the server they are connecting to is the last one which let them in
     bool isLastServer() const;
+    bool isLoggedIn() const;
+    // True if they are on this server now. Without a username, whichever login they used.
+    bool isLoggedInTo(const QString& host, int port, const QString& username) const;
     void disconnectFromServer();
     void shutdown();
 
@@ -51,7 +54,8 @@ public:
     void joinChannel(const QString& channelId, const QString& password = QString());
     // Its place on the server. The ids can change when the server starts again.
     QString channelPath(int channelId) const;
-    void rejoinChannel(const QString& path);
+    int channelIdFromPath(const QString& path) const; // 0 if it is not there
+    void rejoinChannel(const QString& path, const QString& password = QString());
     void leaveChannel();
     int currentChannelId() const;
     QString channelName(int channelId) const;

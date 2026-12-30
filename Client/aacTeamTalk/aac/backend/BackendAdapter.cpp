@@ -157,6 +157,18 @@ bool BackendAdapter::isLastServer() const
         && m_login.host.compare(last.host, Qt::CaseInsensitive) == 0;
 }
 
+bool BackendAdapter::isLoggedIn() const
+{
+    return m_tt && (TT_GetFlags(m_tt) & CLIENT_AUTHORIZED);
+}
+
+bool BackendAdapter::isLoggedInTo(const QString& host, int port, const QString& username) const
+{
+    return isLoggedIn() && m_login.port == port
+        && m_login.host.compare(host, Qt::CaseInsensitive) == 0
+        && (username.isEmpty() || m_login.username == username);
+}
+
 bool BackendAdapter::shouldReconnect() const
 {
     // The last server is forgotten when the person removes it from their servers
@@ -365,10 +377,14 @@ QString BackendAdapter::channelPath(int channelId) const
     return fromText(path);
 }
 
-void BackendAdapter::rejoinChannel(const QString& path)
+int BackendAdapter::channelIdFromPath(const QString& path) const
 {
-    if (m_tt)
-        joinChannel(TT_GetChannelIDFromPath(m_tt, toText(path).c_str()));
+    return m_tt ? TT_GetChannelIDFromPath(m_tt, toText(path).c_str()) : 0;
+}
+
+void BackendAdapter::rejoinChannel(const QString& path, const QString& password)
+{
+    joinChannel(channelIdFromPath(path), password);
 }
 
 void BackendAdapter::leaveChannel()

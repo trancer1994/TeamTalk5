@@ -37,6 +37,10 @@ ConnectScreen::ConnectScreen(AACAccessibilityManager* aac, QWidget* parent)
         return label;
     };
     m_heading = addLabel();
+    m_channelLabel = addLabel();
+    m_channelLabel->hide();
+    m_leavingLabel = addLabel();
+    m_leavingLabel->hide();
 
     m_codePart = addField(tr("Join code"), m_codeEdit);
     m_linkPart = addField(tr("TeamTalk link"), m_linkEdit);
@@ -136,6 +140,9 @@ ConnectScreen::ConnectScreen(AACAccessibilityManager* aac, QWidget* parent)
     for (AACTextField* field : {m_codeEdit, m_linkEdit, m_hostEdit, m_portEdit, m_userEdit, m_passEdit})
         connect(field, &AACTextField::textEdited, this, &ConnectScreen::reconnectCancelled);
     connect(m_encrypted, &AACToggle::activated, this, &ConnectScreen::reconnectCancelled);
+    // With another address it is another server, which does not have that channel
+    connect(m_hostEdit, &AACTextField::textChanged, this, &ConnectScreen::showChannel);
+    connect(m_portEdit, &AACTextField::textChanged, this, &ConnectScreen::showChannel);
 
     // Mode cycling — no reconnect cancellation, no connection earcons.
     // setMode() says which mode it is, so nothing else is said over that.
@@ -186,8 +193,11 @@ QString ConnectScreen::contextualHelp() const
         help = tr("Type or paste a TeamTalk link, then choose Connect.");
         break;
     case ConnectMode::MetadataDriven:
-        help = tr("Choose Connect to join this server. "
-                  "Connect manually lets you change its address.");
+        help = channelName().isEmpty()
+            ? tr("Choose Connect to join this server. "
+                 "Connect manually lets you change its address.")
+            : tr("Choose Connect to join this server and go to the channel %1. "
+                 "Connect manually lets you change its address.").arg(channelName());
         break;
     case ConnectMode::Manual:
         help = tr("Type the server's address and port, then choose Connect. "
@@ -278,6 +288,7 @@ void ConnectScreen::showMode(ConnectMode mode)
     m_manualBtn->setVisible(mode != ConnectMode::Manual);
 
     showHeading();
+    showChannel();
     if (m_aac)
         m_aac->focusManager()->controlsChanged();
 }
@@ -317,19 +328,62 @@ void ConnectScreen::fillLastServer()
 }
 
 // Call this after filling in the address and port
-void ConnectScreen::setRoute(const ServerRoute& route)
+void ConnectScreen::setRoute(const ServerRoute& route, const ServerChannel& channel)
 {
     m_route = route;
+    m_channel = channel;
     m_routeHost = m_hostEdit->text().trimmed();
     m_routePort = m_portEdit->text().trimmed();
     m_encrypted->setChecked(route.encrypted);
+    showChannel();
+}
+
+bool ConnectScreen::isRouteAddress() const
+{
+    return m_hostEdit->text().trimmed().compare(m_routeHost, Qt::CaseInsensitive) == 0
+        && m_portEdit->text().trimmed() == m_routePort;
+}
+
+ServerChannel ConnectScreen::channel() const
+{
+    const bool details = m_mode == ConnectMode::MetadataDriven || m_mode == ConnectMode::Manual;
+    return details && isRouteAddress() ? m_channel : ServerChannel();
+}
+
+QString ConnectScreen::channelName() const
+{
+    const ServerChannel next = channel();
+    if (next.isEmpty())
+        return QString();
+    const QStringList names = next.path.split(QLatin1Char('/'), Qt::SkipEmptyParts);
+    return names.isEmpty() ? tr("Main channel") : names.last().simplified();
+}
+
+void ConnectScreen::showChannel()
+{
+    const QString name = channelName();
+    m_channelLabel->setText(name.isEmpty() ? QString() : tr("Channel: %1").arg(name));
+    m_channelLabel->setVisible(!name.isEmpty());
+}
+
+void ConnectScreen::forgetChannel()
+{
+    m_channel = ServerChannel();
+    showChannel();
+}
+
+void ConnectScreen::setCurrentChannel(const QString& name)
+{
+    m_currentChannel = name;
+    m_leavingLabel->setText(name.isEmpty() ? QString()
+                                           : tr("You are in %1. Connecting leaves it.").arg(name));
+    m_leavingLabel->setVisible(!name.isEmpty());
 }
 
 ServerRoute ConnectScreen::route() const
 {
     ServerRoute route;
-    if (m_hostEdit->text().trimmed().compare(m_routeHost, Qt::CaseInsensitive) == 0
-        && m_portEdit->text().trimmed() == m_routePort)
+    if (isRouteAddress())
         route = m_route;
     route.encrypted = m_encrypted->isChecked();
     return route;
@@ -367,7 +421,7 @@ void ConnectScreen::setMetadata(const QString& host, quint16 port)
 void ConnectScreen::configureForMetadata(const QString& serverName, const QString& host,
                                          const QString& port, bool accountBased,
                                          const QString& username, const QString& password,
-                                         const ServerRoute& route)
+                                         const ServerRoute& route, const ServerChannel& channel)
 {
     if (host.isEmpty()) {
         for (AACTextField* field : {m_codeEdit, m_linkEdit, m_hostEdit, m_portEdit, m_userEdit, m_passEdit})
@@ -375,8 +429,15 @@ void ConnectScreen::configureForMetadata(const QString& serverName, const QStrin
         setRoute(ServerRoute());
         return;
     }
-    showServer(serverName.simplified(), host, port, accountBased, username, password, route);
-    tell(tr("%1, ready to connect").arg(m_serverName.isEmpty() ? host : m_serverName));
+    showServer(serverName.simplified(), host, port, accountBased, username, password, route, channel);
+    const QString name = m_serverName.isEmpty() ? host : m_serverName;
+    QString ready = channelName().isEmpty()
+        ? tr("%1, ready to connect").arg(name)
+        : tr("%1, channel %2, ready to connect").arg(name, channelName());
+    // Together, because a second message would cut off the first
+    if (!m_currentChannel.isEmpty())
+        ready = tr("%1. You are in %2. Connecting leaves it.").arg(ready, m_currentChannel);
+    tell(ready);
 }
 
 bool ConnectScreen::configureForReconnect()
@@ -393,7 +454,7 @@ bool ConnectScreen::configureForReconnect()
 
 void ConnectScreen::showServer(const QString& name, const QString& host, const QString& port,
                                bool accountBased, const QString& username, const QString& password,
-                               const ServerRoute& route)
+                               const ServerRoute& route, const ServerChannel& channel)
 {
     showMode(ConnectMode::MetadataDriven);
     m_serverName = name;
@@ -416,7 +477,7 @@ void ConnectScreen::showServer(const QString& name, const QString& host, const Q
     // that was saved with encryption is not sent without it because a list or a code says so.
     const bool wouldUnprotect = username.isEmpty() && saved
         && m_aac->lastRoute().encrypted && !route.encrypted;
-    setRoute(saved && (route.udpPort == 0 || wouldUnprotect) ? m_aac->lastRoute() : route);
+    setRoute(saved && (route.udpPort == 0 || wouldUnprotect) ? m_aac->lastRoute() : route, channel);
 
     showLogin(accountBased || !m_userEdit->text().isEmpty());
     focusOn(accountBased && m_userEdit->text().isEmpty() ? static_cast<QWidget*>(m_userEdit) : m_connectBtn);
@@ -461,6 +522,7 @@ void ConnectScreen::go()
     info.username = m_userEdit->text();
     info.password = m_passEdit->text();
     info.route    = route();
+    info.channel  = channel();
     emit connectRequested(info);
 }
 

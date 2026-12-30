@@ -21,3 +21,11 @@ struct ServerRoute {
     bool encrypted = false;
     ServerCertificates certificates;
 };
+
+// The channel a link or code leads to. The password is used once. It is never saved, shown or said.
+struct ServerChannel {
+    QString path; // empty if it did not name one, and "/" for the first channel
+    QString password;
+
+    bool isEmpty() const { return path.isEmpty(); }
+};

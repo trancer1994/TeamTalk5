@@ -25,11 +25,21 @@
             android:label="TeamTalk AAC"
             android:configChanges="orientation|keyboardHidden|screenSize|smallestScreenSize|screenLayout|locale|fontScale|keyboard|navigation"
             android:screenOrientation="unspecified"
-            android:launchMode="singleTop">
+            android:exported="true"
+            android:launchMode="singleTask">
 
             <intent-filter>
                 <action android:name="android.intent.action.MAIN"/>
                 <category android:name="android.intent.category.LAUNCHER"/>
+            </intent-filter>
+
+            <!-- tt:// links from other apps. AACLinkReceiver gets them. singleTask above
+                 gives them to the app if it is open already. -->
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW"/>
+                <category android:name="android.intent.category.DEFAULT"/>
+                <category android:name="android.intent.category.BROWSABLE"/>
+                <data android:scheme="tt"/>
             </intent-filter>
 
         </activity>

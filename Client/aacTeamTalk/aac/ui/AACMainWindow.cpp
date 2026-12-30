@@ -381,6 +381,8 @@ void AACMainWindow::giveBack(AACScreenBase* screen)
         screen->deleteLater();
         if (front)
             showNow(under);
+        if (!m_waitingLink.isEmpty())
+            QTimer::singleShot(0, this, &AACMainWindow::openWaitingLink);
         return;
     }
 }
@@ -899,19 +901,12 @@ connect(m_stateMachine, &StateMachine::reconnectStopped,
 
 // The backend has said why
 connect(m_stateMachine, &StateMachine::rejoinFailed,
-        this, [this]() { showScreen(Screen_ChannelList); });
+        this, [this]() {
+    showScreen(m_backend->currentChannelId() > 0 ? Screen_InChannel : Screen_ChannelList);
+});
 
 connect(m_ConnectScreen, &ConnectScreen::connectRequested,
-        this, [this](const ConnectDetails& info) {
-
-        if (info.port == 0) {
-            m_ConnectScreen->setErrorMessage(tr("Invalid port"));
-            return;
-        }
-
-        m_ConnectScreen->setErrorMessage(QString());
-    m_backend->connectToServer(info.host, info.port, info.username, info.password, info.route);
-    });
+        this, &AACMainWindow::connectTo);
 
 connect(m_ConnectScreen, &ConnectScreen::reconnectRequested,
         this, &AACMainWindow::reconnect);
@@ -928,9 +923,14 @@ connect(m_ConnectScreen, &ConnectScreen::reconnectCancelled,
             this, [this] {
         m_ConnectScreen->setErrorMessage(QString());
         m_ConnectScreen->configureForMetadata(QString(), QString(), QString(), false);
-        // Back to where they came from, and on the server they chose if it was a list
-        showScreen(m_backFromConnect);
-        if (m_backFromConnect == Screen_AACServerDiscovery)
+        // Back to where they came from, and on the server they chose if it was a list.
+        // They may have left the channel or the server since a link took them here.
+        const bool gone = m_backFromConnect == Screen_ChannelList
+            ? !m_backend->isLoggedIn()
+            : m_backFromConnect > Screen_Connect && m_backend->currentChannelId() <= 0;
+        const ScreenId back = std::exchange(m_backFromConnect, Screen_AACServerDiscovery);
+        showScreen(gone ? Screen_ConnectionHub : back);
+        if (back == Screen_AACServerDiscovery)
             m_AACServerDiscoveryScreen->returnToServer();
     });
 
@@ -1029,7 +1029,8 @@ if (m_aac->speechEngine() && m_aac->saysNotices())
                 false,
                 s.username,
                 s.password,
-                s.route()
+                s.route(),
+                s.channelToJoin()
             );
         });
 
@@ -1056,8 +1057,7 @@ if (m_aac->speechEngine() && m_aac->saysNotices())
                                                     "It should start with tt://"));
                 return;
             }
-            m_ConnectScreen->setErrorMessage(QString());
-            m_backend->connectToServer(s.host, s.tcpPort, s.username, s.password, s.route());
+            connectTo({s.host, static_cast<quint16>(s.tcpPort), s.username, s.password, s.route(), s.channelToJoin()});
         });
     }
 
@@ -1121,7 +1121,7 @@ connect(m_qrScannerScreen, &QRScannerScreen::qrPayloadDetected,
     // Nobody is connected until they choose Connect, because a code can lead anywhere
     if (info.isValid())
         m_ConnectScreen->configureForMetadata(info.name, info.host, QString::number(info.tcpPort), false,
-                                              info.username, info.password, info.route());
+                                              info.username, info.password, info.route(), info.channelToJoin());
     else
         m_ConnectScreen->findJoinCode(payload);
 });
@@ -1158,6 +1158,7 @@ connect(m_backend, &BackendAdapter::connectionStateChanged,
         m_aac->speechEngine()->speakNotification(tr("Connected"), SpeechPriority::System);
 
 m_ConnectScreen->setErrorMessage(QString());
+        forgetLink(); // m_stateMachine has the channel now
         m_backend->refreshChannels();
         m_stateMachine->rejoinChannel();
         break;
@@ -1221,7 +1222,8 @@ m_ConnectScreen->setErrorMessage(QString());
 
         connect(m_channelPasswordScreen, &ChannelPasswordScreen::backRequested,
                 this, [this]() {
-            showScreen(Screen_ChannelList);
+            // A link can ask for the password of another channel while they are in one
+            showScreen(m_backend->currentChannelId() > 0 ? Screen_InChannel : Screen_ChannelList);
         });
     }
 
@@ -1244,6 +1246,7 @@ m_aac->speechEngine()->speakNotification(
 connect(m_backend, &BackendAdapter::channelJoined,
         this, [this](const QString& id) {
     const QString name = m_backend->channelName(id.toInt());
+    forgetLink();
     m_inChannelScreen->setChannelName(name);
     m_inChannelScreen->sendToChannel();
     useSavedTransmitMode();
@@ -1282,6 +1285,7 @@ connect(m_inChannelScreen, &InChannelScreen::writeRequested,
 
 connect(m_backend, &BackendAdapter::connectionStateChanged,
         this, [this](BackendAdapter::ConnectionState state) {
+    tellConnectScreenChannel();
     if (state == BackendAdapter::ConnectionState::Disconnected)
         m_aacMainScreen->forgetUserIds();
 });
@@ -1735,6 +1739,125 @@ void AACMainWindow::reconnect()
         m_backend->reconnectLastServer();
 }
 
+//
+// CONNECTING, AND LINKS FROM OTHER PROGRAMS
+//
+
+void AACMainWindow::connectTo(const ConnectDetails& info)
+{
+    if (info.port == 0) {
+        m_ConnectScreen->setErrorMessage(tr("Invalid port"));
+        return;
+    }
+    m_ConnectScreen->setErrorMessage(QString());
+
+    // On that server already, so only the channel changes
+    if (!info.channel.isEmpty() && m_backend->isLoggedInTo(info.host, info.port, info.username)) {
+        const int now = m_backend->currentChannelId();
+        if (now > 0 && now == m_backend->channelIdFromPath(info.channel.path)) {
+            forgetLink();
+            showScreen(Screen_InChannel);
+            m_aacMainScreen->tell(tr("You are already in this channel."), true);
+        } else {
+            m_stateMachine->goToChannel(info.channel);
+        }
+        return;
+    }
+
+    m_stateMachine->setNextChannel(info.channel);
+    m_backend->connectToServer(info.host, info.port, info.username, info.password, info.route);
+}
+
+// Nobody leaves a channel without being told first
+void AACMainWindow::tellConnectScreenChannel()
+{
+    const int id = m_backend->currentChannelId();
+    m_ConnectScreen->setCurrentChannel(id > 0 ? m_backend->channelName(id) : QString());
+}
+
+void AACMainWindow::forgetLink()
+{
+    m_ConnectScreen->forgetChannel();
+    if (m_backFromConnect > Screen_Connect) // where they were before the link
+        m_backFromConnect = Screen_AACServerDiscovery;
+}
+
+void AACMainWindow::openLink(const QString& link)
+{
+    setWindowState(windowState() & ~Qt::WindowMinimized);
+    raise();
+    activateWindow();
+
+    m_waitingLink = link;
+    if (!mustWaitWithLink()) {
+        openWaitingLink();
+        return;
+    }
+    // Somebody who is still choosing how to use the app could not use the connect screen yet,
+    // and nobody is taken away from what they are saving
+    const QString words = m_onTop.isEmpty() ? tr("The link opens when setup is finished.")
+                                            : tr("The link opens when you have finished here.");
+    m_titleBar->showNotice(QStringLiteral("✓"), words, tr("Link opens later"), true);
+    m_aacMainScreen->tell(words, true);
+}
+
+bool AACMainWindow::mustWaitWithLink() const
+{
+    return !m_onTop.isEmpty() || m_stack->currentIndex() <= Screen_AACSummary;
+}
+
+void AACMainWindow::openWaitingLink()
+{
+    if (m_waitingLink.isEmpty() || mustWaitWithLink())
+        return;
+    if (m_stateMachine->isReconnecting()) {
+        // They chose another server. The connect screen clears itself first.
+        stopReconnecting();
+        QTimer::singleShot(0, this, &AACMainWindow::openWaitingLink);
+        return;
+    }
+
+    const ServerInfo info = m_serverService->parseDeepLink(std::exchange(m_waitingLink, QString()));
+    leaveTyping(); // so that Back goes to the screen, and not to the keyboard for one of its boxes
+    m_backFromConnect = screenBeforeLink();
+    m_ConnectScreen->setErrorMessage(QString());
+    showScreen(Screen_Connect);
+    if (info.isValid()) {
+        m_ConnectScreen->configureForMetadata(info.name, info.host, QString::number(info.tcpPort), false,
+                                              info.username, info.password, info.route(), info.channelToJoin());
+    } else {
+        m_ConnectScreen->configureForDeepLinkEntry();
+        m_ConnectScreen->setErrorMessage(tr("That is not a complete TeamTalk link. "
+                                            "It should start with tt://"));
+    }
+}
+
+AACMainWindow::ScreenId AACMainWindow::screenBeforeLink() const
+{
+    int now = m_stack->currentIndex();
+    const bool settings = now == Screen_Settings || now == Screen_SpeechSettings || now == Screen_AppSettings;
+    if (settings && !m_beforeSettings.isEmpty())
+        now = m_beforeSettings.first();
+
+    switch (now) {
+    case Screen_ConnectionHub:
+    case Screen_AACServerDiscovery:
+        return static_cast<ScreenId>(now);
+    case Screen_Connect:
+    case Screen_QRScanner:
+        return m_backFromConnect;
+    default:
+        break;
+    }
+    if (m_backend->currentChannelId() > 0) {
+        const bool writing = now == Screen_AACMain || now == Screen_AACKeyboard || now == Screen_AACSymbolGrid;
+        return writing ? static_cast<ScreenId>(now) : Screen_InChannel;
+    }
+    if (now == Screen_ChannelList || now == Screen_ChannelPassword)
+        return Screen_ChannelList;
+    return m_aac->hasConnected() ? Screen_AACServerDiscovery : Screen_ConnectionHub;
+}
+
 void AACMainWindow::rememberBeforeSettings(ScreenId opening)
 {
     const auto isSettings = [](ScreenId id) {
@@ -1798,6 +1921,8 @@ m_earcons) {
     if (id == Screen_AACKeyboard && !m_typingIn && m_aacMainScreen)
         m_aacMainScreen->useWaitingSymbols(true);
 
+    if (id == Screen_Connect)
+        tellConnectScreenChannel();
     m_stack->setCurrentWidget(screen);
     giveControlsToFocus(screen);
 
@@ -1809,6 +1934,8 @@ m_earcons) {
     }
 
     applyInitialFocus(id);
+    if (!m_waitingLink.isEmpty())
+        QTimer::singleShot(0, this, &AACMainWindow::openWaitingLink); // setup may be finished
 }
 
 // Screens that list their controls decide the order. Any they leave out come after,

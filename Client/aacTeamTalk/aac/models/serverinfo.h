@@ -44,6 +44,8 @@ struct ServerInfo {
     ServerSource source = ServerSource::Local;
     QDateTime lastSeen;      // for cache / latest hosts
 
+    ServerChannel channelToJoin() const { return {channel.trimmed(), channelPassword}; }
+
     ServerRoute route() const { return {udpPort, encrypted, certificates}; }
     void setRoute(const ServerRoute& route) {
         udpPort = route.udpPort > 0 ? route.udpPort : tcpPort;

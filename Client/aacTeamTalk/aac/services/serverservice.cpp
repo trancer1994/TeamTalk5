@@ -279,9 +279,11 @@ void ServerService::onJoinCodeReply(QNetworkReply* reply)
 ServerInfo ServerService::parseDeepLink(const QString& urlStr) const
 {
     ServerInfo info;
-    const QString link = urlStr.trimmed();
+    // Some systems take slashes out, or put one in
+    static const QRegularExpression start(QStringLiteral("\\Att:/+"), QRegularExpression::CaseInsensitiveOption);
+    const QString link = urlStr.trimmed().replace(start, QStringLiteral("tt://"));
 
-    if (link.startsWith(QLatin1String("tt://"), Qt::CaseInsensitive)) {
+    if (link.startsWith(QLatin1String("tt://"))) {
         // Not as a QUrl, because the address can be a name that is not allowed in one
         const QString rest = link.mid(5);
         const qsizetype end = rest.indexOf(QRegularExpression(QStringLiteral("[/?]")));

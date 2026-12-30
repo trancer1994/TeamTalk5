@@ -133,7 +133,8 @@ void StateMachine::onConnectionStateChanged(ConnectionState state)
         // Somebody chose a server themself, so that one comes first
         if (m_reconnecting && !m_reconnectInProgress)
             stopAutoReconnect();
-        m_goingBack = !m_lostChannelPath.isEmpty() && m_backend->isLastServer();
+        m_linkChannel = std::exchange(m_nextChannel, ServerChannel());
+        m_goingBack = m_linkChannel.isEmpty() && !m_lostChannelPath.isEmpty() && m_backend->isLastServer();
         break;
 
     case ConnectionState::Connected:
@@ -164,10 +165,11 @@ void StateMachine::onConnectionStateChanged(ConnectionState state)
         // Kept even if it does not reconnect by itself, for when they do
         m_goingBack = false;
         if (state == ConnectionState::Disconnected && m_backend->lostByAccident()) {
-            if (m_channelPath.isEmpty())
-                m_channelPath = m_lostChannelPath; // lost again on the way back to it
+            if (m_channelPath.isEmpty()) // lost again on the way to it
+                m_channelPath = m_linkChannel.isEmpty() ? m_lostChannelPath : m_linkChannel.path;
             m_lostChannelPath = m_channelPath;
         }
+        m_linkChannel = ServerChannel();
 
         // A server that never let them in is not tried again by itself
         m_reconnectInProgress = false;
@@ -211,6 +213,7 @@ void StateMachine::onChannelEvent(const ChannelEvent& event)
     if (event.type == ChannelEventType::Joined) {
         m_state.currentChannelId = event.channelId;
         m_channelPath = m_backend->channelPath(event.channelId);
+        m_linkChannel = ServerChannel();
         forgetLostChannel();
         finishReconnecting();
         emit channelChanged(event.channelId);
@@ -267,8 +270,17 @@ bool StateMachine::reconnectNow()
 
 void StateMachine::rejoinChannel()
 {
-    if (m_goingBack)
-        m_backend->rejoinChannel(m_lostChannelPath);
+    // A copy, because it is forgotten as soon as the backend says that it did not work
+    const ServerChannel channel = m_linkChannel.isEmpty() && m_goingBack
+        ? ServerChannel{m_lostChannelPath, QString()} : m_linkChannel;
+    if (!channel.isEmpty())
+        m_backend->rejoinChannel(channel.path, channel.password);
+}
+
+void StateMachine::goToChannel(const ServerChannel& channel)
+{
+    m_linkChannel = channel;
+    rejoinChannel();
 }
 
 // Connected, but the channel could not be opened. False if they were not on the way back to it.
@@ -278,7 +290,9 @@ bool StateMachine::stopGoingBack()
         return false;
     finishReconnecting();
     forgetLostChannel();
-    m_channelPath.clear();
+    m_linkChannel = ServerChannel();
+    if (m_backend->currentChannelId() <= 0) // otherwise they are still in the one from before
+        m_channelPath.clear();
     return true;
 }
 
@@ -296,6 +310,7 @@ void StateMachine::stopAutoReconnect()
 
     m_channelPath.clear();
     m_goingBack = false;
+    m_linkChannel = ServerChannel();
     // Also on the way back to the channel, or it would open after they left
     if (trying)
         m_backend->disconnectFromServer();

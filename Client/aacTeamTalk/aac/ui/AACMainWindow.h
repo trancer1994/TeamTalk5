@@ -22,6 +22,7 @@ class AACAccessibilityManager;
 class SipPuffManager;
 class AACServerDiscovery;
 class ServerService;
+struct ConnectDetails;
 
 class AACCommunicationMethodScreen;
 class AACTypingMethodScreen;
@@ -84,6 +85,9 @@ Screen_QRScanner,
     void showScreen(ScreenId id);
     // To the last server that let them in, on the connect screen, so they see which one it is
     void reconnect();
+    // A tt:// link from another program. It is shown on the connect screen, and nothing happens
+    // until they choose Connect, because a link can lead anywhere.
+    void openLink(const QString& link);
 
 protected:
     void closeEvent(QCloseEvent* event) override;
@@ -181,7 +185,15 @@ ConnectionHubScreen* m_connectionHubScreen = nullptr;
     QRScannerScreen* m_qrScannerScreen = nullptr;
     ConnectScreen*    m_ConnectScreen = nullptr;
     ErrorEvent m_lastProblem; // why connecting failed, if that was the last thing to go wrong
-    ScreenId m_backFromConnect = Screen_AACServerDiscovery; // or the hub, if they came from there
+    // Or the hub, if they came from there. After a link it can be the channel they are in.
+    ScreenId m_backFromConnect = Screen_AACServerDiscovery;
+    void connectTo(const ConnectDetails& info);
+    void tellConnectScreenChannel();
+    void forgetLink(); // it has been used
+    ScreenId screenBeforeLink() const;
+    bool mustWaitWithLink() const;
+    void openWaitingLink();
+    QString m_waitingLink; // for when setup, or a screen on top, is finished
 ChannelListScreen* m_channelListScreen = nullptr;
 ChannelPasswordScreen* m_channelPasswordScreen = nullptr;
     InChannelScreen*         m_inChannelScreen = nullptr;
