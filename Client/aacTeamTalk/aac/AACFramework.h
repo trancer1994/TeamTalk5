@@ -465,8 +465,9 @@ AACAudioEngine* m_audioEngine = nullptr;
 bool m_voiceOverDetected = false;
 bool m_switchControlDetected = false;
 #if defined(Q_OS_IOS)
-id m_voiceOverObserver = nil;
-id m_switchControlObserver = nil;
+// What Objective-C calls id. Most files that include this are plain C++.
+struct objc_object* m_voiceOverObserver = nullptr;
+struct objc_object* m_switchControlObserver = nullptr;
 #endif
 
 bool m_fatigueDetected = false;

@@ -43,16 +43,17 @@
 
 #include "AACVocabularyManager.h"
 #if defined(Q_OS_IOS)
-#include "haptics_ios.mm"
+#import <UIKit/UIKit.h> // also for VoiceOver and Switch Control
+namespace HapticBackend_iOS { bool perform(int strength); } // haptics_ios.mm
 #elif defined(Q_OS_MACOS)
-#include "haptics_macos.mm"
+namespace HapticBackend_macOS { bool perform(int strength); } // haptics_macos.mm
 #elif defined(Q_OS_ANDROID)
 #include "haptics_android.cpp"
 #elif defined(Q_OS_WIN)
 #include "haptics_windows.cpp"
 #include "SipPuffQtDevice.h"
 #elif defined(Q_OS_LINUX)
-#include "haptics_linux.cpp"
+namespace HapticBackend_Linux { bool perform(int strength); } // haptics_linux.cpp
 #endif
 
 #if defined(Q_OS_WIN)

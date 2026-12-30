@@ -60,7 +60,7 @@ set (TEAMTALK_DLL_DIR ${CMAKE_CURRENT_SOURCE_DIR}/../../Library/TeamTalk_DLL)
 # AACSemanticNavigationScreen, AACSipPuffMappingScreen,
 # DeepWellButton, MessageBubble,
 # NicknameScreen and models/serverentry.h. Add them here when they are used.
-# The haptics files are included by AACFramework.cpp.
+# AACFramework.cpp includes the haptics files for Windows and Android. The others are further down.
 set (AAC_SOURCES
   aac/AACAccessibleControls.cpp
   aac/AACAccessibleControls.h
@@ -270,6 +270,19 @@ if (WIN32)
     voicehelper/AACVoiceHelperPipe.h)
 endif()
 
+# Vibration. Apple's is in Objective-C++.
+if (IOS)
+  enable_language (OBJCXX)
+  list (APPEND AAC_SOURCES aac/haptics_ios.mm)
+  # It asks UIKit about VoiceOver and Switch Control
+  set_source_files_properties (aac/AACFramework.cpp PROPERTIES LANGUAGE OBJCXX)
+elseif (APPLE)
+  enable_language (OBJCXX)
+  list (APPEND AAC_SOURCES aac/haptics_macos.mm)
+elseif (CMAKE_SYSTEM_NAME STREQUAL "Linux")
+  list (APPEND AAC_SOURCES aac/haptics_linux.cpp)
+endif()
+
 if (MSVC OR APPLE)
   set (AAC_TARGET TeamTalk5)
 else()
@@ -320,7 +333,11 @@ if (WIN32)
   # The older SAPI voices
   target_link_libraries (${AAC_TARGET} PRIVATE sapi)
 elseif (APPLE)
-  target_link_libraries (${AAC_TARGET} PRIVATE "-framework AppKit")
+  if (IOS)
+    target_link_libraries (${AAC_TARGET} PRIVATE "-framework UIKit" "-framework CoreHaptics")
+  else()
+    target_link_libraries (${AAC_TARGET} PRIVATE "-framework AppKit")
+  endif()
   set_target_properties (${AAC_TARGET} PROPERTIES
     MACOSX_BUNDLE TRUE
     # Says why the app needs the camera, the microphone, Bluetooth and the network, and that it

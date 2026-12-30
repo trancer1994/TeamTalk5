@@ -2,35 +2,19 @@
 
 namespace HapticBackend_macOS {
 
+// Always false. The trackpad may only vibrate under a finger, and nothing says whether it did.
+// People who use switches, dwell or eye gaze have no finger there, so they get the click and
+// the dimming as well.
 bool perform(int strength)
 {
     @autoreleasepool {
-        NSHapticFeedbackManager* mgr = [NSHapticFeedbackManager defaultPerformer];
-        if (!mgr)
-            return false;
-
-        NSHapticFeedbackPattern pattern;
-        NSHapticFeedbackPerformanceLevel level;
-
-        switch (strength) {
-            case 1:
-                pattern = NSHapticFeedbackPatternGeneric;
-                level   = NSHapticFeedbackPerformanceLevelLow;
-                break;
-
-            case 2:
-                pattern = NSHapticFeedbackPatternGeneric;
-                level   = NSHapticFeedbackPerformanceLevelDefault;
-                break;
-
-            default:
-                pattern = NSHapticFeedbackPatternLevelChange;
-                level   = NSHapticFeedbackPerformanceLevelHigh;
-                break;
-        }
-
-        [mgr performFeedbackPattern:pattern performanceLevel:level];
-        return true;
+        // A Mac has no strengths, only patterns
+        const NSHapticFeedbackPattern pattern = strength == 1 ? NSHapticFeedbackPatternAlignment
+            : strength == 2 ? NSHapticFeedbackPatternGeneric
+                            : NSHapticFeedbackPatternLevelChange;
+        [[NSHapticFeedbackManager defaultPerformer] performFeedbackPattern:pattern
+                                                           performanceTime:NSHapticFeedbackPerformanceTimeNow];
+        return false;
     }
 }
 
