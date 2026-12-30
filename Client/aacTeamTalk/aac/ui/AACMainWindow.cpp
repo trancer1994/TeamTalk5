@@ -3,6 +3,9 @@
 #include "AACTypingMethodScreen.h"
 #include "AACVocabularyScreen.h"
 #include "AACSetupSummaryScreen.h"
+#include "AACSetupHelp.h"
+#include "AACLearnSwitchesScreen.h"
+#include "AACSwitchActivationMethodScreen.h"
 #include "ConnectionHubScreen.h"
 #include "AACServerDiscoveryScreen.h"
 #include "QRScannerScreen.h"
@@ -137,6 +140,7 @@ AACMainWindow::AACMainWindow(AACFramework* framework,
 
     if (!m_aac->isSetUp()) {
         showScreen(Screen_AACCommMethod);
+        m_setupHelp->check(); // it was in front already, so no screen has changed
     } else {
         showScreen(Screen_ConnectionHub);
     }
@@ -167,6 +171,9 @@ void AACMainWindow::createScreens()
 {
 m_aacCommMethodScreen = new AACCommunicationMethodScreen(m_aac, this);
 m_stack->addWidget(m_aacCommMethodScreen);
+
+m_aacSwitchMethodScreen = new AACSwitchActivationMethodScreen(m_aac, this);
+m_stack->addWidget(m_aacSwitchMethodScreen);
 
 m_aacTypingMethodScreen = new AACTypingMethodScreen(m_aac, this);
 m_stack->addWidget(m_aacTypingMethodScreen);
@@ -460,7 +467,13 @@ void AACMainWindow::initHelpRegistry()
 {
     // AAC Communication Method
     m_helpRegistry[Screen_AACCommMethod].screenHelp =
-        tr("Choose how you want to control the AAC system. Touch, dwell, or switch scanning.");
+        tr("Choose how you want to control the AAC system. Touch, dwell, or switch scanning. "
+           "For dwell, rest on Gaze and Dwell for 3 seconds. "
+           "With one switch, wait. After a while the app moves through the choices by itself.");
+
+    // Switches
+    m_helpRegistry[Screen_AACSwitchMethod].screenHelp =
+        tr("Choose how you use your switch. One switch, two switches, or sip and puff.");
 
     // Typing Method
     m_helpRegistry[Screen_AACTypingMethod].screenHelp =
@@ -603,10 +616,40 @@ connect(m_aacCommMethodScreen, &AACCommunicationMethodScreen::communicationMetho
         this, [this](CommMethod method) {
 
     m_pendingSetup.commMethod = method;
-    if (symbolGridShown())
-        showScreen(Screen_AACTypingMethod);
+    // Scanning has to be on for the next screen, whichever switches they have
+    m_pendingSetup.switchMethod = SwitchActivationMethod::AutoScan;
+    m_aac->tryCommMethod(m_pendingSetup);
+    if (method == CommMethod::SwitchScanning) {
+        showScreen(Screen_AACSwitchMethod);
+        return;
+    }
+    if (method == CommMethod::GazeDwell)
+        m_setupHelp->waitAgain();
+    askAfterCommMethod();
+});
+
+connect(m_aacSwitchMethodScreen, &AACSwitchActivationMethodScreen::activationMethodChosen,
+        this, [this](SwitchActivationMethod method) {
+    m_pendingSetup.switchMethod = method;
+    m_aac->tryCommMethod(m_pendingSetup);
+    m_setupHelp->waitAgain();
+    if (method == SwitchActivationMethod::DualSwitch)
+        learnSwitches(false, true);
     else
-        showSetupSummary(); // there is only the keyboard to choose
+        askAfterCommMethod();
+});
+connect(m_aacSwitchMethodScreen, &AACSwitchActivationMethodScreen::backRequested,
+        this, [this]() { showScreen(Screen_AACCommMethod); });
+
+m_setupHelp = new AACSetupHelp(m_aac, this);
+m_setupHelp->inSetup = [this]() {
+    const int now = m_stack->currentIndex();
+    return !m_aac->isSetUp() && m_onTop.isEmpty() && now >= Screen_AACCommMethod && now <= Screen_AACSummary;
+};
+connect(m_stack, &QStackedWidget::currentChanged, m_setupHelp, &AACSetupHelp::check);
+connect(m_setupHelp, &AACSetupHelp::started, this, [this]() {
+    m_titleBar->showNotice(QStringLiteral("▶"), tr("Moving by itself. Press your switch on the one you want."),
+                           tr("Moving by itself"), true);
 });
 
 // 2. Typing method → Vocabulary OR Summary
@@ -631,9 +674,7 @@ connect(m_aacVocabularyScreen, &AACVocabularyScreen::vocabularyChosen,
 
 // Back in setup. The first screen has nothing to go back to.
 connect(m_aacTypingMethodScreen, &AACTypingMethodScreen::backRequested,
-        this, [this]() {
-    showScreen(Screen_AACCommMethod);
-});
+        this, &AACMainWindow::showCommMethodAgain);
 connect(m_aacVocabularyScreen, &AACVocabularyScreen::backRequested,
         this, [this]() {
     showScreen(Screen_AACTypingMethod);
@@ -642,7 +683,7 @@ connect(m_aacSummaryScreen, &AACSetupSummaryScreen::backRequested,
         this, [this]() {
     m_pendingSetup.helpMode = m_aacSummaryScreen->helpMode(); // keep what they chose here
     if (!symbolGridShown()) {
-        showScreen(Screen_AACCommMethod);
+        showCommMethodAgain();
         return;
     }
     // Vocabulary is only asked about with a symbol grid
@@ -652,8 +693,14 @@ connect(m_aacSummaryScreen, &AACSetupSummaryScreen::backRequested,
 
 // 4. Summary → Finish onboarding → Connect
 connect(m_aacSummaryScreen, &AACSetupSummaryScreen::setupComplete,
-        this, [this](const AACSetupConfig& cfg) {
+        this, [this](AACSetupConfig cfg) {
 
+    // Somebody who needed the app to move by itself up to here still needs it to
+    if (m_setupHelp->isMoving()) {
+        cfg.commMethod = CommMethod::SwitchScanning;
+        cfg.switchMethod = SwitchActivationMethod::AutoScan;
+        m_aac->tryCommMethod(cfg);
+    }
     m_aac->finishSetup(cfg);
     m_aacMainScreen->applyTypingMethod();
 
@@ -666,7 +713,7 @@ m_skipNextContextualHelp = true;
     if (m_aac->speechEngine()) {
         QStringList changes{tr("Setup complete. You can start communicating now.")};
         if (m_aac->saysNotices())
-            changes << (modes.scanning ? tr("Scanning enabled.") : tr("Scanning disabled."))
+            changes << (modes.scanning || modes.stepScanning ? tr("Scanning enabled.") : tr("Scanning disabled."))
                 << (modes.dwell ? tr("Dwell enabled.") : tr("Dwell disabled."))
                 << (m_aac->predictionEnabled() ? tr("Prediction enabled.") : tr("Prediction disabled."));
         // First‑time orientation (only if Help Mode enabled)
@@ -1461,6 +1508,11 @@ connect(m_settingsScreen, &AACSettingsScreen::sipPuffSettingsRequested,
             openOnTop(screen);
         });
 
+connect(m_settingsScreen, &AACSettingsScreen::learnSwitchesRequested, this, [this]() {
+    const AACModeFlags modes = m_aac->modes();
+    learnSwitches(modes.scanning && !modes.stepScanning, false);
+});
+
 connect(m_settingsScreen, &AACSettingsScreen::calibrateRequested,
         this, [this]() {
             auto* screen = new AACCalibrateScreen(m_inputManager, m_aac, this);
@@ -1489,7 +1541,8 @@ m_strengthGuard->inSettings = [this]() {
     return now == m_settingsScreen || qobject_cast<AACSipPuffConfigScreen*>(now);
 };
 m_strengthGuard->canAsk = [this]() {
-    return !m_typingIn && !qobject_cast<AACCalibrateScreen*>(m_stack->currentWidget());
+    return !m_typingIn && !qobject_cast<AACCalibrateScreen*>(m_stack->currentWidget())
+        && !qobject_cast<AACLearnSwitchesScreen*>(m_stack->currentWidget());
 };
 connect(m_strengthGuard, &AACStrengthGuard::ask, this, &AACMainWindow::openOnTop);
 
@@ -1532,6 +1585,52 @@ void AACMainWindow::showSetupAgain()
     m_pendingSetup = m_aac->setup();
     m_pendingSetup.helpMode = m_aac->modes().helpMode; // it can also be changed in App Settings
     showSetupSummary();
+}
+
+void AACMainWindow::askAfterCommMethod()
+{
+    if (symbolGridShown())
+        showScreen(Screen_AACTypingMethod);
+    else
+        showSetupSummary(); // there is only the keyboard to choose
+}
+
+// In setup it goes on to the next screen, and what it learned is saved at the end
+void AACMainWindow::learnSwitches(bool oneSwitch, bool inSetup)
+{
+    auto* screen = new AACLearnSwitchesScreen(oneSwitch, m_aac, this);
+    connect(screen, &AACLearnSwitchesScreen::learned, this, [this, oneSwitch, inSetup](int moveKey, int chooseKey) {
+        AACModeFlags modes = m_aac->modes();
+        modes.chooseSwitchKey = chooseKey;
+        if (!oneSwitch || modes.moveSwitchKey == chooseKey)
+            modes.moveSwitchKey = moveKey;
+        inSetup ? m_aac->tryModes(modes) : m_aac->setModes(modes);
+
+        const QString ready = oneSwitch ? tr("Your switch is ready") : tr("Your switches are ready");
+        m_titleBar->showNotice(QStringLiteral("✓"), ready, ready, true);
+        m_aacMainScreen->tell(modes.scanning || modes.stepScanning
+                                  ? ready : tr("%1. They work while scanning is on.").arg(ready), true);
+        if (inSetup)
+            askAfterCommMethod();
+    });
+    connect(screen, &AACLearnSwitchesScreen::alreadyWorks, this, [this, inSetup]() {
+        const QString works = tr("That switch already works");
+        m_titleBar->showNotice(QStringLiteral("✓"), works, works, true);
+        m_aacMainScreen->tell(tr("That switch already works. It has no key to learn."), true);
+        if (inSetup)
+            askAfterCommMethod();
+    });
+    connect(screen, &AACLearnSwitchesScreen::nothingLearned, this, [this](const QString& reason) {
+        m_titleBar->showNotice(QStringLiteral("!"), reason, tr("Nothing changed"), true);
+        m_aacMainScreen->tell(reason, true);
+    });
+    openOnTop(screen);
+}
+
+void AACMainWindow::showCommMethodAgain()
+{
+    showScreen(m_pendingSetup.commMethod == CommMethod::SwitchScanning ? Screen_AACSwitchMethod
+                                                                       : Screen_AACCommMethod);
 }
 
 void AACMainWindow::showSetupSummary()

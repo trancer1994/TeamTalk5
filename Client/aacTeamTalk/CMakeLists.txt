@@ -54,7 +54,7 @@ set (TEAMTALK_DLL_DIR ${CMAKE_CURRENT_SOURCE_DIR}/../../Library/TeamTalk_DLL)
 # aac/aac_grid_model, aac/ui/controller, aac/ui/events, AACDangerDialog,
 # AACSettingsPanel, AACSettingsPanelHeader, AACSLPOverlay,
 # AACSemanticNavigationScreen, AACSipPuffMappingScreen,
-# AACSwitchActivationMethodScreen, DeepWellButton, MessageBubble,
+# DeepWellButton, MessageBubble,
 # NicknameScreen and models/serverentry.h. Add them here when they are used.
 # The haptics files are included by AACFramework.cpp.
 set (AAC_SOURCES
@@ -152,6 +152,12 @@ set (AAC_SOURCES
   aac/ui/AACJumpLastMessageButton.h
   aac/ui/AACKeepSettingScreen.cpp
   aac/ui/AACKeepSettingScreen.h
+  aac/ui/AACLearnSwitchesScreen.cpp
+  aac/ui/AACLearnSwitchesScreen.h
+  aac/ui/AACSetupHelp.cpp
+  aac/ui/AACSetupHelp.h
+  aac/ui/AACSwitchActivationMethodScreen.cpp
+  aac/ui/AACSwitchActivationMethodScreen.h
   aac/ui/AACKeyButton.cpp
   aac/ui/AACKeyButton.h
   aac/ui/AACKeyboardScreen.cpp

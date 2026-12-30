@@ -671,6 +671,8 @@ bool AACFocusManager::eventFilter(QObject* object, QEvent* event)
 
 bool AACFocusManager::handleKey(QKeyEvent* event)
 {
+    if (switchHandler && switchHandler(event))
+        return true;
     if (passToControl(event))
         return true;
     if (event->modifiers() == Qt::ControlModifier && current()

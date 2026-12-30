@@ -27,6 +27,8 @@ class AACCommunicationMethodScreen;
 class AACTypingMethodScreen;
 class AACVocabularyScreen;
 class AACSetupSummaryScreen;
+class AACSetupHelp;
+class AACSwitchActivationMethodScreen;
 class ConnectionHubScreen; // forward declare
 class AACServerDiscoveryScreen;
 class QRScannerScreen;
@@ -60,6 +62,7 @@ public:
     // The same order as createScreens() adds them
     enum ScreenId {
 Screen_AACCommMethod,
+Screen_AACSwitchMethod,
 Screen_AACTypingMethod,
 Screen_AACVocabulary,
 Screen_AACSummary,
@@ -166,6 +169,8 @@ AACCommunicationMethodScreen* m_aacCommMethodScreen = nullptr;
 AACTypingMethodScreen*        m_aacTypingMethodScreen = nullptr;
 AACVocabularyScreen*          m_aacVocabularyScreen = nullptr;
 AACSetupSummaryScreen*        m_aacSummaryScreen = nullptr;
+AACSwitchActivationMethodScreen* m_aacSwitchMethodScreen = nullptr;
+AACSetupHelp* m_setupHelp = nullptr;
 ConnectionHubScreen* m_connectionHubScreen = nullptr;
     AACServerDiscoveryScreen* m_AACServerDiscoveryScreen = nullptr;
     QRScannerScreen* m_qrScannerScreen = nullptr;
@@ -186,6 +191,9 @@ ChannelPasswordScreen* m_channelPasswordScreen = nullptr;
     void createScreens();
     void wireNavigation();
     void showSetupSummary();
+    void askAfterCommMethod(); // what comes next in setup
+    void showCommMethodAgain();
+    void learnSwitches(bool oneSwitch, bool inSetup);
     void showSetupAgain(); // with what they chose before
     // Settings can be opened from anywhere, and Back goes to the screen before, such as the channel
     void rememberBeforeSettings(ScreenId opening);

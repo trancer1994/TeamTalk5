@@ -1,6 +1,7 @@
 #include "AACCommunicationMethodScreen.h"
 #include "AACFramework.h"
 #include "AACElementRegistry.h"
+#include "AACInputController.h"
 #include "AACKeyButton.h"
 #include "AACPagedArea.h"
 #include <QVBoxLayout>
@@ -22,6 +23,7 @@ AACCommunicationMethodScreen::AACCommunicationMethodScreen(AACAccessibilityManag
                    CommMethod m)
     {
         auto* btn = new AACKeyButton(text, aac, this);
+        btn->setWordWrap(true);
 
         // --- AAC-native accessibility (safe: no Qt focus) ---
         btn->setAccessibleName(accessibleName);
@@ -46,6 +48,7 @@ AACCommunicationMethodScreen::AACCommunicationMethodScreen(AACAccessibilityManag
         connect(btn, &AACKeyButton::keyActivated, this, [this, m]() {
             emit communicationMethodChosen(m);
         });
+        return btn;
     };
 
     add(tr("Touch / Click"),
@@ -54,10 +57,10 @@ AACCommunicationMethodScreen::AACCommunicationMethodScreen(AACAccessibilityManag
         tr("Select this if you will use touch or mouse to activate items."),
         CommMethod::TouchClick);
 
-    add(tr("Gaze + Dwell"),
+    m_gazeKey = add(tr("Gaze + Dwell"),
         tr("Eye Gaze with Dwell"),
         tr("Use eye tracking and dwell activation to control the AAC system."),
-        tr("Select this if you will use eye gaze and dwell to activate items."),
+        tr("Select this if you will use eye gaze and dwell to activate items. While dwell is off, rest on it for 3 seconds."),
         CommMethod::GazeDwell);
 
     add(tr("Switch Scanning"),
@@ -68,4 +71,19 @@ AACCommunicationMethodScreen::AACCommunicationMethodScreen(AACAccessibilityManag
 
     // ⭐ Push buttons upward but keep spacing natural
     layout->addStretch();
+}
+
+// Dwell is not on yet, so this is the one key that somebody who dwells can choose
+void AACCommunicationMethodScreen::showEvent(QShowEvent* event)
+{
+    m_gazeKey->setText(m_aac->modes().dwell ? tr("Gaze + Dwell")
+                                            : tr("Gaze + Dwell: rest here for 3 seconds"));
+    m_aac->inputController()->offerDwellOn(m_gazeKey, GazeMs);
+    AACScreenBase::showEvent(event);
+}
+
+void AACCommunicationMethodScreen::hideEvent(QHideEvent* event)
+{
+    m_aac->inputController()->offerDwellOn(nullptr);
+    AACScreenBase::hideEvent(event);
 }

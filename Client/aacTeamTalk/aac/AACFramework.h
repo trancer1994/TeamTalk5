@@ -16,6 +16,7 @@
 #include <QByteArray>
 
 #include <memory>
+#include <optional>
 
 #include "AACSpeechSound.h"
 #include "storage/aacstorage.h"
@@ -200,6 +201,9 @@ int sipPuffSensitivity = 5;     // 1–10
 
 int sipPuffHoldBehaviour = 0;   // 0=none, 1=sip-hold stop, 2=puff-hold cancel
 int dualSwitchAssignment = 0;   // 0=Next=1, Activate=2; 1=Next=2, Activate=1
+// The keys that a switch box sends, as Qt::Key. 0 until they are learned.
+int moveSwitchKey = 0;
+int chooseSwitchKey = 0;
 
 SipPuffMapping sipPuffMapping = SipPuffMapping::SipNext_PuffActivate;
     SipPuffTransport sipPuffTransport = SipPuffTransport::None;
@@ -319,6 +323,9 @@ public slots:
     void setModes(const AACModeFlags& modes);
     // Setup is finished: use the choices and keep them for next time
     void finishSetup(const AACSetupConfig& setup);
+    // Used at once, but not saved until setup is finished or a setting is changed
+    void tryModes(const AACModeFlags& modes);
+    void tryCommMethod(const AACSetupConfig& setup);
     void setSpeechConfig(const AACSpeechConfig& config);
     void setPredictionEnabled(bool enabled);
 
@@ -358,6 +365,8 @@ private:
     AACSetupConfig m_setup;
     bool m_setUp = false;
     AACModeFlags m_modes;
+    std::optional<AACModeFlags> m_beforeTrying; // what is saved meanwhile
+    bool m_trying = false;
 UserProfile m_userProfile;
 
     bool m_hasConnected = false;

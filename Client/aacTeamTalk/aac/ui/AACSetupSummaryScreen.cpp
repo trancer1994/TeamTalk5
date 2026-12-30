@@ -1,7 +1,9 @@
 #include "AACSetupSummaryScreen.h"
 #include "AACToggle.h"
 #include "AACFramework.h"
+#include "AACEarconRouter.h"
 #include "AACElementRegistry.h"
+#include "AACFocusManager.h"
 #include "AACKeyButton.h"
 #include "AACPagedArea.h"
 #include <QVBoxLayout>
@@ -35,6 +37,22 @@ AACSetupSummaryScreen::AACSetupSummaryScreen(AACAccessibilityManager* aac, QWidg
         label->setWordWrap(true);
         layout->addWidget(label);
     }
+
+    // --- Speed, for scanning and dwell ---
+    m_speed = new QLabel(this);
+    setSize(m_speed, 15);
+    m_speed->setWordWrap(true);
+    layout->addWidget(m_speed);
+    for (const int step : {-1, 1}) {
+        auto* key = new AACKeyButton(step < 0 ? tr("Slower") : tr("Faster"), aac, this);
+        key->setMinimumHeight(120);
+        connect(key, &AACKeyButton::keyActivated, this, [this, step]() { changeSpeed(step); });
+        layout->addWidget(key);
+        registerInteractive(key, true);
+        (step < 0 ? m_slowerKey : m_fasterKey) = key;
+    }
+    showSpeed();
+    connect(aac, &AACAccessibilityManager::modesChanged, this, &AACSetupSummaryScreen::showSpeed);
 
     // --- Help Mode section ---
     auto* helpLabel = new QLabel(tr("Help & Guidance"), this);
@@ -135,11 +153,53 @@ QLayout* AACSetupSummaryScreen::rootLayout() const
 QString AACSetupSummaryScreen::screenLevelHelp() const
 {
     QStringList chosen;
-    for (const QLabel* label : {m_summaryComm, m_summaryTyping, m_summaryVocab})
+    for (const QLabel* label : {m_summaryComm, m_speed, m_summaryTyping, m_summaryVocab})
         if (!label->text().isEmpty())
             chosen << label->text();
     return chosen.join(QStringLiteral(". ")) + QStringLiteral(". ")
            + tr("Choose Finish to complete setup.");
+}
+
+QString AACSetupSummaryScreen::speedText() const
+{
+    const AACModeFlags modes = m_aac->modes();
+    const bool scans = modes.scanning && !modes.stepScanning;
+    if (!scans && !modes.dwell)
+        return QString();
+    const int ms = scans ? AACModeFlags::scanStepMs(modes.autoScanSpeed) : modes.dwellTimeMs;
+    const QString seconds = locale().toString(ms / 1000.0, 'g', 3);
+    return scans ? tr("Moves every %1 seconds").arg(seconds) : tr("Chooses after %1 seconds").arg(seconds);
+}
+
+void AACSetupSummaryScreen::showSpeed()
+{
+    const QString text = speedText();
+    m_speed->setText(text);
+    if (m_speed->isHidden() == text.isEmpty())
+        return;
+    for (QWidget* w : {static_cast<QWidget*>(m_speed), static_cast<QWidget*>(m_slowerKey),
+                       static_cast<QWidget*>(m_fasterKey)})
+        w->setVisible(!text.isEmpty());
+    if (isVisible())
+        m_aac->focusManager()->controlsChanged();
+}
+
+void AACSetupSummaryScreen::changeSpeed(int step)
+{
+    AACModeFlags modes = m_aac->modes();
+    if (modes.dwell)
+        modes.dwellTimeMs = qBound(300, modes.dwellTimeMs - step * 200, 2000);
+    else
+        modes.autoScanSpeed = qBound(1, modes.autoScanSpeed + step, 10);
+    const QString before = speedText();
+    m_aac->tryModes(modes);
+    QString text = speedText();
+    if (text == before)
+        text = step < 0 ? tr("%1, the slowest").arg(text) : tr("%1, the fastest").arg(text);
+    else if (m_aac->earcons())
+        m_aac->earcons()->adjust();
+    if (m_aac->speechEngine())
+        m_aac->speechEngine()->speakNotification(text);
 }
 
 bool AACSetupSummaryScreen::helpMode() const
@@ -157,7 +217,13 @@ void AACSetupSummaryScreen::setConfig(const AACSetupConfig& cfg)
     switch (cfg.commMethod) {
         case CommMethod::TouchClick:   comm = tr("Communication: Touch / Click"); break;
         case CommMethod::GazeDwell:    comm = tr("Communication: Gaze + Dwell"); break;
-        case CommMethod::SwitchScanning: comm = tr("Communication: Switch Scanning"); break;
+        case CommMethod::SwitchScanning:
+            switch (cfg.switchMethod) {
+                case SwitchActivationMethod::DualSwitch: comm = tr("Communication: Two switches"); break;
+                case SwitchActivationMethod::SipAndPuff: comm = tr("Communication: Sip and puff"); break;
+                default: comm = tr("Communication: Switch Scanning, one switch"); break;
+            }
+            break;
     }
 
     QString typing;

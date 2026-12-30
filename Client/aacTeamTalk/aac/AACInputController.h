@@ -2,6 +2,7 @@
 
 #include <QObject>
 #include <QVector>
+#include <QPoint>
 #include <QPointer>
 #include <QHash>
 #include <QTimer>
@@ -16,6 +17,7 @@ class AACScreenAdapter;
 struct AACModeFlags;
 class AACKeyButton;
 class AACSLPOverlay;
+class QKeyEvent;
 class QWidget;
 class QGridLayout;
 class QHBoxLayout;
@@ -112,6 +114,9 @@ public:
     //
     void startDwellOn(QWidget* w);
     void stopDwellOn(QWidget* w);
+    // One control that can be dwelled on while dwell is off, so that somebody can choose dwell.
+    // The pointer has to come to it: one that was already there does nothing. Null for none.
+    void offerDwellOn(QWidget* w, int ms = 0);
 
     // The screen people see. A dwell never carries on into the next screen.
     void attachScreen(AACScreenAdapter* screen);
@@ -126,6 +131,10 @@ public:
     void handleCancel();        // the same as Escape
     void handleEmergencyStop(); // stops dwell, scanning and speech
     bool isScanningByItself() const { return m_scanStepTimer.isActive(); }
+    // Gives every key to a screen that learns which ones are switches. Null for none.
+    void learnSwitches(QObject* screen, const std::function<bool(QKeyEvent*)>& take);
+    // Scanning for somebody who has not chosen how to use the app yet, see AACSetupHelp
+    void moveInSetup(bool on);
 
     // The first and second switch: the A and B buttons of a controller, buttons 1 and 2 of a
     // joystick, or a sip and a puff. While somebody scans, they work as switches.
@@ -147,6 +156,7 @@ public:
     void handlePuffHold();
 
 signals:
+    void switchUsed(); // a sip, a puff or a switch, whatever it does
     void highlightChanged(QWidget* current);
     void activationRequested(AACKeyButton* btn);
     void semanticHighlightChanged(const QString& tag);
@@ -164,6 +174,17 @@ private:
     bool screenTakes(bool puff);
     QPointer<QObject> m_sipPuffScreen;
     std::function<bool(bool puff)> m_takeSipPuff;
+    bool takeSwitchKey(QKeyEvent* event);
+    QPointer<QObject> m_learningScreen;
+    std::function<bool(QKeyEvent*)> m_learnKey;
+    QPointer<QWidget> m_typingByHand; // a text box where somebody types on a real keyboard
+    QElapsedTimer m_sinceTyped;
+    static constexpr int TypingByHandMs = 30000; // then the switches work there again
+    bool dwellIsOffered(const QWidget* w) const;
+    QPointer<QWidget> m_offeredDwell;
+    int m_offeredDwellMs = 0;
+    QPoint m_offeredAt; // where the pointer was then
+    bool m_movingInSetup = false;
 
     // Qt timers wrap core clock
     QTimer m_dwellTimer;

@@ -32,6 +32,7 @@ signals:
     void speechSettingsRequested();
     void sipPuffSettingsRequested();
     void calibrateRequested();
+    void learnSwitchesRequested();
 
 private slots:
     void onModesChanged(const AACModeFlags& modes);
@@ -175,6 +176,7 @@ AACComboBox* m_sipPuffHold        = nullptr;
 AACKeyButton* m_sipPuffCalibrate  = nullptr;
 
 AACComboBox* m_dualSwitchAssign   = nullptr;
+AACKeyButton* m_learnSwitches = nullptr;
 
 AACKeyButton* m_sipPuffSettingsButton = nullptr;
 };

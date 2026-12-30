@@ -539,6 +539,24 @@ if (m_aac->registry()) {
 dualRow->addWidget(m_dualSwitchAssign);
 accessBlock->addLayout(dualRow);
 
+// For switch boxes that type keys
+accessBlock->addSpacing(4);
+m_learnSwitches = new AACKeyButton(tr("Set up switches"), m_aac, this);
+const QString learnHelp = tr("Press your switches, so the app knows which ones they are. They work while scanning is on.");
+m_learnSwitches->setAccessibleName(tr("Set up switches"));
+m_learnSwitches->setAccessibleDescription(learnHelp);
+m_learnSwitches->setToolTip(learnHelp);
+
+if (m_aac->registry()) {
+    AACElementMetadata md;
+    md.label = tr("Set up switches");
+    md.helpText = learnHelp;
+    md.speechText = tr("Set up switches");
+    m_aac->registry()->setMetadata(m_learnSwitches, md);
+}
+
+accessBlock->addWidget(m_learnSwitches);
+
     // Touch hold delay
     accessBlock->addSpacing(4);
     auto* holdRow = settingRow(32);
@@ -838,7 +856,7 @@ presetBlock->addWidget(m_presetSipPuff);
         m_interactive << m_stepScanSpeed;
     m_interactive << m_sipThreshold << m_puffThreshold << m_sipPuffSensitivity
                   << m_sipPuffHold << m_sipPuffCalibrate << m_sipPuffSettingsButton
-                  << m_dualSwitchAssign << m_touchHoldDelay
+                  << m_dualSwitchAssign << m_learnSwitches << m_touchHoldDelay
                   << m_oneHand << m_oneHandSide << m_ultraMinimal
                   << m_auditory << m_earconVolume << m_earconPitch << m_haptics << m_highlightStyle
                   << m_predictive << m_coreSymbolsFirst << m_curatedStripDwell
@@ -963,6 +981,9 @@ connect(m_sipPuffHold, &AACComboBox::currentIndexChanged,
 
 connect(m_dualSwitchAssign, &AACComboBox::currentIndexChanged,
         this, &AACSettingsScreen::applyToManager);
+
+connect(m_learnSwitches, &AACKeyButton::keyActivated,
+        this, &AACSettingsScreen::learnSwitchesRequested);
 
 connect(m_sipPuffCalibrate, &AACKeyButton::keyActivated,
         this, &AACSettingsScreen::calibrateRequested);
@@ -1116,6 +1137,8 @@ void AACSettingsScreen::applyPreset(const AACModeFlags& modes)
     chosen.sipPuffSensitivity = m_aac->modes().sipPuffSensitivity;
     chosen.sipPuffHoldBehaviour = m_aac->modes().sipPuffHoldBehaviour;
     chosen.dualSwitchAssignment = m_aac->modes().dualSwitchAssignment;
+    chosen.moveSwitchKey = m_aac->modes().moveSwitchKey;
+    chosen.chooseSwitchKey = m_aac->modes().chooseSwitchKey;
 
     m_aac->setModes(chosen);
     onModesChanged(m_aac->modes());

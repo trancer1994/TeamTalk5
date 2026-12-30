@@ -4,6 +4,10 @@
 
 enum class CommMethod { TouchClick, GazeDwell, SwitchScanning };
 
+// How somebody uses their switch. Only the first, second and fourth can be chosen. Step scanning
+// with one switch waits until holding it can choose. One switch already takes a sip or a puff.
+enum class SwitchActivationMethod { AutoScan, DualSwitch, StepScan, SipAndPuff, SipOnly, PuffOnly };
+
 enum class TypingMethod { KeyboardOnly, SymbolGrid, Both };
 
 // The symbol grid is hidden until the app can get its pictures from a symbol library. Everything
@@ -20,6 +24,7 @@ inline bool stepRepeatShown() { return false; }
 // AACProfile is something else: a ready-made vocabulary and grid.
 struct AACSetupConfig {
     CommMethod commMethod = CommMethod::TouchClick;
+    SwitchActivationMethod switchMethod = SwitchActivationMethod::AutoScan; // with SwitchScanning
     TypingMethod typingMethod = TypingMethod::KeyboardOnly;
     QString vocabId = QStringLiteral("core");
     bool helpMode = false;

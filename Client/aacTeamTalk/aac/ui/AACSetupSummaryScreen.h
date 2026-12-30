@@ -26,6 +26,14 @@ signals:
     void setupComplete(const AACSetupConfig& cfg);
 
 private:
+    // How fast scanning moves, or how long a dwell takes. Used at once, so that people can feel it.
+    void showSpeed();
+    void changeSpeed(int step);
+    QString speedText() const;
+    QLabel* m_speed = nullptr;
+    AACKeyButton* m_slowerKey = nullptr;
+    AACKeyButton* m_fasterKey = nullptr;
+
     AACSetupConfig m_cfg;
     QVBoxLayout* m_column = nullptr;
     QLabel* m_summaryComm = nullptr;

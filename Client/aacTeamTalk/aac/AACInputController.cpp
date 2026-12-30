@@ -4,10 +4,12 @@
 #include "AACElementRegistry.h"
 #include "AACKeyButton.h"
 #include "AACSymbolButton.h"
+#include "AACTextField.h"
 #include "AACPredictiveStrip.h"
 
 #include <QAccessible>
 #include <QApplication>
+#include <QCursor>
 #include <QKeyEvent>
 #include <QThread>
 #include <QGridLayout>
@@ -40,7 +42,10 @@ AACInputController::AACInputController(AACAccessibilityManager* accessibility,
 
     // If something else moves AACFocus, a dwell that was running must not press the new control
     if (focus()) {
-        connect(focus(), &AACFocusManager::focusChanged, this, [this]() {
+        focus()->switchHandler = [this](QKeyEvent* event) { return takeSwitchKey(event); };
+        connect(focus(), &AACFocusManager::focusChanged, this, [this](QWidget* control) {
+            if (control != m_typingByHand)
+                m_typingByHand = nullptr;
             if (m_movingFocus)
                 return;
             stopDwell();
@@ -746,10 +751,18 @@ m_scanStepTimer.start(scanStepFor(m_core.scanProfile.scanStepMs));
 void AACInputController::followModes()
 {
     const AACModeFlags m = modes();
-    m_core.scanProfile.scanStepMs = AACModeFlags::scanStepMs(m.autoScanSpeed);
-    const bool byItself = m.scanning && !m.stepScanning;
+    m_core.scanProfile.scanStepMs = AACModeFlags::scanStepMs(m_movingInSetup ? 1 : m.autoScanSpeed);
+    const bool byItself = (m.scanning && !m.stepScanning) || m_movingInSetup;
     if (byItself != (m_core.scanMode != ScanOff))
         setScanMode(byItself ? ScanLinear : ScanOff);
+}
+
+void AACInputController::moveInSetup(bool on)
+{
+    if (m_movingInSetup == on)
+        return;
+    m_movingInSetup = on;
+    followModes();
 }
 
 void AACInputController::setDwellEnabled(bool enabled)
@@ -958,7 +971,7 @@ int AACInputController::scanStepFor(int ms) const
 void AACInputController::onScanStepTimeout()
 {
     // Not while they use another program, or are holding a key down
-    if (!focus() || focus()->isHolding() || QGuiApplication::applicationState() != Qt::ApplicationActive)
+    if (!focus() || focus()->isHolding() || m_learningScreen || QGuiApplication::applicationState() != Qt::ApplicationActive)
         return;
 
     m_dwellTimer.stop();
@@ -1052,9 +1065,23 @@ if (m_core.state == AACInputController::Core::ControllerState::MotorPlan) {
 //
 // Dwell on any control
 //
+void AACInputController::offerDwellOn(QWidget* w, int ms)
+{
+    m_offeredDwell = w;
+    m_offeredDwellMs = ms;
+    m_offeredAt = QCursor::pos();
+}
+
+bool AACInputController::dwellIsOffered(const QWidget* w) const
+{
+    return w && w == m_offeredDwell && !modes().dwell;
+}
+
 void AACInputController::startDwellOn(QWidget* w)
 {
-    if (!w || !focus() || !modes().dwell)
+    if (!w || !focus() || !(modes().dwell || dwellIsOffered(w)))
+        return;
+    if (dwellIsOffered(w) && (QCursor::pos() - m_offeredAt).manhattanLength() < 4)
         return;
 
     // Back on the same control after a wobble
@@ -1122,7 +1149,7 @@ void AACInputController::dwellOutsideLayout()
     int dwellMs = dwellFor(m_dwellTarget, m_core.dwellTimeMs);
     if (modes().fatigueMode)
         dwellMs = qMax(600, int(dwellMs * 1.35));
-    dwellMs = qBound(300, dwellMs, 2000);
+    dwellMs = dwellIsOffered(m_dwellTarget) ? m_offeredDwellMs : qBound(300, dwellMs, 2000);
 
     const float progress = float(m_dwellElapsed.elapsed()) / float(dwellMs);
     if (progress < 1.0f) {
@@ -1273,10 +1300,57 @@ bool AACInputController::screenTakes(bool puff)
     return true;
 }
 
+void AACInputController::learnSwitches(QObject* screen, const std::function<bool(QKeyEvent*)>& take)
+{
+    m_learningScreen = screen;
+    m_learnKey = take;
+}
+
+// The keys that a switch box sends, once they are learned. They are ordinary keys when nobody is
+// scanning, and in a text box where somebody is typing, so that a helper can write there.
+bool AACInputController::takeSwitchKey(QKeyEvent* event)
+{
+    if (m_learningScreen && m_learnKey) {
+        const auto take = m_learnKey; // it may close the screen
+        return take(event);
+    }
+    const AACModeFlags m = modes();
+    if (!m.scanning && !m.stepScanning)
+        return false;
+    if (event->modifiers() & ~Qt::KeyboardModifiers(Qt::KeypadModifier))
+        return false;
+
+    const int key = event->key();
+    const bool moves = key && key == m.moveSwitchKey;
+    auto* box = qobject_cast<AACTextField*>(focus()->current());
+    if (!moves && !(key && key == m.chooseSwitchKey)) {
+        if (box && !event->text().isEmpty() && event->text().at(0).isPrint()) {
+            m_typingByHand = box;
+            m_sinceTyped.start();
+        }
+        return false;
+    }
+    if (box && box == m_typingByHand && m_sinceTyped.elapsed() < TypingByHandMs)
+        return false;
+    if (event->isAutoRepeat()) // holding a switch is one press
+        return true;
+
+    emit switchUsed();
+    if (moves && m.stepScanning)
+        handleNext();
+    else
+        handleActivate(); // when it moves by itself, either switch chooses
+    return true;
+}
+
 // False when nobody is scanning, so that the sip and puff choice decides
 bool AACInputController::useSwitch(bool second)
 {
     const AACModeFlags m = modes();
+    if (m_movingInSetup) {
+        handleActivate();
+        return true;
+    }
     if (m.stepScanning) {
         const bool secondMoves = m.dualSwitchAssignment == 1;
         if (second == secondMoves)
@@ -1294,7 +1368,10 @@ bool AACInputController::useSwitch(bool second)
 
 void AACInputController::handleMappedSip()
 {
-    if (!onOwnThread(&AACInputController::handleMappedSip) || screenTakes(false) || useSwitch(false))
+    if (!onOwnThread(&AACInputController::handleMappedSip))
+        return;
+    emit switchUsed();
+    if (screenTakes(false) || useSwitch(false))
         return;
     switch (modes().sipPuffMapping) {
         case SipPuffMapping::SipNext_PuffActivate:
@@ -1310,7 +1387,10 @@ void AACInputController::handleMappedSip()
 
 void AACInputController::handleMappedPuff()
 {
-    if (!onOwnThread(&AACInputController::handleMappedPuff) || screenTakes(true) || useSwitch(true))
+    if (!onOwnThread(&AACInputController::handleMappedPuff))
+        return;
+    emit switchUsed();
+    if (screenTakes(true) || useSwitch(true))
         return;
     switch (modes().sipPuffMapping) {
         case SipPuffMapping::SipNext_PuffActivate:

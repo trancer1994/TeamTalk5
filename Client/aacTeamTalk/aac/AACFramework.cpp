@@ -164,6 +164,9 @@ void AACAccessibilityManager::loadProfile()
     // Setup
     m_setUp              = s.value("aac/configured", false).toBool();
     m_setup.commMethod   = static_cast<CommMethod>(s.value("aac/commMethod", 0).toInt());
+    const int switches = s.value("aac/switchMethod", 0).toInt();
+    m_setup.switchMethod = switches < 0 || switches > int(SwitchActivationMethod::PuffOnly)
+        ? SwitchActivationMethod::AutoScan : static_cast<SwitchActivationMethod>(switches);
     if (symbolGridShown())
         m_setup.typingMethod = static_cast<TypingMethod>(s.value("aac/typingMethod", 0).toInt());
     m_setup.vocabId      = s.value("aac/vocabId", "core").toString();
@@ -206,6 +209,8 @@ void AACAccessibilityManager::loadProfile()
     m_modes.sipPuffSensitivity = s.value("aac/modes/sipPuffSensitivity", m_modes.sipPuffSensitivity).toInt();
     m_modes.sipPuffHoldBehaviour = s.value("aac/modes/sipPuffHoldBehaviour", m_modes.sipPuffHoldBehaviour).toInt();
     m_modes.dualSwitchAssignment = s.value("aac/modes/dualSwitchAssignment", m_modes.dualSwitchAssignment).toInt();
+    m_modes.moveSwitchKey = s.value("aac/modes/moveSwitchKey", 0).toInt();
+    m_modes.chooseSwitchKey = s.value("aac/modes/chooseSwitchKey", 0).toInt();
     m_modes.sipPuffMapping = static_cast<SipPuffMapping>(
         s.value("aac/modes/sipPuffMapping", static_cast<int>(m_modes.sipPuffMapping)).toInt());
 
@@ -306,9 +311,11 @@ void AACAccessibilityManager::applyTheme()
 void AACAccessibilityManager::saveProfile()
 {
     QSettings s;
+    const AACModeFlags& access = m_beforeTrying ? *m_beforeTrying : m_modes; // see tryModes
 
     // Setup
     s.setValue("aac/configured",   m_setUp);
+    s.setValue("aac/switchMethod", static_cast<int>(m_setup.switchMethod));
     s.setValue("aac/commMethod",   static_cast<int>(m_setup.commMethod));
     if (symbolGridShown()) // or else what they chose before it was hidden is kept
         s.setValue("aac/typingMethod", static_cast<int>(m_setup.typingMethod));
@@ -316,8 +323,8 @@ void AACAccessibilityManager::saveProfile()
 
     // Modes
     s.setValue("aac/modes/largeTargets",      m_modes.largeTargets);
-    s.setValue("aac/modes/dwell",             m_modes.dwell);
-    s.setValue("aac/modes/scanning",          m_modes.scanning);
+    s.setValue("aac/modes/dwell",             access.dwell);
+    s.setValue("aac/modes/scanning",          access.scanning);
     s.setValue("aac/modes/auditoryFeedback",  m_modes.auditoryFeedback);
     s.setValue("aac/modes/hapticFeedback",    m_modes.hapticFeedback);
     s.setValue("aac/modes/deepWells",         m_modes.deepWells);
@@ -337,30 +344,32 @@ void AACAccessibilityManager::saveProfile()
     s.setValue("aac/modes/helpMode",          m_modes.helpMode);
 
     // The rest of the settings screen
-    s.setValue("aac/modes/stepScanning", m_modes.stepScanning);
+    s.setValue("aac/modes/stepScanning", access.stepScanning);
     s.setValue("aac/modes/reduceScanningSoundIntensity", m_modes.reduceScanningSoundIntensity);
     s.setValue("aac/modes/autoReconnect", m_modes.autoReconnect);
     s.setValue("aac/modes/speakIncomingMessages", m_modes.speakIncomingMessages);
     s.setValue("aac/modes/speakIntoChannel", m_modes.speakIntoChannel);
     s.setValue("aac/modes/transmitMode", m_modes.transmitMode);
-    s.setValue("aac/modes/autoScanSpeed", m_modes.autoScanSpeed);
+    s.setValue("aac/modes/autoScanSpeed", access.autoScanSpeed);
     s.setValue("aac/modes/stepScanSpeed", m_modes.stepScanSpeed);
     s.setValue("aac/modes/sipThreshold", m_modes.sipThreshold);
     s.setValue("aac/modes/puffThreshold", m_modes.puffThreshold);
     s.setValue("aac/modes/sipPuffSensitivity", m_modes.sipPuffSensitivity);
     s.setValue("aac/modes/sipPuffHoldBehaviour", m_modes.sipPuffHoldBehaviour);
     s.setValue("aac/modes/dualSwitchAssignment", m_modes.dualSwitchAssignment);
-    s.setValue("aac/modes/sipPuffMapping", static_cast<int>(m_modes.sipPuffMapping));
+    s.setValue("aac/modes/moveSwitchKey", access.moveSwitchKey);
+    s.setValue("aac/modes/chooseSwitchKey", access.chooseSwitchKey);
+    s.setValue("aac/modes/sipPuffMapping", static_cast<int>(access.sipPuffMapping));
 
     // Timing
-    s.setValue("aac/modes/dwellTimeMs",       m_modes.dwellTimeMs);
+    s.setValue("aac/modes/dwellTimeMs",       access.dwellTimeMs);
     s.setValue("aac/modes/touchHoldDelayMs",  m_modes.touchHoldDelayMs);
     s.setValue("aac/modes/earconVolume", m_modes.earconVolume);
     s.setValue("aac/modes/earconPitch", m_modes.earconPitch);
 
     // sip‑and‑puff transport
     s.setValue("aac/modes/sipPuffTransport",
-               static_cast<int>(m_modes.sipPuffTransport));
+               static_cast<int>(access.sipPuffTransport));
 
     s.setValue("aac/speech/speakAsYouType", int(m_speechConfig.speakAsYouTypeMode));
     s.setValue("aac/speech/lastSpeakAsYouType", int(m_lastSpeakAsYouType));
@@ -697,6 +706,8 @@ void AACAccessibilityManager::saveLearnedWords()
 void AACAccessibilityManager::setModes(const AACModeFlags& modes)
 {
     AACModeFlags old = m_modes;
+    if (!m_trying)
+        m_beforeTrying.reset(); // this is a choice of its own, and everything is saved
 
     //
     // ────────────────────────────────────────────────
@@ -779,6 +790,8 @@ void AACAccessibilityManager::setModes(const AACModeFlags& modes)
         old.sipPuffSensitivity == corrected.sipPuffSensitivity &&
         old.sipPuffHoldBehaviour == corrected.sipPuffHoldBehaviour &&
         old.dualSwitchAssignment == corrected.dualSwitchAssignment &&
+        old.moveSwitchKey == corrected.moveSwitchKey &&
+        old.chooseSwitchKey == corrected.chooseSwitchKey &&
         old.sipPuffMapping == corrected.sipPuffMapping &&
         old.sipPuffTransport  == corrected.sipPuffTransport  &&   // ⭐ add this
         old.stepScanning      == corrected.stepScanning)          // ⭐ add this
@@ -821,14 +834,43 @@ void AACAccessibilityManager::finishSetup(const AACSetupConfig& setup)
         m_setup.typingMethod = TypingMethod::KeyboardOnly;
     m_setUp = true;
 
+    // Dwell and scanning have been on since they were chosen, see tryCommMethod
     AACModeFlags modes = m_modes;
-    modes.dwell = setup.commMethod == CommMethod::GazeDwell;
-    modes.scanning = setup.commMethod == CommMethod::SwitchScanning;
     modes.helpMode = setup.helpMode;
     setModes(modes);
 
     applySetup();
     saveProfile();
+}
+
+void AACAccessibilityManager::tryModes(const AACModeFlags& modes)
+{
+    if (!m_beforeTrying)
+        m_beforeTrying = m_modes;
+    m_trying = true;
+    setModes(modes);
+    m_trying = false;
+}
+
+void AACAccessibilityManager::tryCommMethod(const AACSetupConfig& setup)
+{
+    const bool switches = setup.commMethod == CommMethod::SwitchScanning;
+    AACModeFlags modes = m_modes;
+    modes.dwell = setup.commMethod == CommMethod::GazeDwell;
+    modes.scanning = switches && setup.switchMethod == SwitchActivationMethod::AutoScan;
+    modes.stepScanning = switches && setup.switchMethod == SwitchActivationMethod::DualSwitch;
+    if (modes.dwell || modes.scanning || modes.stepScanning)
+        modes.sipPuffTransport = SipPuffTransport::None; // or it would turn them off again
+    if (switches && setup.switchMethod == SwitchActivationMethod::SipAndPuff)
+        modes.sipPuffMapping = SipPuffMapping::SipNext_PuffActivate;
+
+    // Slow for the first time. There are keys for the speed at the end of setup.
+    const AACModeFlags standard;
+    if (!m_setUp && modes.scanning && !m_modes.scanning && modes.autoScanSpeed == standard.autoScanSpeed)
+        modes.autoScanSpeed = 2;
+    if (!m_setUp && modes.dwell && !m_modes.dwell && modes.dwellTimeMs == standard.dwellTimeMs)
+        modes.dwellTimeMs = 1500;
+    tryModes(modes);
 }
 
 // The parts of setup that are not saved as modes

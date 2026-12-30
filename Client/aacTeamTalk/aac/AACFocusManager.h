@@ -92,6 +92,9 @@ public:
     // The words for a piece of text. A space, capital or full stop on its own gets a name.
     static QString spokenText(const QString& text);
 
+    // Switch boxes type keys. This takes the ones that are switches, before anything else does.
+    std::function<bool(QKeyEvent*)> switchHandler;
+
     // Lets the current screen take typed text before it is used for moving.
     std::function<bool(QKeyEvent*)> textHandler;
 

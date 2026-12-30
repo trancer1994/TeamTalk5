@@ -1,87 +1,54 @@
 #include "AACSwitchActivationMethodScreen.h"
-#include "AACFramework.h"
 #include "AACElementRegistry.h"
+#include "AACFramework.h"
 #include "AACKeyButton.h"
+#include "AACPagedArea.h"
 #include <QVBoxLayout>
 
 AACSwitchActivationMethodScreen::AACSwitchActivationMethodScreen(AACAccessibilityManager* aac,
                                                                  QWidget* parent)
     : AACScreenBase(aac, parent)
 {
-    setScreenTitle(tr("How will you activate the switch?"));
+    setScreenTitle(tr("How do you use your switch?"));
 
-    auto* layout = new QVBoxLayout(this);
+    // What does not fit is on the next screenful, so the keys stay big on every display
+    QVBoxLayout* layout = AACPagedArea::fill(this, aac);
+    layout->setSpacing(24);
 
-    auto add = [&](const QString& text,
-                   const QString& accessibleName,
-                   const QString& accessibleDescription,
-                   const QString& helpText,
-                   SwitchActivationMethod method)
-    {
+    auto add = [&](const QString& text, const QString& helpText) {
         auto* btn = new AACKeyButton(text, aac, this);
-
-        // --- AAC-native accessibility (safe: no Qt focus) ---
-        btn->setAccessibleName(accessibleName);
-        btn->setAccessibleDescription(accessibleDescription);
+        btn->setWordWrap(true);
+        btn->setAccessibleDescription(helpText);
         btn->setToolTip(helpText);
-
-        // --- AAC metadata registry (speech + help mode) ---
         if (aac->registry()) {
             AACElementMetadata md;
-            md.label = accessibleName;     // spoken when focused
-            md.helpText = helpText;        // spoken in help mode
-            md.speechText = accessibleName;
+            md.label = text;
+            md.helpText = helpText;
             aac->registry()->setMetadata(btn, md);
         }
-
+        btn->setMinimumHeight(140);
         layout->addWidget(btn);
-
-        connect(btn, &AACKeyButton::keyActivated, this, [this, method]() {
+        registerInteractive(btn, true);
+        return btn;
+    };
+    auto addMethod = [&](const QString& text, const QString& helpText, SwitchActivationMethod method) {
+        connect(add(text, helpText), &AACKeyButton::keyActivated, this, [this, method]() {
             emit activationMethodChosen(method);
         });
     };
 
-    // --- Auto-scan (single switch) ---
-    add(tr("Auto-scan (single switch)"),
-        tr("Auto-scan"),
-        tr("Use one switch to activate items while the system scans automatically."),
-        tr("Select this if you have one switch and want the system to move automatically."),
-        SwitchActivationMethod::AutoScan);
+    addMethod(tr("One switch"),
+              tr("The app moves by itself, and your switch chooses. A sip or a puff works too."),
+              SwitchActivationMethod::AutoScan);
+    addMethod(tr("Two switches"),
+              tr("One switch moves, and the other chooses. The next screen asks you to press them."),
+              SwitchActivationMethod::DualSwitch);
+    addMethod(tr("Sip and puff"),
+              tr("A sip moves, and a puff chooses."),
+              SwitchActivationMethod::SipAndPuff);
 
-    // --- Dual switch (next + activate) ---
-    add(tr("Dual switches (next + activate)"),
-        tr("Dual switches"),
-        tr("Use two switches: one to move to the next item, and one to activate."),
-        tr("Select this if you have two switches and want manual control of scanning."),
-        SwitchActivationMethod::DualSwitch);
-
-    // --- Step scanning ---
-    add(tr("Step scanning"),
-        tr("Step scanning"),
-        tr("Use a single switch to manually step through items one at a time."),
-        tr("Select this if you want full manual control of scanning movement."),
-        SwitchActivationMethod::StepScan);
-
-    // --- Sip-and-puff ---
-    add(tr("Sip-and-puff"),
-        tr("Sip and Puff"),
-        tr("Use sip and puff actions to move and activate items."),
-        tr("Select this if you use a sip-and-puff device to control scanning."),
-        SwitchActivationMethod::SipAndPuff);
-
-    // --- Sip only ---
-    add(tr("Sip only"),
-        tr("Sip only"),
-        tr("Use sip actions to activate items."),
-        tr("Select this if you only use sip actions for activation."),
-        SwitchActivationMethod::SipOnly);
-
-    // --- Puff only ---
-    add(tr("Puff only"),
-        tr("Puff only"),
-        tr("Use puff actions to activate items."),
-        tr("Select this if you only use puff actions for activation."),
-        SwitchActivationMethod::PuffOnly);
-
-    setLayout(layout);
+    // Back is last
+    connect(add(tr("Back"), tr("Select this to return to the previous screen.")),
+            &AACKeyButton::keyActivated, this, [this]() { goBack(); });
+    layout->addStretch();
 }
