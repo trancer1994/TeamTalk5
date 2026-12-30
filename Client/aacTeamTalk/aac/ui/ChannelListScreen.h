@@ -23,9 +23,14 @@ signals:
     void refreshRequested();
     void switchAccountRequested();
 
+protected:
+    QList<QWidget*> extraWidgets() const override;
+
 private:
     QList<ChannelInfo> m_channels;
     QVector<AACKeyButton*> m_channelButtons;
     QVBoxLayout* m_list = nullptr;
+    AACKeyButton* m_refreshBtn = nullptr;
+    AACKeyButton* m_accountBtn = nullptr;
     void announceChannelCount(int count);
 };

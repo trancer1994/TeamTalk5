@@ -1195,26 +1195,7 @@ int AACLayoutEngine::screenWidth(int windowWidth) const
 
 void AACLayoutEngine::applyUltraMinimal(AACScreenAdapter* screen)
 {
-    static const char* const hiddenHere = "aacHiddenByUltraMinimal";
-    const bool enabled = m_mgr->modes().ultraMinimal;
-
-    const QList<QWidget*> primary = screen->primaryWidgets();
-    const QSet<QWidget*> primarySet(primary.begin(), primary.end());
-
-    for (QWidget* w : screen->interactiveWidgets()) {
-        if (!w)
-            continue;
-        if (enabled && !primarySet.contains(w)) {
-            if (!w->isHidden()) {
-                w->setProperty(hiddenHere, true);
-                w->setVisible(false);
-            }
-        } else if (w->property(hiddenHere).toBool()) {
-            // Only bring back what this mode hid
-            w->setProperty(hiddenHere, QVariant());
-            w->setVisible(true);
-        }
-    }
+    screen->setUltraMinimal(m_mgr->modes().ultraMinimal);
 }
 
 void AACLayoutEngine::applyPredictiveStrip(AACScreenAdapter* screen)

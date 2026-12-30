@@ -98,7 +98,7 @@ ConnectScreen::ConnectScreen(AACAccessibilityManager* aac, QWidget* parent)
     tryAgain->addLayout(tryAgainKeys);
     m_area->arrangeRow(tryAgainKeys);
     column->addWidget(m_manualBtn);
-    column->addWidget(m_backBtn);
+    m_area->addRow({makeMoreKey(), m_backBtn});
     column->addStretch();
 
     // Reconnect overlay
@@ -295,8 +295,10 @@ void ConnectScreen::cycleMode(int step)
 // Everything a mode does not use is hidden, so AACFocus and scanning never stop on it
 void ConnectScreen::showMode(ConnectMode mode)
 {
-    if (mode != m_mode)
+    if (mode != m_mode) {
         setErrorMessage(QString()); // it was about something that is no longer here
+        closeMore();
+    }
     m_mode = mode;
     const bool code = mode == ConnectMode::JoinCodeEntry;
     const bool link = mode == ConnectMode::DeepLinkEntry;
@@ -321,7 +323,7 @@ void ConnectScreen::showMode(ConnectMode mode)
     m_connectBtn->setText(code ? tr("Find server") : link ? tr("Open link") : tr("Connect"));
     m_connectBtn->show();
     m_reconnectBtn->setVisible(details);
-    m_manualBtn->setVisible(mode != ConnectMode::Manual);
+    setWanted(m_manualBtn, mode != ConnectMode::Manual);
     if (!isRouteAddress())
         m_logins.clear(); // they were for another server
     showLogins();
@@ -624,7 +626,8 @@ void ConnectScreen::showLogins()
     // With only one other, it is one press instead of two
     if (here && !choosing)
         m_changeLoginBtn->setText(m_logins.size() == 2 ? keyText(1 - m_login) : tr("Choose another login"));
-    m_changeLoginBtn->setVisible(here && !choosing && m_logins.size() > 1);
+    setWanted(m_changeLoginBtn, here && !choosing && m_logins.size() > 1);
+    updateExtras();
     if (m_aac)
         m_aac->focusManager()->controlsChanged();
 }
@@ -730,6 +733,11 @@ QList<QWidget*> ConnectScreen::primaryWidgets() const
     return interactiveWidgets();
 }
 
+QList<QWidget*> ConnectScreen::extraWidgets() const
+{
+    return {m_changeLoginBtn, m_manualBtn}; // not Paste link, because links are long to type
+}
+
 QLayout* ConnectScreen::rootLayout() const
 {
     return m_area->column();
@@ -781,7 +789,8 @@ void ConnectScreen::showReconnectSpinner()
     // Only Back can be used, so on a small display it must not be on another screenful
     for (QWidget* part : QList<QWidget*>{m_hostPart, m_portPart, m_userPart, m_passPart, m_loginBtn, m_encrypted,
                                          m_loginLabel, m_loginChoices, m_changeLoginBtn, m_connectBtn, m_reconnectBtn, m_manualBtn})
-        part->hide();
+        setWanted(part, false);
+    updateExtras();
     focusOn(m_backBtn);
     placeOverlay();
 }

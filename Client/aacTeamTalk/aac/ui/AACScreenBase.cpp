@@ -4,7 +4,9 @@
 #include "AACElementRegistry.h"
 #include "AACFocusManager.h"
 #include "AACInputController.h"
+#include "AACKeyButton.h"
 #include "AACPagedArea.h"
+#include <QAccessible>
 #include <QElapsedTimer>
 #include <QGraphicsOpacityEffect>
 #include <QKeyEvent>
@@ -13,6 +15,8 @@
 #include <QLabel>
 #include <QTimer>
 #include <QVBoxLayout>
+
+#include <utility>
 
 AACScreenBase::AACScreenBase(AACAccessibilityManager* aac,
                              QWidget* parent)
@@ -74,6 +78,111 @@ QLayout* AACScreenBase::rootLayout() const
     if (const auto* area = findChild<AACPagedArea*>(QString(), Qt::FindDirectChildrenOnly))
         return area->column();
     return layout();
+}
+
+//
+// Ultra-Minimal Mode
+//
+AACKeyButton* AACScreenBase::makeMoreKey()
+{
+    m_moreKey = new AACKeyButton(tr("More"), m_manager, this);
+    m_moreKey->setObjectName("moreKey");
+    m_moreKey->hide();
+    connect(m_moreKey, &AACKeyButton::keyActivated, this, &AACScreenBase::toggleMore);
+    return m_moreKey;
+}
+
+QList<QWidget*> AACScreenBase::extraWidgets() const
+{
+    const QList<QWidget*> primary = primaryWidgets();
+    QList<QWidget*> out;
+    for (QWidget* w : interactiveWidgets())
+        if (w && w != m_moreKey && !primary.contains(w))
+            out << w;
+    return out;
+}
+
+void AACScreenBase::setUltraMinimal(bool on)
+{
+    if (!m_moreKey)
+        return;
+    if (!on)
+        m_moreOpen = false;
+
+    // Not the ones that the screen itself has hidden
+    QList<QPointer<QWidget>> extras;
+    for (QWidget* w : extraWidgets())
+        if (w && (m_tuckedAway.contains(w) || !w->isHidden()))
+            extras << w;
+    // Swapping one control for a More key would not make anything simpler
+    const bool more = on && extras.size() > 1;
+
+    const QList<QPointer<QWidget>> before = std::exchange(
+        m_tuckedAway, more && !m_moreOpen ? extras : QList<QPointer<QWidget>>());
+    bool changed = more == m_moreKey->isHidden();
+    for (const auto& w : before) {
+        if (w && !m_tuckedAway.contains(w)) {
+            w->show();
+            changed = true;
+        }
+    }
+    for (const auto& w : std::as_const(m_tuckedAway)) {
+        if (!w->isHidden()) {
+            w->hide();
+            changed = true;
+        }
+    }
+    m_moreKey->setText(m_moreOpen ? tr("Less") : tr("More"));
+    m_moreKey->setAccessibleDescription(m_moreOpen ? tr("Hides the extra controls again.")
+                                                   : tr("Shows the controls that Ultra-minimal mode hides."));
+    m_moreKey->setProperty("aacMoreOpen", m_moreOpen); // then the help need not mention it
+    m_moreKey->setVisible(more);
+    if (changed && isVisible() && m_manager && m_manager->focusManager())
+        m_manager->focusManager()->controlsChanged();
+}
+
+void AACScreenBase::setWanted(QWidget* control, bool wanted)
+{
+    m_tuckedAway.removeAll(control);
+    control->setVisible(wanted);
+}
+
+// While it is hidden there is nothing to do. It catches up when it opens.
+void AACScreenBase::updateExtras()
+{
+    if (isVisible() && m_manager)
+        setUltraMinimal(m_manager->modes().ultraMinimal);
+}
+
+void AACScreenBase::toggleMore()
+{
+    if (!m_manager)
+        return;
+    const QList<QPointer<QWidget>> shown = m_tuckedAway;
+    m_moreOpen = !m_moreOpen;
+    updateExtras();
+
+    // They start at what is new. In a list, such as of messages, they stay here and go to the one
+    // they want.
+    const auto inList = [this](const QWidget* w) {
+        for (; w && w != this; w = w->parentWidget())
+            if (w->property("aacList").isValid())
+                return true;
+        return false;
+    };
+    for (const auto& w : shown) {
+        if (m_moreOpen && w && w->isVisible() && !inList(w)) {
+            m_manager->focusManager()->focusOn(w);
+            return;
+        }
+    }
+    if (m_manager->speechEngine() && (!m_manager->modes().fatigueMode || QAccessible::isActive()))
+        m_manager->speechEngine()->speakNotification(m_moreOpen ? tr("More controls are shown") : tr("Fewer controls"));
+}
+
+void AACScreenBase::keepMoreOpen()
+{
+    m_comingBack = isVisible();
 }
 
 void AACScreenBase::applyVisualPulse(int strength)
@@ -147,6 +256,8 @@ void AACScreenBase::showEvent(QShowEvent* e)
 void AACScreenBase::hideEvent(QHideEvent* e)
 {
     QWidget::hideEvent(e);
+    if (!e->spontaneous() && !std::exchange(m_comingBack, false))
+        m_moreOpen = false; // they have left
     const bool wasCurrent = m_manager && m_manager->layoutEngine()
                             && m_manager->layoutEngine()->currentScreen() == this;
     closeForAAC();

@@ -238,7 +238,7 @@ m_rootLayout->addWidget(m_sendToPanel);
     m_area->addRow({m_microphone});
     m_area->addRow({m_volDownButton, m_volUpButton, m_setNormalButton});
     m_area->addRow({m_historyButton, m_recording, m_accountButton, m_shareButton});
-    m_area->addRow({m_menuButton, m_leaveButton});
+    m_area->addRow({makeMoreKey(), m_menuButton, m_leaveButton});
 
     updateSendToButtonLabel();
     updatePresenceSummary();
@@ -395,6 +395,7 @@ QList<QWidget*> InChannelScreen::interactiveWidgets() const
     out << m_recording;
     out << m_accountButton;
     out << m_shareButton;
+    out << moreKey();
     out << m_menuButton;
     out << m_leaveButton;
     return out;
@@ -402,10 +403,17 @@ QList<QWidget*> InChannelScreen::interactiveWidgets() const
 
 QList<QWidget*> InChannelScreen::primaryWidgets() const
 {
-    QList<QWidget*> out;
+    // Who is here, reading and writing messages, talking, and a way out
+    QList<QWidget*> out = m_userList->people();
     out << m_messageBoxButton;
     out << m_sendToButton;
+    out << m_messageLog;
+    out << m_microphone;
+    if (m_recording->isChecked()) // so that they can see it, and stop it
+        out << m_recording;
+    out << moreKey();
     out << m_menuButton; // the way to the settings, where Ultra-Minimal Mode is turned off
+    out << m_leaveButton; // nothing else leaves a channel
     return out;
 }
 
@@ -455,6 +463,7 @@ void InChannelScreen::setTransmitStatus(bool enabled)
 void InChannelScreen::setRecording(bool on)
 {
     m_recording->setChecked(on);
+    updateExtras();
 }
 
 void InChannelScreen::toggleTransmit()
@@ -549,6 +558,9 @@ void InChannelScreen::setUsers(const QList<ChannelUser>& users)
             stillSpeaking.insert(user.id);
     }
     m_userList->setUsers(users);
+    if (isVisible() && m_aac->layoutEngine())
+        m_aac->layoutEngine()->applyLargeTargets(this); // to the keys of somebody new
+    updateExtras();
     updateSendToPanel(users);
     updatePresenceSummary();
 

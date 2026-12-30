@@ -88,6 +88,7 @@ signals:
 protected:
     void keyPressEvent(QKeyEvent* e) override;
     void showEvent(QShowEvent* event) override;
+    QList<QWidget*> extraWidgets() const override;
 
 private:
     void showList(bool list);

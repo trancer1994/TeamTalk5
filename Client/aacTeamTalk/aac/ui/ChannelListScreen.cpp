@@ -29,15 +29,16 @@ ChannelListScreen::ChannelListScreen(AACAccessibilityManager* aac, QWidget* pare
     m_list->setSpacing(column->spacing());
     column->addWidget(list);
 
-    auto* refreshBtn = new AACKeyButton(tr("Refresh"), m_aac, this);
-    auto* accountBtn = new AACKeyButton(tr("Switch account"), m_aac, this);
-    accountBtn->setAccessibleDescription(tr("Uses another of your logins on this server."));
-    connect(accountBtn, &AACKeyButton::keyActivated, this, &ChannelListScreen::switchAccountRequested);
-    area->addRow({refreshBtn, accountBtn});
+    m_refreshBtn = new AACKeyButton(tr("Refresh"), m_aac, this);
+    m_accountBtn = new AACKeyButton(tr("Switch account"), m_aac, this);
+    m_accountBtn->setAccessibleDescription(tr("Uses another of your logins on this server."));
+    connect(m_accountBtn, &AACKeyButton::keyActivated, this, &ChannelListScreen::switchAccountRequested);
+    area->addRow({m_refreshBtn, m_accountBtn});
     // Back is last on every screen
+    auto* moreBtn = makeMoreKey();
     auto* menuBtn = AACMenuScreen::menuKey(this, m_aac);
     auto* backBtn = new AACKeyButton(tr("Back"), m_aac, this);
-    area->addRow({menuBtn, backBtn});
+    area->addRow({moreBtn, menuBtn, backBtn});
     column->addStretch();
 
     connect(backBtn, &AACKeyButton::keyActivated, this, [this]() {
@@ -46,7 +47,15 @@ ChannelListScreen::ChannelListScreen(AACAccessibilityManager* aac, QWidget* pare
         emit backRequested();
     });
 
-    connect(refreshBtn, &AACKeyButton::keyActivated, this, &ChannelListScreen::refresh);
+    connect(m_refreshBtn, &AACKeyButton::keyActivated, this, &ChannelListScreen::refresh);
+}
+
+QList<QWidget*> ChannelListScreen::extraWidgets() const
+{
+    QList<QWidget*> out{m_accountBtn};
+    if (!m_channels.isEmpty()) // with none, looking again is what they need
+        out.prepend(m_refreshBtn);
+    return out;
 }
 
 void ChannelListScreen::refresh()
@@ -105,6 +114,7 @@ void ChannelListScreen::setChannels(const QList<ChannelInfo>& channels, bool say
 
     if (m_aac && m_aac->layoutEngine())
         m_aac->layoutEngine()->applyLargeTargets(this); // to the new keys
+    updateExtras();
 
     // AAC-native spoken announcement
     if (sayHowMany)

@@ -104,7 +104,7 @@ protected:
         if (event->type() == QEvent::Resize || event->type() == QEvent::LayoutRequest) {
             int volume = 0;
             for (AACKeyButton* button : controls())
-                if (button != m_nameButton)
+                if (button != m_nameButton && !button->isHidden()) // Ultra-Minimal Mode hides them
                     volume += qMax(button->minimumWidth(), button->sizeHint().width()) + m_volume->spacing();
             const int room = contentsRect().width() - 8;
             const auto direction = [room](int needed) {
@@ -244,6 +244,14 @@ QList<QWidget*> UserListWidget::controls() const
     for (const UserRowWidget* row : m_rows)
         for (AACKeyButton* button : row->controls())
             out << button;
+    return out;
+}
+
+QList<QWidget*> UserListWidget::people() const
+{
+    QList<QWidget*> out;
+    for (const UserRowWidget* row : m_rows)
+        out << row->nameButton();
     return out;
 }
 

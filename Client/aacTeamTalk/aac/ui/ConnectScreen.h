@@ -90,6 +90,7 @@ protected:
     // Large targets enlarges the words in all of these
     QList<QWidget*> interactiveWidgets() const override;
     QList<QWidget*> primaryWidgets() const override;
+    QList<QWidget*> extraWidgets() const override;
     QLayout* rootLayout() const override; // the labels too
     void resizeEvent(QResizeEvent* event) override;
     bool eventFilter(QObject* watched, QEvent* event) override;

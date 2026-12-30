@@ -23,6 +23,8 @@ public:
 
     // For AACFocus, in order
     QList<QWidget*> controls() const;
+    // Only the names, without the volumes
+    QList<QWidget*> people() const;
 
 signals:
     // Somebody was chosen, to write them a private message

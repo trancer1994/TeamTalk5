@@ -89,11 +89,13 @@ AACServerDiscoveryScreen::AACServerDiscoveryScreen(AACAccessibilityManager* aac,
     m_area->addRow({m_againBtn, m_manualBtn});
 
     // Back is last on every screen
+    auto* moreBtn = makeMoreKey();
     auto* menuBtn = AACMenuScreen::menuKey(this, aac);
     menuBtn->setDeepWell(true);
+    moreBtn->setDeepWell(true);
     m_backBtn = new AACKeyButton(tr("Back"), aac, this);
     m_backBtn->setDeepWell(true);
-    m_area->addRow({menuBtn, m_backBtn});
+    m_area->addRow({moreBtn, menuBtn, m_backBtn});
     column->addStretch();
 
     connect(m_reconnectBtn, &AACKeyButton::keyActivated,
@@ -135,6 +137,7 @@ AACServerDiscoveryScreen::AACServerDiscoveryScreen(AACAccessibilityManager* aac,
         m_waiting = false;
         m_noAnswer = true;
         showStatus();
+        updateExtras();
         if (m_showingList && isVisible())
             tell(statusText());
     });
@@ -212,6 +215,8 @@ QString AACServerDiscoveryScreen::contextualHelp() const
 // What is not in use is hidden, so AACFocus and scanning never stop on it
 void AACServerDiscoveryScreen::showList(bool list)
 {
+    if (list != m_showingList)
+        closeMore(); // it is as good as another screen
     m_showingList = list;
     if (!list) {
         const bool names = m_removing || m_sharing;
@@ -221,12 +226,21 @@ void AACServerDiscoveryScreen::showList(bool list)
             showServers();
     }
     for (AACKeyButton* key : {m_lanBtn, m_publicBtn, m_recentBtn, m_joinCodeBtn, m_qrBtn, m_deepLinkBtn})
-        key->setVisible(!list);
+        setWanted(key, !list);
     showReconnect();
     m_heading->setVisible(list);
     m_status->setVisible(list);
     m_serverList->setVisible(list && !m_servers.isEmpty());
     showListKeys();
+}
+
+QList<QWidget*> AACServerDiscoveryScreen::extraWidgets() const
+{
+    QList<QWidget*> out{m_joinCodeBtn, m_qrBtn, m_deepLinkBtn, m_removeBtn, m_shareBtn};
+    if (!m_servers.isEmpty() && !m_noAnswer) // or else looking again is what they need
+        out << m_againBtn;
+    out << m_manualBtn;
+    return out;
 }
 
 void AACServerDiscoveryScreen::showReconnect()
@@ -244,14 +258,15 @@ void AACServerDiscoveryScreen::showEvent(QShowEvent* event)
 void AACServerDiscoveryScreen::showListKeys()
 {
     const bool choosing = m_removing || m_sharing;
-    m_shareBtn->setVisible(m_showingList && !choosing && !m_servers.isEmpty());
-    m_removeBtn->setVisible(m_showingList && !choosing && m_list == ServerListKind::Recent
-                            && !m_servers.isEmpty());
+    setWanted(m_shareBtn, m_showingList && !choosing && !m_servers.isEmpty());
+    setWanted(m_removeBtn, m_showingList && !choosing && m_list == ServerListKind::Recent
+                               && !m_servers.isEmpty());
     m_putBackBtn->setVisible(m_showingList && !choosing && !m_removed.host.isEmpty());
     if (!m_removed.host.isEmpty())
         m_putBackBtn->setText(tr("Put %1 back").arg(labelOf(m_removed)));
-    m_againBtn->setVisible(m_showingList && !choosing && m_list != ServerListKind::File);
-    m_manualBtn->setVisible(!choosing);
+    setWanted(m_againBtn, m_showingList && !choosing && m_list != ServerListKind::File);
+    setWanted(m_manualBtn, !choosing);
+    updateExtras();
     m_heading->setText(m_removing ? tr("Choose a server to remove")
                      : m_sharing ? tr("Choose a server to share")
                      : m_list == ServerListKind::File ? tr("Servers in this file")

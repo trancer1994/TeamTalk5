@@ -87,6 +87,8 @@ public:
     virtual QList<QWidget*> primaryWidgets() const = 0;
     virtual QLayout* rootLayout() const = 0;
     virtual QWidget* predictiveStripContainer() const = 0;
+    // Ultra-Minimal Mode. A screen that cannot show its controls again leaves them alone.
+    virtual void setUltraMinimal(bool on) { Q_UNUSED(on); }
 
     // Help for the whole screen, and for one control by its object name
     virtual QString screenLevelHelp() const = 0;

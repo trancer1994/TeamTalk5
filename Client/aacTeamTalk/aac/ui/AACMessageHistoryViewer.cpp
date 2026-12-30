@@ -57,6 +57,7 @@ AACMessageHistoryViewer::AACMessageHistoryViewer(AACMessageHistory* history,
     connect(m_putBackKey, &AACKeyButton::keyActivated, this, &AACMessageHistoryViewer::putMessageBack);
     m_area->column()->addWidget(m_putBackKey);
     m_area->column()->addStretch();
+    makeMoreKey();
 
     m_earlier = new AACKeyButton(tr("Earlier messages"), m_aac, list);
     m_earlier->setAccessibleDescription(tr("Shows more messages from before these."));
@@ -73,7 +74,7 @@ void AACMessageHistoryViewer::setBackKey(AACKeyButton* key)
 {
     m_back = key;
     QVBoxLayout* column = m_area->column();
-    column->insertWidget(column->count() - 1, key); // before the stretch
+    m_area->addRow({moreKey(), key}, column->count() - 1); // before the stretch
 }
 
 void AACMessageHistoryViewer::setHeading(QWidget* heading)
@@ -295,6 +296,7 @@ QList<QWidget*> AACMessageHistoryViewer::interactiveWidgets() const
     }
     if (!m_putBackKey->isHidden())
         out << m_putBackKey;
+    out << moreKey();
     if (m_back)
         out << m_back;
 
@@ -312,6 +314,7 @@ QList<QWidget*> AACMessageHistoryViewer::primaryWidgets() const
     }
     if (!m_putBackKey->isHidden())
         out << m_putBackKey;
+    out << moreKey();
     if (m_back)
         out << m_back;
 

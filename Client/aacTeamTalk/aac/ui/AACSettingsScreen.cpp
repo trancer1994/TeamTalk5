@@ -923,6 +923,7 @@ m_presetSipPuff = new AACKeyButton(tr("Sip‑and‑Puff"), m_aac, this);
     helpFor(m_presetEyeGaze, "presetEyeGaze", tr("Large targets and dwell on. Scanning and the predictive strip off."));
     helpFor(m_presetSwitch, "presetSwitch", tr("Large targets and scanning on. Dwell and the predictive strip off. Step scanning stays on if you use it."));
     helpFor(m_presetCognitiveLow, "presetCognitiveLow", tr("Large targets and ultra-minimal mode on. Dwell, scanning and the predictive strip off."));
+    helpFor(m_ultraMinimal, "ultraMinimal", tr("Shows fewer controls. Choose More on a screen to see the others."));
     helpFor(m_presetSipPuff, "presetSipPuff", tr("Large targets and the predictive strip on. Dwell and scanning off, so your sip and puff move and choose."));
     helpFor(m_resetButton, "resetToDefaults", tr("Dwell, scanning and most other settings go back to how they started. "
                                                  "High contrast, sounds, speeds and what the app has learned stay."));

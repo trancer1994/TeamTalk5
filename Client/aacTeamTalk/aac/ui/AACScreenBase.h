@@ -9,6 +9,7 @@
 #include "AACFramework.h"
 
 // The base of every AAC screen: its title, help keys, controls, dwell and visual pulses.
+class AACKeyButton;
 class QLabel;
 
 class AACScreenBase : public QWidget, public AACScreenAdapter
@@ -44,6 +45,12 @@ public:
     // and calls this. False if this screen does not go back by itself.
     virtual bool goBack() { return false; }
 
+    // Ultra-Minimal Mode hides what the screen can do without. Its More key shows that until the
+    // person leaves, so nothing can be lost. A screen without a More key hides nothing.
+    void setUltraMinimal(bool on) override;
+    // Another screen opens on top of this one. They come back to it as it was.
+    void keepMoreOpen();
+
     // Pulses the whole screen, or one control on it
     void applyVisualPulse(int strength);
     void applyVisualPulseTo(QWidget* target, int strength);
@@ -61,6 +68,17 @@ protected:
 
     // Adds a control to this screen. Primary ones stay in Ultra-Minimal Mode.
     void registerInteractive(QWidget* w, bool primary = false);
+
+    // The key goes just before Menu, or before the last key
+    AACKeyButton* makeMoreKey();
+    AACKeyButton* moreKey() const { return m_moreKey; }
+    // What Ultra-Minimal Mode hides: every listed control that is not a primary one
+    virtual QList<QWidget*> extraWidgets() const;
+    // Shows or hides a control that Ultra-Minimal Mode may be hiding too. updateExtras() is next.
+    void setWanted(QWidget* control, bool wanted);
+    // After controls were added, or what the screen can do without has changed
+    void updateExtras();
+    void closeMore() { m_moreOpen = false; }
 
     // Pointing at a control starts dwell, and moving away stops it
     bool eventFilter(QObject* obj, QEvent* event) override;
@@ -85,8 +103,13 @@ protected:
 private:
     void openForAAC();
     void closeForAAC();
+    void toggleMore();
 
     QPointer<AACAccessibilityManager> m_manager; // may close before the screen does
     QList<QPointer<QWidget>> m_registered;
     QList<QPointer<QWidget>> m_registeredPrimary;
+    AACKeyButton* m_moreKey = nullptr;
+    QList<QPointer<QWidget>> m_tuckedAway; // hidden by Ultra-Minimal Mode, and by nothing else
+    bool m_moreOpen = false;
+    bool m_comingBack = false;
 };

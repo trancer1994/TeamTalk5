@@ -163,6 +163,7 @@ m_recorderButton->setAccessibleDescription("Open the AAC conversation recorder."
 QBoxLayout* lastRow = newRow(nullptr);
 actionLayout->addLayout(lastRow);
 m_area->arrangeRow(lastRow);
+lastRow->addWidget(makeMoreKey(), 1);
 m_menuButton = AACMenuScreen::menuKey(this, m_aac);
 lastRow->addWidget(m_menuButton, 1);
 m_backButton = new AACKeyButton(tr("Back"), m_aac, this);
@@ -346,6 +347,7 @@ QList<QWidget*> AACMainScreen::interactiveWidgets() const
         m_speakBtn,
         m_historyButton,
         m_recorderButton,
+        moreKey(),
         m_menuButton,
         m_backButton
     } + m_historyViewer->interactiveWidgets();
@@ -353,11 +355,15 @@ QList<QWidget*> AACMainScreen::interactiveWidgets() const
 
 QList<QWidget*> AACMainScreen::primaryWidgets() const
 {
-    return AACFocusManager::controlsIn(m_predictiveStrip) + QList<QWidget*>{
+    // The history and the symbols decide for themselves what is on the screen
+    return AACFocusManager::controlsIn(m_predictiveStrip) + AACFocusManager::controlsIn(m_messageBar)
+        + m_historyViewer->interactiveWidgets() + QList<QWidget*>{
         m_textBar->field(),
         m_keyboardButton,
         m_symbolsButton,
+        m_toUsername.isEmpty() ? m_sendChannelBtn : m_sendPrivateBtn, // the one that can be used
         m_speakBtn,
+        moreKey(),
         m_menuButton,
         m_backButton
     };
@@ -472,6 +478,7 @@ void AACMainScreen::showRecipient()
     const bool isPrivate = !m_toUsername.isEmpty();
     m_sendChannelBtn->setEnabled(!isPrivate);
     m_sendPrivateBtn->setEnabled(isPrivate);
+    updateExtras();
     m_textBar->field()->setAccessibleName(tr("Message to %1").arg(nameFor(buildAACMessageForSend())));
 }
 

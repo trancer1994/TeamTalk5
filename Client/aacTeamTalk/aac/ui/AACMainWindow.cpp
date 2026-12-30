@@ -374,6 +374,8 @@ void AACMainWindow::openOnTop(AACScreenBase* screen)
 {
     leaveTyping();
     m_onTop << OnTop{screen, m_stack->currentWidget()};
+    if (auto* under = qobject_cast<AACScreenBase*>(m_stack->currentWidget()))
+        under->keepMoreOpen();
     connect(screen, &AACScreenBase::closed, this, [this, screen]() { giveBack(screen); });
     m_stack->addWidget(screen);
     if (m_earcons) m_earcons->navForward();
@@ -2945,6 +2947,13 @@ QString AACMainWindow::helpForScreen(QWidget* screen, bool arrived) const
         about = m_helpRegistry.value(static_cast<ScreenId>(m_stack->indexOf(screen))).screenHelp;
     if (brief && about.isEmpty() && base)
         about = base->contextualHelp(); // it has nothing shorter
+    // The help is about everything the screen can do. In Ultra-Minimal Mode, not all of it is there.
+    for (const AACKeyButton* more : screen->findChildren<AACKeyButton*>("moreKey"))
+        if (!arrived && !about.isEmpty() && more->isVisibleTo(screen)
+            && !more->property("aacMoreOpen").toBool()) {
+            about += QLatin1Char(' ') + tr("If something is not on the screen, choose More.");
+            break;
+        }
     return about;
 }
 
