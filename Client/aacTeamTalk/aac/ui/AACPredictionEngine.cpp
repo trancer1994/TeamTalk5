@@ -370,6 +370,31 @@ QString AACPredictionEngine::wordsForSemanticTag(const QString& tag)
     return words.replace('_', ' ');
 }
 
+QString AACPredictionEngine::meaningInWords(const QString& tag)
+{
+    static const QHash<QString, const char*> words = {
+        { "emotion_happy",  QT_TRANSLATE_NOOP("AACPredictionEngine", "happy") },
+        { "emotion_sad",    QT_TRANSLATE_NOOP("AACPredictionEngine", "sad") },
+        { "emotion_angry",  QT_TRANSLATE_NOOP("AACPredictionEngine", "angry") },
+        { "emotion_scared", QT_TRANSLATE_NOOP("AACPredictionEngine", "scared") },
+        { "yes",            QT_TRANSLATE_NOOP("AACPredictionEngine", "yes") },
+        { "no",             QT_TRANSLATE_NOOP("AACPredictionEngine", "no") },
+        { "love",           QT_TRANSLATE_NOOP("AACPredictionEngine", "love") },
+        { "question",       QT_TRANSLATE_NOOP("AACPredictionEngine", "question") },
+        { "need_water",     QT_TRANSLATE_NOOP("AACPredictionEngine", "need a drink") },
+        { "need_food",      QT_TRANSLATE_NOOP("AACPredictionEngine", "need food") },
+        { "need_rest",      QT_TRANSLATE_NOOP("AACPredictionEngine", "need rest") },
+        { "need_help",      QT_TRANSLATE_NOOP("AACPredictionEngine", "need help") },
+        { "hello",          QT_TRANSLATE_NOOP("AACPredictionEngine", "hello") },
+        { "please",         QT_TRANSLATE_NOOP("AACPredictionEngine", "please") },
+        { "sorry",          QT_TRANSLATE_NOOP("AACPredictionEngine", "sorry") },
+        { "thank_you",      QT_TRANSLATE_NOOP("AACPredictionEngine", "thank you") }
+    };
+    if (const char* known = words.value(tag, nullptr))
+        return tr(known);
+    return tag == QLatin1String("system") ? QString() : wordsForSemanticTag(tag); // "system" says nothing useful
+}
+
 void AACPredictionEngine::registerSymbolPhrases(const QString& tag,
                                                 const QStringList& phrases)
 {

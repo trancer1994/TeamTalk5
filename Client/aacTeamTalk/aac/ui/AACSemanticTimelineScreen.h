@@ -1,16 +1,12 @@
 #pragma once
-#include "AACScreenBase.h"
-#include "AACConversationRecorder.h"
-#include "AACKeyButton.h"
+#include "AACEventKeysScreen.h"
 
-class AACSemanticTimelineScreen : public AACScreenBase
+// Everything with a meaning, in the order it happened
+class AACSemanticTimelineScreen : public AACEventKeysScreen
 {
     Q_OBJECT
 public:
     AACSemanticTimelineScreen(AACConversationRecorder* recorder,
                               AACAccessibilityManager* aac,
                               QWidget* parent = nullptr);
-
-signals:
-    void requestJumpToIndex(int index);
 };

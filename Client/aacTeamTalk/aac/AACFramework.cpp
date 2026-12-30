@@ -1171,7 +1171,11 @@ void AACLayoutEngine::applyLargeTargets(AACScreenAdapter* screen)
 {
     const bool enabled = m_mgr->modes().largeTargets;
 
-    for (QWidget* w : screen->interactiveWidgets())
+    // Many screens don't list their controls
+    QList<QWidget*> controls = screen->interactiveWidgets();
+    if (auto* widget = controls.isEmpty() ? dynamic_cast<QWidget*>(screen) : nullptr)
+        controls = AACFocusManager::controlsIn(widget);
+    for (QWidget* w : std::as_const(controls))
         scaleInteractiveWidget(w, enabled);
 
     if (QLayout* lay = screen->rootLayout()) {

@@ -460,6 +460,8 @@ void AACServerDiscoveryScreen::showServers()
         key->show();
         m_serverKeys << key;
     }
+    if (m_aac && m_aac->layoutEngine())
+        m_aac->layoutEngine()->applyLargeTargets(this); // to the new keys
 }
 
 //

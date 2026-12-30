@@ -137,26 +137,8 @@ static QString semanticTagForSymbol(const QString& item)
 // What a symbol means, in words. Voices often say nothing useful for the symbol itself.
 static QString helpForSymbol(const QString& item)
 {
-    static const QHash<QString, const char*> words = {
-        { "emotion_happy",  QT_TRANSLATE_NOOP("AACKeyboardScreen", "Symbol: happy") },
-        { "emotion_sad",    QT_TRANSLATE_NOOP("AACKeyboardScreen", "Symbol: sad") },
-        { "emotion_angry",  QT_TRANSLATE_NOOP("AACKeyboardScreen", "Symbol: angry") },
-        { "emotion_scared", QT_TRANSLATE_NOOP("AACKeyboardScreen", "Symbol: scared") },
-        { "yes",            QT_TRANSLATE_NOOP("AACKeyboardScreen", "Symbol: yes") },
-        { "no",             QT_TRANSLATE_NOOP("AACKeyboardScreen", "Symbol: no") },
-        { "love",           QT_TRANSLATE_NOOP("AACKeyboardScreen", "Symbol: love") },
-        { "question",       QT_TRANSLATE_NOOP("AACKeyboardScreen", "Symbol: question") },
-        { "need_water",     QT_TRANSLATE_NOOP("AACKeyboardScreen", "Symbol: need a drink") },
-        { "need_food",      QT_TRANSLATE_NOOP("AACKeyboardScreen", "Symbol: need food") },
-        { "need_rest",      QT_TRANSLATE_NOOP("AACKeyboardScreen", "Symbol: need rest") },
-        { "need_help",      QT_TRANSLATE_NOOP("AACKeyboardScreen", "Symbol: need help") },
-        { "hello",          QT_TRANSLATE_NOOP("AACKeyboardScreen", "Symbol: hello") },
-        { "please",         QT_TRANSLATE_NOOP("AACKeyboardScreen", "Symbol: please") },
-        { "sorry",          QT_TRANSLATE_NOOP("AACKeyboardScreen", "Symbol: sorry") },
-        { "thank_you",      QT_TRANSLATE_NOOP("AACKeyboardScreen", "Symbol: thank you") }
-    };
-    const char* known = words.value(semanticTagForSymbol(item), nullptr);
-    return known ? AACKeyboardScreen::tr(known) : AACKeyboardScreen::tr("Symbol: %1").arg(item);
+    const QString means = AACPredictionEngine::meaningInWords(semanticTagForSymbol(item));
+    return AACKeyboardScreen::tr("Symbol: %1").arg(means.isEmpty() ? item : means);
 }
 
 // The keys of the grid page that change the message instead of adding to it

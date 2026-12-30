@@ -24,10 +24,9 @@ AACTeachBreathsScreen::AACTeachBreathsScreen(SipPuffManager* device, bool inSetu
     setScreenTitle(inSetup ? tr("Set up sip and puff") : tr("Calibrate Sip-and-Puff"));
 
     QVBoxLayout* column = AACPagedArea::fill(this, aac);
-    const auto addLabel = [this, column]() {
+    const auto addLabel = [this]() {
         auto* label = new QLabel(this);
         label->setWordWrap(true);
-        column->addWidget(label);
         return label;
     };
     m_ask = addLabel();
@@ -43,7 +42,7 @@ AACTeachBreathsScreen::AACTeachBreathsScreen(SipPuffManager* device, bool inSetu
     m_backKey = new AACKeyButton(tr("Back"), aac, this);
     m_backKey->setAccessibleDescription(tr("Goes back, and changes nothing."));
     connect(m_backKey, &AACKeyButton::keyActivated, this, &QWidget::close);
-    findChild<AACPagedArea*>()->addRow({m_againKey, m_backKey});
+    findChild<AACPagedArea*>()->addWordsAndKeys({m_ask, m_count, m_time}, {m_againKey, m_backKey});
     column->addStretch();
 
     m_quiet.setSingleShot(true);
@@ -276,6 +275,7 @@ void AACTeachBreathsScreen::stopWith(const QString& reason)
     m_second.stop();
     m_device->stopTeaching(); // sips and puffs use the keys again
     m_ask->setText(reason);
+    showAsHeading(m_ask, false);
     m_count->hide();
     m_time->hide();
     m_againKey->show();
@@ -305,6 +305,7 @@ void AACTeachBreathsScreen::showStep()
     const int done = qMin(m_step, int(Done));
     const QString words = tr("%1 of %2").arg(done).arg(int(Done));
     m_ask->setText(question());
+    showAsHeading(m_ask, true);
     m_count->setText(QString(done, QChar(0x25CF)) + QString(Done - done, QChar(0x25CB)) + QLatin1Char(' ') + words);
     m_count->setAccessibleName(words);
     m_time->setText(tr("To skip this, wait. Seconds left: %1").arg(m_left));

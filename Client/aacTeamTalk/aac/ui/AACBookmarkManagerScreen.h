@@ -1,11 +1,7 @@
 #pragma once
-class QLabel;
-class QVBoxLayout;
-#include "AACScreenBase.h"
-#include "AACConversationRecorder.h"
-#include "AACKeyButton.h"
+#include "AACEventKeysScreen.h"
 
-class AACBookmarkManagerScreen : public AACScreenBase
+class AACBookmarkManagerScreen : public AACEventKeysScreen
 {
     Q_OBJECT
 public:
@@ -13,19 +9,13 @@ public:
                              AACAccessibilityManager* aac,
                              QWidget* parent = nullptr);
 
-signals:
-    void requestJumpToIndex(int index);
+protected:
+    void clearAll() override;
+    void putBack() override;
+    QString clearedWords() const override { return tr("Bookmarks removed. You can put them back."); }
+    QString backWords() const override { return tr("Your bookmarks are back"); }
 
 private:
-    void removeAll();
-    void putBack();
-    void showWhatIsLeft();
-
     AACConversationRecorder* m_recorder = nullptr;
-    QVBoxLayout* m_layout = nullptr;
-    QLabel* m_empty = nullptr;
-    QList<AACKeyButton*> m_rows;
-    AACKeyButton* m_clear = nullptr;
-    AACKeyButton* m_putBackKey = nullptr;
     QList<QPair<int, QString>> m_removed; // the events, and the notes of their bookmarks
 };

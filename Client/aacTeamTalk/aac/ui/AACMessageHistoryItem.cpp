@@ -1,4 +1,5 @@
 #include "AACMessageHistoryItem.h"
+#include "AACPredictionEngine.h"
 
 #include <QBoxLayout>
 #include <QLabel>
@@ -58,8 +59,8 @@ AACMessageHistoryItem::AACMessageHistoryItem(const AACMessageHistoryEvent& ev,
     wordsLayout->addWidget(m_messageKey);
 
     // --- Semantic tag ---
-    if (!ev.msg.semanticTag.isEmpty())
-        m_semanticLabel = addLabel(tr("Semantic: %1").arg(ev.msg.semanticTag));
+    if (const QString means = AACPredictionEngine::meaningInWords(ev.msg.semanticTag); !means.isEmpty())
+        m_semanticLabel = addLabel(tr("Meaning: %1").arg(means));
 
     // --- Keys ---
     m_replayBtn = new AACKeyButton(tr("Replay"), aac, this);

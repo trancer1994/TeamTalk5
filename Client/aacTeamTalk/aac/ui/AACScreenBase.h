@@ -9,6 +9,8 @@
 #include "AACFramework.h"
 
 // The base of every AAC screen: its title, help keys, controls, dwell and visual pulses.
+class QLabel;
+
 class AACScreenBase : public QWidget, public AACScreenAdapter
 {
     Q_OBJECT
@@ -54,6 +56,9 @@ signals:
     void menuRequested();
 
 protected:
+    // Instructions are headings. Longer messages have words of the ordinary size, so that they fit.
+    static void showAsHeading(QLabel* label, bool heading);
+
     // Adds a control to this screen. Primary ones stay in Ultra-Minimal Mode.
     void registerInteractive(QWidget* w, bool primary = false);
 

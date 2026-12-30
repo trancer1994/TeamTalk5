@@ -179,6 +179,8 @@ void AACConversationRecorderViewer::buildTools()
                                 this, [this, screen](int index) { jumpFrom(screen, index); });
                         connect(screen, &AACJumpHistoryScreen::requestClearHistory,
                                 this, [this]() { m_jumpHistory.clear(); });
+                        connect(screen, &AACJumpHistoryScreen::requestPutBack,
+                                this, [this](const QVector<int>& history) { m_jumpHistory = history; });
                         emit requestOpen(screen); })});
 
     // --- Sound of the last ones ---
@@ -480,7 +482,8 @@ void AACConversationRecorderViewer::scrollToIndex(int index)
     while (place < m_firstRow)
         showEarlier();
 
-    m_jumpHistory << index; // track jumps
+    m_jumpHistory.removeAll(index);
+    m_jumpHistory.prepend(index);
     m_lastJump = index;
     m_aac->focusManager()->controlsChanged();
     // Once the new rows are on the screen

@@ -95,6 +95,6 @@ private:
     QList<AACConversationRecorderItem*> m_items;
     QList<AACEventSeekButton*> m_seekButtons;
 
-    QVector<int> m_jumpHistory;
+    QVector<int> m_jumpHistory; // each place once, the newest first
     int m_lastJump = -1;
 };

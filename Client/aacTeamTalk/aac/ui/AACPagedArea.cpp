@@ -67,6 +67,53 @@ void AACPagedArea::arrangeRow(QBoxLayout* row)
     m_rows << row;
 }
 
+void AACPagedArea::addWordsAndKeys(const QList<QWidget*>& words, const QList<AACKeyButton*>& keys)
+{
+    const auto add = [this](QBoxLayout* box, const auto& widgets) {
+        for (QWidget* widget : widgets)
+            box->addWidget(widget);
+        box->addStretch();
+        m_wordsAndKeys->addLayout(box);
+    };
+    m_wordsAndKeys = new QBoxLayout(QBoxLayout::TopToBottom);
+    m_column->addLayout(m_wordsAndKeys);
+    add(new QVBoxLayout, words);
+    m_wordKeys = new QBoxLayout(QBoxLayout::LeftToRight);
+    add(m_wordKeys, keys);
+    putWordsBeside(false);
+}
+
+void AACPagedArea::putWordsBeside(bool beside)
+{
+    m_wordsAndKeys->setDirection(beside ? QBoxLayout::LeftToRight : QBoxLayout::TopToBottom);
+    for (QLayout* box : {static_cast<QLayout*>(m_wordsAndKeys), m_wordsAndKeys->itemAt(0)->layout(), static_cast<QLayout*>(m_wordKeys)})
+        box->setSpacing(m_column->spacing()); // more with Large targets
+    m_wordsAndKeys->setStretch(0, beside ? 3 : 0);
+    m_wordsAndKeys->setStretch(1, beside ? 2 : 0);
+
+    const int keys = m_wordKeys->count() - 1; // and then room that is left over
+    int needed = 0; // they don't have to be equally wide
+    for (int i = 0; i < keys; ++i) {
+        const QWidget* key = m_wordKeys->itemAt(i)->widget();
+        if (key->isHidden())
+            continue;
+        needed += (needed ? m_wordKeys->spacing() : 0) + key->minimumSizeHint().width();
+    }
+    const QMargins margins = m_column->contentsMargins();
+    const bool tooWide = needed > width() - margins.left() - margins.right();
+    const bool below = beside || tooWide;
+    m_wordKeys->setDirection(below ? QBoxLayout::TopToBottom : QBoxLayout::LeftToRight);
+    for (int i = 0; i < keys; ++i)
+        m_wordKeys->setStretch(i, below ? 0 : 1);
+    m_wordKeys->setStretch(keys, below ? 1 : 0);
+}
+
+int AACPagedArea::heightOfPage() const
+{
+    m_column->invalidate();
+    return m_column->hasHeightForWidth() ? m_column->totalHeightForWidth(width()) : m_column->totalSizeHint().height();
+}
+
 int AACPagedArea::roomForOne() const
 {
     return height() - heightOfMovers();
@@ -199,10 +246,18 @@ void AACPagedArea::arrange()
         if (QLayout* layout = (*it)->layout())
             layout->activate();
     }
-    m_column->invalidate();
-
-    const int pageHeight = m_column->hasHeightForWidth()
-        ? m_column->totalHeightForWidth(width()) : m_column->totalSizeHint().height();
+    if (m_wordsAndKeys)
+        putWordsBeside(false);
+    int pageHeight = heightOfPage();
+    if (m_wordsAndKeys && pageHeight > height() && width() > height()) {
+        const int below = pageHeight;
+        putWordsBeside(true);
+        pageHeight = heightOfPage();
+        if (pageHeight >= below) { // it does not help
+            putWordsBeside(false);
+            pageHeight = heightOfPage();
+        }
+    }
     const bool fits = pageHeight <= height();
     m_page->resize(width(), fits && m_filler ? height() : pageHeight);
     m_column->invalidate();

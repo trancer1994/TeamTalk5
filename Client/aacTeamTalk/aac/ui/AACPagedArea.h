@@ -30,6 +30,9 @@ public:
     QBoxLayout* addRow(const QList<QWidget*>& controls, int at = -1);
     // The same for a row that is inside something else in the column, such as a message
     void arrangeRow(QBoxLayout* row);
+    // Words with their keys below them, beside each other. On a wide, short display where that
+    // does not fit, the words go beside the keys, so that both can be seen at once.
+    void addWordsAndKeys(const QList<QWidget*>& words, const QList<AACKeyButton*>& keys);
     // A widget in the column with the property "aacNewScreen" set to true starts a new
     // screenful when not everything fits, such as the letters of a keyboard.
     // A container with the property "aacTogether" set to true stays on one screenful if it
@@ -70,6 +73,10 @@ private:
     AACKeyButton* m_up = nullptr;
     AACKeyButton* m_down = nullptr;
     QVector<QPointer<QBoxLayout>> m_rows;
+    void putWordsBeside(bool beside);
+    int heightOfPage() const;
+    QBoxLayout* m_wordsAndKeys = nullptr;
+    QBoxLayout* m_wordKeys = nullptr;
     QVector<int> m_tops{0};
     QVector<QRect> m_places; // where everything was after the last arrange()
     int m_unchanged = 0;     // how many times in a row nothing moved

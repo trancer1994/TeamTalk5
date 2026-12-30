@@ -150,6 +150,8 @@ set (AAC_SOURCES
   aac/ui/AACTeachBreathsScreen.h
   aac/ui/AACChangeValueScreen.cpp
   aac/ui/AACChangeValueScreen.h
+  aac/ui/AACEventKeysScreen.cpp
+  aac/ui/AACEventKeysScreen.h
   aac/ui/AACExportOptionsScreen.cpp
   aac/ui/AACExportOptionsScreen.h
   aac/ui/AACJumpHistoryScreen.cpp

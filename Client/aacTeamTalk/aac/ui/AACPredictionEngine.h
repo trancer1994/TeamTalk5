@@ -70,6 +70,8 @@ public:
     static QString semanticTagForSymbol(const QString& item);
     static QString symbolForSemanticTag(const QString& tag);
     static QString wordsForSemanticTag(const QString& tag);
+    // What a message means, such as "need help", for keys and lists. Empty if there is nothing to say.
+    static QString meaningInWords(const QString& tag);
     void registerSymbolPhrases(const QString& tag,
                                const QStringList& phrases);
 

@@ -23,10 +23,9 @@ AACCalibrateScreen::AACCalibrateScreen(SipPuffManager* device, const std::option
     setScreenTitle(tr("Calibrate Sip-and-Puff"));
 
     QVBoxLayout* column = AACPagedArea::fill(this, aac);
-    const auto addLabel = [this, column]() {
+    const auto addLabel = [this]() {
         auto* label = new QLabel(this);
         label->setWordWrap(true);
-        column->addWidget(label);
         return label;
     };
     m_ask = addLabel();
@@ -42,7 +41,7 @@ AACCalibrateScreen::AACCalibrateScreen(SipPuffManager* device, const std::option
     m_backKey = new AACKeyButton(tr("Back"), aac, this);
     m_backKey->setAccessibleDescription(tr("Goes back, and changes nothing."));
     connect(m_backKey, &AACKeyButton::keyActivated, this, &QWidget::close);
-    findChild<AACPagedArea*>()->addRow({m_againKey, m_backKey});
+    findChild<AACPagedArea*>()->addWordsAndKeys({m_ask, m_count, m_time}, {m_againKey, m_backKey});
     column->addStretch();
 
     m_breath.setSingleShot(true);
@@ -97,8 +96,8 @@ void AACCalibrateScreen::begin()
         return;
     }
     if (!m_device->isConnected()) {
-        stopWith(tr("No sip and puff device is connected. If yours works as a keyboard or mouse, go to "
-                    "Dwell and scanning and choose Set up switches. Nothing was changed."));
+        stopWith(tr("No device is connected. If yours works as a keyboard or mouse, choose "
+                    "Set up switches in Dwell and scanning. Nothing was changed."));
         return;
     }
     if (!m_device->saysStrength()) {
@@ -121,7 +120,7 @@ void AACCalibrateScreen::begin()
 
 QString AACCalibrateScreen::question() const
 {
-    return m_puffing ? tr("Now puff as you normally would, %1 times.").arg(Times)
+    return m_puffing ? tr("Puff as you normally would, %1 times.").arg(Times)
                      : tr("Sip as you normally would, %1 times.").arg(Times);
 }
 
@@ -224,6 +223,7 @@ void AACCalibrateScreen::stopWith(const QString& reason)
     m_second.stop();
     m_device->stopMeasuring(); // sips and puffs use the keys again
     m_ask->setText(reason);
+    showAsHeading(m_ask, false);
     m_count->hide();
     m_time->hide();
     m_againKey->show();
@@ -266,6 +266,7 @@ void AACCalibrateScreen::showStep()
     const int done = int(m_puffing ? m_puffs.size() : m_sips.size());
     const QString words = tr("%1 of %2").arg(done).arg(Times);
     m_ask->setText(question());
+    showAsHeading(m_ask, true);
     m_count->setText(QString(done, QChar(0x25CF)) + QString(Times - done, QChar(0x25CB))
                      + QLatin1Char(' ') + words);
     m_count->setAccessibleName(words);

@@ -4,11 +4,15 @@
 #include "AACElementRegistry.h"
 #include "AACFocusManager.h"
 #include "AACInputController.h"
+#include "AACPagedArea.h"
 #include <QElapsedTimer>
 #include <QGraphicsOpacityEffect>
 #include <QKeyEvent>
 #include <QLayout>
+#include <QStyle>
+#include <QLabel>
 #include <QTimer>
+#include <QVBoxLayout>
 
 AACScreenBase::AACScreenBase(AACAccessibilityManager* aac,
                              QWidget* parent)
@@ -55,8 +59,20 @@ QList<QWidget*> AACScreenBase::primaryWidgets() const
     return stillThere(m_registeredPrimary);
 }
 
+void AACScreenBase::showAsHeading(QLabel* label, bool heading)
+{
+    if (label->property("aacBlockTitle").toBool() == heading)
+        return;
+    label->setProperty("aacBlockTitle", heading); // for aac-highcontrast.qss
+    label->style()->unpolish(label);
+    label->style()->polish(label);
+}
+
 QLayout* AACScreenBase::rootLayout() const
 {
+    // Where the labels are, so that Large targets enlarges them too
+    if (const auto* area = findChild<AACPagedArea*>(QString(), Qt::FindDirectChildrenOnly))
+        return area->column();
     return layout();
 }
 

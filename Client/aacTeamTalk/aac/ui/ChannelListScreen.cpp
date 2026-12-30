@@ -103,6 +103,9 @@ void ChannelListScreen::setChannels(const QList<ChannelInfo>& channels, bool say
         });
     }
 
+    if (m_aac && m_aac->layoutEngine())
+        m_aac->layoutEngine()->applyLargeTargets(this); // to the new keys
+
     // AAC-native spoken announcement
     if (sayHowMany)
         announceChannelCount(m_channels.size());
