@@ -1,14 +1,17 @@
 #include "SipPuffManager.h"
 #include "BleScanner.h"
-#include "HidReader.h"
 #include <QApplication>
 #include <QElapsedTimer>
-#include <QSerialPortInfo>
-#include <QSerialPort>
 #include <QLowEnergyController>
 #include <QLowEnergyService>
 #include <QLowEnergyDescriptor>
 #include <algorithm>
+
+#ifndef AAC_NO_USB_DEVICES
+#include "HidReader.h"
+#include <QSerialPort>
+#include <QSerialPortInfo>
+#endif
 
 // These names and numbers are made up, see breathOnlyDevicesShown
 static const QString kBleName = QStringLiteral("SipPuffBLE");
@@ -19,6 +22,7 @@ static constexpr int kGiveUpMs = 10000;
 // somebody who goes through the list has stopped.
 static constexpr int kSayChoiceMs = 1500;
 
+#ifndef AAC_NO_USB_DEVICES
 static constexpr int kSerialVendor = 0x1234;
 
 // The port of the serial device, or empty
@@ -44,6 +48,7 @@ static bool openPort(QSerialPort* port)
     port->setBaudRate(QSerialPort::Baud9600);
     return port->open(QIODevice::ReadOnly);
 }
+#endif
 
 SipPuffManager::SipPuffManager(AACInputController* controller, QObject* parent)
     : QObject(parent),
@@ -84,13 +89,15 @@ bool SipPuffManager::isHere(SipPuffTransport t)
     if (isBreathOnly(t) && !breathOnlyDevicesShown())
         return false;
     switch (t) {
+#ifndef AAC_NO_USB_DEVICES
         case SipPuffTransport::Hid:      return HidReader::available();
         case SipPuffTransport::Serial:   return !findSerialPort().isEmpty();
+#endif
         // If it is not here yet, it takes over when it is found
         case SipPuffTransport::Ble:      return m_bleScanner->findDevice(kBleName);
         case SipPuffTransport::QtDevice: return SipPuffQtDevice::controllerConnected();
         case SipPuffTransport::Thread:   return SipPuffThread::joystickConnected();
-        case SipPuffTransport::None:     break;
+        default:                         break;
     }
     return false;
 }
@@ -168,8 +175,10 @@ void SipPuffManager::activate(SipPuffTransport t)
     m_sinceActivated.start();
 
     switch (t) {
+#ifndef AAC_NO_USB_DEVICES
         case SipPuffTransport::Hid:     activateHid(); break;
         case SipPuffTransport::Serial:  activateSerial(); break;
+#endif
         case SipPuffTransport::Ble:     activateBle(); break;
         case SipPuffTransport::QtDevice:activateQt(); break;
         case SipPuffTransport::Thread:  activateThread(); break;
@@ -241,10 +250,12 @@ void SipPuffManager::closeDevices()
         m_thread = nullptr;
     }
 
+#ifndef AAC_NO_USB_DEVICES
 delete m_hidReader; m_hidReader = nullptr;
     delete m_hid;    m_hid = nullptr;
     delete m_serialPort; m_serialPort = nullptr;
     delete m_serial; m_serial = nullptr;
+#endif
     if (m_bleController)
         m_bleController->disconnect(this); // closing it is not losing it
     delete m_bleController; m_bleController = nullptr;
@@ -253,6 +264,7 @@ delete m_hidReader; m_hidReader = nullptr;
 
     m_active = SipPuffTransport::None;
 }
+#ifndef AAC_NO_USB_DEVICES
 void SipPuffManager::activateHid()
 {
 m_hid = new SipPuffHidDevice(m_controller, this);
@@ -315,6 +327,7 @@ void SipPuffManager::serialLost()
     deviceLost(tr("Your sip and puff device is unplugged."), tr("Sip and puff unplugged"), tr("Unplugged"));
     m_bleScanner->findDevice(kBleName); // it can take its place
 }
+#endif
 void SipPuffManager::activateBle()
 {
 m_ble = new SipPuffBle(m_controller, this);
@@ -423,8 +436,10 @@ m_thread = new SipPuffThread(m_controller, this);
 // that is gone. Then it is used until that one is back.
 void SipPuffManager::lookForDevices()
 {
+#ifndef AAC_NO_USB_DEVICES
     if (m_active == SipPuffTransport::Serial && m_connected && !portIsHere(m_serialPort->portName()))
         serialLost();
+#endif
 
     QElapsedTimer clock;
     clock.start();
@@ -459,6 +474,7 @@ void SipPuffManager::lookForDevices()
         const bool isNew = !before.contains(t);
         if (!isBack && !cannotOpen && !chosenIsGone && !(isNew && (better || m_lost)))
             continue;
+#ifndef AAC_NO_USB_DEVICES
         if (t == SipPuffTransport::Serial) {
             // It must not take the place of one that works, unless it can be used. Try again next time.
             QSerialPort port(findSerialPort());
@@ -467,6 +483,7 @@ void SipPuffManager::lookForDevices()
                 continue;
             }
         }
+#endif
         // One that was found but never let us in would take over again and again
         if (chosenIsGone && !m_lost && m_active == SipPuffTransport::Ble)
             m_bleScanner->forget();

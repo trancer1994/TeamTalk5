@@ -25,22 +25,32 @@ set (CMAKE_CXX_STANDARD_REQUIRED ON)
 set (CMAKE_AUTOMOC ON)
 set (CMAKE_AUTORCC ON)
 
+# Sip/puff devices that connect over USB or a serial port. Qt SerialPort and hidapi do not work on
+# iPads and iPhones. Devices that work as a keyboard or mouse do not need them.
+if (CMAKE_SYSTEM_NAME STREQUAL "iOS")
+  set (AAC_USB_DEVICES_DEFAULT OFF)
+else()
+  set (AAC_USB_DEVICES_DEFAULT ON)
+endif()
+option (AAC_USB_DEVICES "Sip/puff devices over USB and serial ports" ${AAC_USB_DEVICES_DEFAULT})
+
 find_package (Qt6 COMPONENTS
-  Widgets Xml Network Multimedia Sql SerialPort Bluetooth)
+  Widgets Xml Network Multimedia Sql Bluetooth)
+if (AAC_USB_DEVICES)
+  find_package (Qt6 COMPONENTS SerialPort)
+  find_package (hidapi)
+endif()
 
 # On Windows the app makes its own speech. Elsewhere Qt does it, for now.
 if (NOT WIN32)
   find_package (Qt6 REQUIRED COMPONENTS TextToSpeech)
 endif()
 
-# Sip/puff devices that connect over USB
-find_package (hidapi)
-
 # Reads QR codes: https://github.com/zxing-cpp/zxing-cpp, version 3 or newer. The app only needs
 # ZXING_READERS and ZXING_ENABLE_QRCODE.
 find_package (ZXing 3)
 
-if (NOT Qt6_FOUND OR NOT hidapi_FOUND OR NOT ZXing_FOUND)
+if (NOT Qt6_FOUND OR NOT ZXing_FOUND OR (AAC_USB_DEVICES AND NOT hidapi_FOUND))
   if (CMAKE_CURRENT_SOURCE_DIR STREQUAL CMAKE_SOURCE_DIR)
     message (FATAL_ERROR "The TeamTalk client needs Qt 6, hidapi and zxing-cpp")
   endif()
@@ -87,18 +97,14 @@ set (AAC_SOURCES
   aac/backend/StateMachine.h
   aac/backend/Hardware/BleScanner.cpp
   aac/backend/Hardware/BleScanner.h
-  aac/backend/Hardware/HidReader.cpp
-  aac/backend/Hardware/HidReader.h
   aac/backend/Hardware/HidReport.h
   aac/backend/Hardware/SipPuffBle.cpp
   aac/backend/Hardware/SipPuffBle.h
-  aac/backend/Hardware/SipPuffHidDevice.cpp
   aac/backend/Hardware/SipPuffHidDevice.h
   aac/backend/Hardware/SipPuffManager.cpp
   aac/backend/Hardware/SipPuffManager.h
   aac/backend/Hardware/SipPuffQtDevice.cpp
   aac/backend/Hardware/SipPuffQtDevice.h
-  aac/backend/Hardware/SipPuffSerial.cpp
   aac/backend/Hardware/SipPuffSerial.h
   aac/backend/Hardware/SipPuffThread.cpp
   aac/backend/Hardware/SipPuffThread.h
@@ -264,6 +270,14 @@ set (AAC_SOURCES
   aac/ui/session/ChannelPasswordScreen.h
 )
 
+if (AAC_USB_DEVICES)
+  list (APPEND AAC_SOURCES
+    aac/backend/Hardware/HidReader.cpp
+    aac/backend/Hardware/HidReader.h
+    aac/backend/Hardware/SipPuffHidDevice.cpp
+    aac/backend/Hardware/SipPuffSerial.cpp)
+endif()
+
 if (WIN32)
   # The older voices of Windows, and the link to AACVoiceHelper
   list (APPEND AAC_SOURCES
@@ -323,8 +337,13 @@ endif()
 
 target_link_libraries (${AAC_TARGET} PRIVATE
   Qt6::Widgets Qt6::Xml Qt6::Network Qt6::Multimedia
-  Qt6::Sql Qt6::SerialPort Qt6::Bluetooth
-  hidapi::hidapi ZXing::ZXing)
+  Qt6::Sql Qt6::Bluetooth
+  ZXing::ZXing)
+if (AAC_USB_DEVICES)
+  target_link_libraries (${AAC_TARGET} PRIVATE Qt6::SerialPort hidapi::hidapi)
+else()
+  target_compile_definitions (${AAC_TARGET} PRIVATE AAC_NO_USB_DEVICES)
+endif()
 
 if (WIN32)
   # Qt 6 headers don't work with the min and max macros in windows.h

@@ -958,9 +958,14 @@ m_presetSipPuff = new AACKeyButton(tr("Sip‑and‑Puff"), m_aac, this);
     addSection(tr("Dwell and scanning"), tr("Dwell, scanning, and what your switches do."),
                {m_dwell, m_dwellTime, m_scanning, m_scanningSpeed, m_stepScanning, m_stepScanSpeed,
                 m_repeatWhileHeld, m_holdToChoose, m_holdTime, m_reduceScanSound, m_dualSwitchAssign, m_learnSwitches});
+    QList<QWidget*> sipAndPuff{m_sipThreshold, m_puffThreshold, m_sipPuffSensitivity, m_sipPuffHold, m_sipPuffTransport,
+                               m_swapSipPuff, m_sipPuffCalibrate, m_sipPuffSettingsButton};
+    if (m_sipPuffTransport->count() < 2) { // nothing to choose, such as on an iPad
+        sipAndPuff.removeOne(m_sipPuffTransport);
+        m_sipPuffTransport->parentWidget()->hide();
+    }
     addSection(tr("Sip and puff"), tr("How strong a sip and a puff must be, what holding one does, and your device."),
-               {m_sipThreshold, m_puffThreshold, m_sipPuffSensitivity, m_sipPuffHold, m_sipPuffTransport,
-                m_swapSipPuff, m_sipPuffCalibrate, m_sipPuffSettingsButton});
+               sipAndPuff);
     addSection(tr("Sounds and vibration"), tr("The app's sounds, vibration, and how the control you are on is shown."),
                {m_auditory, m_earconVolume, m_earconPitch, m_haptics, m_highlightStyle});
     addSection(tr("Prediction"), tr("Word suggestions while you write."),
