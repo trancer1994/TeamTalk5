@@ -2,9 +2,7 @@
 
 #include "AACScreenBase.h"
 
-class QVBoxLayout;
 class QBoxLayout;
-class QHBoxLayout;
 class AACComboBox;
 class AACSlider;
 class QLabel;
@@ -21,10 +19,17 @@ public:
                                QWidget* parent = nullptr);
 
     QString contextualHelp() const override;
-    bool goBack() override { emit backRequested(); return true; }
+    QString screenLevelHelp() const override;
+    QString contextualHelpForElement(const QString& id) const override;
+    // From a section to the list of sections, and from there to where they came from
+    bool goBack() override;
+    // Settings opened again start at the list
+    void showList();
 
 protected:
     bool eventFilter(QObject* watched, QEvent* event) override;
+    void resizeEvent(QResizeEvent* event) override;
+    void showEvent(QShowEvent* event) override;
 
 signals:
     void transmitModeChanged(int modeIndex);
@@ -55,12 +60,24 @@ private:
     void syncFromManager();
     void applyPreset(const AACModeFlags& modes);
 
+    // The first section is the list, with a key that opens each of the others
+    struct Section {
+        QString name;
+        QString help;
+        AACKeyButton* opener;
+        QList<QWidget*> cells;    // what is placed: a control, or a row with its label
+        QList<QWidget*> controls; // what AACFocus goes to
+    };
+    void addSection(const QString& name, const QString& help, const QList<QWidget*>& controls);
+    void openSection(int section);
+
     // Fitting every display size
     struct SettingRow {
         QBoxLayout* layout;
         int indent;
     };
     QBoxLayout* settingRow(int indent);
+    void placeMovers();
     void arrange();
     int partOf(QWidget* control) const;
     QWidget* firstShown() const;
@@ -73,13 +90,18 @@ private:
     QLayout* rootLayout() const override;
 
 private:
-    QVBoxLayout* m_rootLayout = nullptr;
+    QVector<Section> m_sections;
+    int m_section = 0;
     bool m_syncing = false;
 
-    QWidget* m_frame = nullptr; // the space above Back, Up and Down
-    QWidget* m_view = nullptr;  // the part of the page being shown
-    QWidget* m_page = nullptr;  // every setting, in one column
-    QHBoxLayout* m_alwaysThere = nullptr;
+    QWidget* m_frame = nullptr; // the space beside or above Up, Down and Back
+    QWidget* m_view = nullptr;  // the part of the section being shown
+    QWidget* m_page = nullptr;  // every setting. Only those of the open section are visible.
+    QBoxLayout* m_outer = nullptr;
+    QWidget* m_movers = nullptr; // Up, Down and Back
+    QBoxLayout* m_moversLayout = nullptr;
+    QBoxLayout* m_upDown = nullptr;
+    bool m_wide = false;
     QVector<SettingRow> m_rows;
     QVector<int> m_partTops;
     int m_part = 0;

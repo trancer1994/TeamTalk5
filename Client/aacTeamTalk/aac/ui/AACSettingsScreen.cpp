@@ -11,6 +11,7 @@
 #include "backend/BackendAdapter.h"
 #include <QVBoxLayout>
 #include <QHBoxLayout>
+#include <QStyle>
 #include <QLabel>
 #include <QScopedValueRollback>
 
@@ -20,26 +21,23 @@ AACSettingsScreen::AACSettingsScreen(AACAccessibilityManager* aac,
 {
     setScreenTitle(tr("AAC Settings"));
 
-    // The settings are on one long page. m_view shows as much of it as fits,
-    // and Back, Up and Down stay below it.
-    auto* screenLayout = new QVBoxLayout(this);
-    screenLayout->setContentsMargins(0, 0, 0, 0);
-    screenLayout->setSpacing(0);
+    // One section is open at a time. m_view shows as much of it as fits, and Up, Down and Back
+    // are always there, below it or at the side.
+    m_outer = new QBoxLayout(QBoxLayout::TopToBottom, this);
+    m_outer->setContentsMargins(0, 0, 0, 0);
+    m_outer->setSpacing(0);
     m_frame = new QWidget(this);
     m_frame->setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Expanding);
     m_frame->installEventFilter(this);
-    screenLayout->addWidget(m_frame, 1);
+    m_outer->addWidget(m_frame, 1);
     m_view = new QWidget(m_frame);
     m_page = new QWidget(m_view);
     m_page->installEventFilter(this);
-    m_alwaysThere = new QHBoxLayout();
-    m_alwaysThere->setContentsMargins(12, 8, 12, 12);
-    m_alwaysThere->setSpacing(12);
-    screenLayout->addLayout(m_alwaysThere);
-
-    m_rootLayout = new QVBoxLayout(m_page);
-    m_rootLayout->setContentsMargins(12, 12, 12, 12);
-    m_rootLayout->setSpacing(12);
+    m_movers = new QWidget(this);
+    m_moversLayout = new QBoxLayout(QBoxLayout::LeftToRight, m_movers);
+    m_moversLayout->setContentsMargins(12, 8, 12, 12);
+    m_moversLayout->setSpacing(12);
+    m_outer->addWidget(m_movers);
 
     buildUI();
     syncFromManager();
@@ -62,9 +60,56 @@ AACSettingsScreen::AACSettingsScreen(AACAccessibilityManager* aac,
 
 QBoxLayout* AACSettingsScreen::settingRow(int indent)
 {
-    auto* row = new QHBoxLayout();
+    auto* cell = new QWidget(m_page);
+    auto* row = new QBoxLayout(QBoxLayout::LeftToRight, cell);
+    row->setContentsMargins(0, 0, 0, 0);
     m_rows.append({row, indent});
     return row;
+}
+
+void AACSettingsScreen::resizeEvent(QResizeEvent* event)
+{
+    AACScreenBase::resizeEvent(event);
+    placeMovers();
+    arrange();
+}
+
+void AACSettingsScreen::showEvent(QShowEvent* event)
+{
+    AACScreenBase::showEvent(event); // gives the controls their size
+    placeMovers();
+    arrange();
+}
+
+// Up, Down and Back are below the settings on an upright display. A wide one is short, so there
+// they go at the side, one above the other, or with Up beside Down if even that is too tall.
+void AACSettingsScreen::placeMovers()
+{
+    m_wide = width() > height() && width() >= 560;
+    const QMargins margins = m_moversLayout->contentsMargins();
+    int stacked = margins.top() + margins.bottom() + 2 * m_moversLayout->spacing();
+    for (const AACKeyButton* key : {m_upButton, m_downButton, m_backButton})
+        stacked += qMax(key->minimumHeight(), key->sizeHint().height());
+
+    const auto turn = [](QBoxLayout* layout, QBoxLayout::Direction direction) {
+        if (layout->direction() != direction)
+            layout->setDirection(direction);
+    };
+    turn(m_outer, m_wide ? QBoxLayout::LeftToRight : QBoxLayout::TopToBottom);
+    turn(m_moversLayout, m_wide ? QBoxLayout::TopToBottom : QBoxLayout::LeftToRight);
+    turn(m_upDown, m_wide && stacked <= height() ? QBoxLayout::TopToBottom : QBoxLayout::LeftToRight);
+    // At the side the space goes above them, so Back is always at the bottom
+    m_moversLayout->setStretch(1, m_wide ? 0 : 2);
+    m_moversLayout->setStretch(2, m_wide ? 0 : 1);
+    int wide = 0;
+    if (m_wide) {
+        for (const AACKeyButton* key : {m_upButton, m_downButton, m_backButton})
+            wide = qMax(wide, qMax(AAC_MIN_TARGET, key->sizeHint().width()));
+        if (m_upDown->direction() == QBoxLayout::LeftToRight)
+            wide = 2 * wide + m_upDown->spacing();
+        wide = qMax(wide, 120) + margins.left() + margins.right();
+    }
+    m_movers->setMinimumWidth(wide);
 }
 
 bool AACSettingsScreen::eventFilter(QObject* watched, QEvent* event)
@@ -85,84 +130,107 @@ bool AACSettingsScreen::eventFilter(QObject* watched, QEvent* event)
     return AACScreenBase::eventFilter(watched, event);
 }
 
-// Collects what must not be cut in half. A block's title stays with its first setting.
-static void collectSettings(QLayout* layout, QVector<QRect>& settings, int& titleTop)
+static int heightOf(const QWidget* cell, int width)
 {
-    for (int i = 0; i < layout->count(); ++i) {
-        QLayoutItem* item = layout->itemAt(i);
-        if (item->isEmpty())
-            continue;
-        if (auto* block = qobject_cast<QVBoxLayout*>(item->layout())) {
-            collectSettings(block, settings, titleTop);
-            continue;
-        }
-        QRect place = item->geometry();
-        if (item->widget() && item->widget()->property("aacBlockTitle").toBool()) {
-            if (titleTop < 0)
-                titleTop = place.top();
-            continue;
-        }
-        if (titleTop >= 0)
-            place.setTop(titleTop);
-        titleTop = -1;
-        settings << place;
-    }
+    const int wanted = cell->hasHeightForWidth() ? cell->heightForWidth(width) : cell->sizeHint().height();
+    return qMax(qMax(wanted, cell->minimumHeight()), AAC_MIN_TARGET);
 }
 
-// Splits the page into parts that fit the display. A setting is always in the same place
-// in the same part, so people can learn where it is.
+// Puts the open section in one or two columns, and splits it into parts that fit the display.
+// A setting is always in the same place in the same part, so people can learn where it is.
 void AACSettingsScreen::arrange()
 {
     const int width = m_frame->width();
     const int height = m_frame->height();
-    if (m_arranging || width <= 0 || height <= 0)
+    if (m_arranging || m_sections.isEmpty() || width <= 0 || height <= 0)
         return;
     QScopedValueRollback<bool> arranging(m_arranging, true);
     QWidget* const wasShowing = firstShown();
+    const QList<QWidget*>& cells = m_sections.at(m_section).cells;
+
+    // A label has words as big as its setting. In high contrast the stylesheet sizes them.
+    QVector<SettingRow> rows;
+    for (const SettingRow& row : std::as_const(m_rows)) {
+        if (!cells.contains(row.layout->parentWidget()))
+            continue;
+        rows << row;
+        QWidget* label = row.layout->itemAt(0)->widget();
+        const QWidget* control = row.layout->itemAt(1)->widget();
+        const QVariant large = control->property("aacLargeTarget"); // for aac-highcontrast.qss
+        if (label->property("aacLargeTarget") != large) {
+            label->setProperty("aacLargeTarget", large);
+            label->style()->unpolish(label);
+            label->style()->polish(label);
+        }
+        if (!m_aac->highContrastEnabled() && label->font() != control->font())
+            label->setFont(control->font());
+    }
+
+    constexpr int margin = 12;
+    constexpr int gap = 8;
+    const int room = width - 2 * margin;
+    int columns = m_wide && cells.size() > 1 ? 2 : 1;
+    int cellWidth = (room - (columns - 1) * margin) / columns;
 
     // Labels go beside their settings only when every row has room, so all rows match
-    const QMargins margins = m_rootLayout->contentsMargins();
-    int needed = 0;
-    for (const SettingRow& row : std::as_const(m_rows)) {
-        int rowWidth = row.indent;
-        for (int i = 0; i < row.layout->count(); ++i) {
-            QLayoutItem* item = row.layout->itemAt(i);
-            auto* label = qobject_cast<QLabel*>(item->widget());
-            rowWidth += (label ? label->fontMetrics().horizontalAdvance(label->text()) : item->sizeHint().width())
-                + (i ? row.layout->spacing() : 0);
+    const auto fitLabels = [&]() {
+        int needed = 0;
+        for (const SettingRow& row : std::as_const(rows)) {
+            const auto* label = qobject_cast<QLabel*>(row.layout->itemAt(0)->widget());
+            needed = qMax(needed, (columns == 1 ? row.indent : 0) + row.layout->spacing()
+                          + label->fontMetrics().horizontalAdvance(label->text())
+                          + row.layout->itemAt(1)->sizeHint().width());
         }
-        needed = qMax(needed, rowWidth);
-    }
-    const bool narrow = needed > width - margins.left() - margins.right();
-    for (const SettingRow& row : std::as_const(m_rows)) {
-        row.layout->setDirection(narrow ? QBoxLayout::TopToBottom : QBoxLayout::LeftToRight);
-        row.layout->setContentsMargins(narrow ? 0 : row.indent, 0, 0, 0);
-        auto* label = qobject_cast<QLabel*>(row.layout->itemAt(0)->widget());
-        if (label && label->wordWrap() != narrow)
-            label->setWordWrap(narrow);
+        const bool narrow = needed > cellWidth;
+        for (const SettingRow& row : std::as_const(rows)) {
+            const auto direction = narrow ? QBoxLayout::TopToBottom : QBoxLayout::LeftToRight;
+            if (row.layout->direction() != direction)
+                row.layout->setDirection(direction);
+            const QMargins indent(narrow || columns > 1 ? 0 : row.indent, 0, 0, 0);
+            if (row.layout->contentsMargins() != indent)
+                row.layout->setContentsMargins(indent);
+            auto* label = qobject_cast<QLabel*>(row.layout->itemAt(0)->widget());
+            if (label->wordWrap() != narrow)
+                label->setWordWrap(narrow);
+        }
+    };
+    fitLabels();
+    if (columns == 2) {
+        for (const QWidget* cell : cells) {
+            if (cell->minimumSizeHint().width() > cellWidth) { // big words need the whole width
+                columns = 1;
+                cellWidth = room;
+                fitLabels();
+                break;
+            }
+        }
     }
 
-    const int pageWidth = qMax(width, m_rootLayout->totalMinimumSize().width());
-    const int pageHeight = m_rootLayout->hasHeightForWidth()
-        ? m_rootLayout->totalHeightForWidth(pageWidth) : m_rootLayout->totalSizeHint().height();
-    m_page->resize(pageWidth, pageHeight);
-    m_rootLayout->activate();
-
-    QVector<QRect> settings;
-    int titleTop = -1;
-    collectSettings(m_rootLayout, settings, titleTop);
     m_partTops = {0};
-    if (pageHeight > height) {
-        for (const QRect& place : std::as_const(settings)) {
-            if (place.bottom() >= m_partTops.last() + height && place.top() > m_partTops.last())
-                m_partTops << place.top();
-            while (place.bottom() >= m_partTops.last() + height) // taller than the display
-                m_partTops << m_partTops.last() + height;
+    int top = margin;
+    for (int i = 0; i < cells.size(); i += columns) {
+        int rowHeight = 0;
+        for (int j = i; j < qMin(i + columns, int(cells.size())); ++j)
+            rowHeight = qMax(rowHeight, heightOf(cells.at(j), cellWidth));
+        if (i > 0 && top + rowHeight > m_partTops.last() + height)
+            m_partTops << top - gap;
+        while (top + rowHeight > m_partTops.last() + height) // taller than the display
+            m_partTops << m_partTops.last() + height;
+        for (int j = i; j < qMin(i + columns, int(cells.size())); ++j) {
+            const QRect place(margin + (j - i) * (cellWidth + margin), top, cellWidth, rowHeight);
+            cells.at(j)->setGeometry(QStyle::visualRect(layoutDirection(), QRect(0, 0, width, 0), place));
         }
+        top += rowHeight + gap;
     }
+    m_page->resize(width, top - gap + margin);
+
+    // Up and Down are only there when something does not fit
+    for (AACKeyButton* key : {m_upButton, m_downButton})
+        if (key->isHidden() == (m_partTops.size() > 1))
+            key->setVisible(m_partTops.size() > 1);
 
     QWidget* control = m_aac && m_aac->focusManager() ? m_aac->focusManager()->current() : nullptr;
-    if (!control || !m_page->isAncestorOf(control))
+    if (!control || !m_page->isAncestorOf(control) || !control->isVisibleTo(m_page))
         control = wasShowing;
     showPart(control ? partOf(control) : 0);
 }
@@ -179,7 +247,7 @@ int AACSettingsScreen::partOf(QWidget* control) const
 QWidget* AACSettingsScreen::firstShown() const
 {
     for (QWidget* control : m_interactive)
-        if (m_page->isAncestorOf(control) && !control->isHidden() && partOf(control) == m_part)
+        if (m_page->isAncestorOf(control) && control->isVisibleTo(m_page) && partOf(control) == m_part)
             return control;
     return nullptr;
 }
@@ -202,9 +270,9 @@ void AACSettingsScreen::stepPart(int step)
     const int part = m_part + step;
     QString message;
     if (part < 0) {
-        message = tr("Top of settings");
+        message = tr("Top of %1").arg(m_title);
     } else if (part >= m_partTops.size()) {
-        message = tr("Bottom of settings");
+        message = tr("Bottom of %1").arg(m_title);
     } else {
         showPart(part);
         if (QWidget* first = firstShown()) {
@@ -215,34 +283,100 @@ void AACSettingsScreen::stepPart(int step)
     if (m_aac && m_aac->focusManager())
         m_aac->focusManager()->announce(message);
 }
+
+// ------------------------------------------------------------
+// Sections
+// ------------------------------------------------------------
+
+void AACSettingsScreen::showList()
+{
+    if (m_section != 0)
+        openSection(0);
+}
+
+bool AACSettingsScreen::goBack()
+{
+    if (m_section != 0)
+        openSection(0);
+    else
+        emit backRequested();
+    return true;
+}
+
+void AACSettingsScreen::openSection(int section)
+{
+    const int from = m_section;
+    m_section = section;
+    for (int i = 0; i < m_sections.size(); ++i)
+        for (QWidget* cell : std::as_const(m_sections.at(i).cells))
+            cell->setVisible(i == section);
+    setScreenTitle(m_sections.at(section).name);
+    m_part = 0;
+
+    auto* focus = m_aac->focusManager();
+    if (!isVisible()) {
+        focus->forgetScreen(this);
+        return;
+    }
+    m_aac->layoutEngine()->applyLayout(this);
+    placeMovers();
+    arrange();
+    emitInitialTitle();
+    if (section != 0) // on the way back, the key they are on again is enough
+        m_aac->speechEngine()->speakNotification(m_title, SpeechPriority::System);
+    focus->focusOn(section != 0 ? m_sections.at(section).controls.first() : m_sections.at(from).opener);
+}
+
 QString AACSettingsScreen::contextualHelp() const
 {
+    const Section& open = m_sections.at(m_section);
+    if (m_section != 0)
+        return tr("%1. %2 Changes are kept straight away. "
+                  "Press Escape to go back to AAC Settings.").arg(open.name, open.help);
     return tr("AAC Settings. "
-               "Choose how you control the app, with dwell, scanning, or sip and puff. "
-               "Change large targets, high contrast, the app's sounds, and your transmit mode. "
-               "Presets change several settings at once. "
+               "Each key opens its own settings. "
+               "Large targets and high contrast are in the first one. "
                "Changes are kept straight away. "
                "Press F2 for Speech Settings. "
                "Press F3 for App Settings. "
                "Press Escape to go back.");
 }
+
+QString AACSettingsScreen::screenLevelHelp() const
+{
+    const Section& open = m_sections.at(m_section);
+    return tr("%1. %2").arg(open.name, open.help);
+}
+
+QString AACSettingsScreen::contextualHelpForElement(const QString& id) const
+{
+    for (const Section& section : m_sections)
+        if (section.opener && section.opener->objectName() == id)
+            return section.help;
+    return QString();
+}
+
 // ------------------------------------------------------------
 // AACScreenAdapter overrides
 // ------------------------------------------------------------
 
+// Only the open section, so nothing in the others is scaled, scanned or reached
 QList<QWidget*> AACSettingsScreen::interactiveWidgets() const
 {
-    return m_interactive;
+    if (m_sections.isEmpty())
+        return {};
+    return m_sections.at(m_section).controls + QList<QWidget*>{m_upButton, m_downButton, m_backButton};
 }
 
 QList<QWidget*> AACSettingsScreen::primaryWidgets() const
 {
-    return m_interactive;
+    return interactiveWidgets();
 }
 
+// arrange() places everything itself
 QLayout* AACSettingsScreen::rootLayout() const
 {
-    return m_rootLayout;
+    return nullptr;
 }
 // ------------------------------------------------------------
 // UI construction
@@ -261,16 +395,9 @@ void AACSettingsScreen::buildUI()
     //  ACCESS BLOCK
     // ────────────────────────────────────────────────
     //
-    auto* accessBlock = new QVBoxLayout();
-    accessBlock->setSpacing(4);
-    accessBlock->setContentsMargins(0,0,0,0);
 
-    auto* accessLabel = new QLabel(tr("Access"), this);
-    accessLabel->setProperty("aacBlockTitle", true);
-    accessBlock->addWidget(accessLabel);
 
     m_largeTargets = makeToggle(tr("Large targets"));
-    accessBlock->addWidget(m_largeTargets);
 
     // High contrast (the look itself is in aac-highcontrast.qss)
     const QString highContrastHelp = tr("White words on black, with thick borders and big buttons.");
@@ -284,13 +411,10 @@ void AACSettingsScreen::buildUI()
         md.helpText = highContrastHelp;
         m_aac->registry()->setMetadata(m_highContrast, md);
     }
-    accessBlock->addWidget(m_highContrast);
 
     m_dwell = makeToggle(tr("Dwell"));
-    accessBlock->addWidget(m_dwell);
 
     // Dwell timing
-    accessBlock->addSpacing(4);
     auto* dwellRow = settingRow(32);
     dwellRow->addWidget(new QLabel(tr("Dwell time (ms)"), this));
     m_dwellTime = new AACSlider(Qt::Horizontal, m_aac, this);
@@ -298,21 +422,16 @@ void AACSettingsScreen::buildUI()
     m_dwellTime->setRange(300, 2000);
     m_dwellTime->setSingleStep(50);
     dwellRow->addWidget(m_dwellTime);
-    accessBlock->addLayout(dwellRow);
 
     m_scanning = makeToggle(tr("Scanning"));
-    accessBlock->addWidget(m_scanning);
 
 // Step scanning toggle
 m_stepScanning = makeToggle(tr("Step scanning (manual)"));
-accessBlock->addWidget(m_stepScanning);
 
 // Reduce scanning sound intensity
 m_reduceScanSound = makeToggle(tr("Reduce scanning sound intensity"));
-accessBlock->addWidget(m_reduceScanSound);
 
     // Scanning speed
-    accessBlock->addSpacing(4);
     auto* scanRow = settingRow(32);
     scanRow->addWidget(new QLabel(tr("Scanning speed"), this));
     m_scanningSpeed = new AACSlider(Qt::Horizontal, m_aac, this);
@@ -327,7 +446,6 @@ accessBlock->addWidget(m_reduceScanSound);
         m_aac->registry()->setMetadata(m_scanningSpeed, md);
     }
     scanRow->addWidget(m_scanningSpeed);
-    accessBlock->addLayout(scanRow);
 
 //
 // ────────────────────────────────────────────────
@@ -348,9 +466,7 @@ if (m_aac->registry()) {
     md.helpText = repeatHelp;
     m_aac->registry()->setMetadata(m_repeatWhileHeld, md);
 }
-accessBlock->addWidget(m_repeatWhileHeld);
 
-accessBlock->addSpacing(4);
 auto* stepRow = settingRow(32);
 stepRow->addWidget(new QLabel(tr("Step scanning speed"), this));
 
@@ -369,13 +485,11 @@ if (m_aac->registry()) {
     m_aac->registry()->setMetadata(m_stepScanSpeed, md);
 }
 stepRow->addWidget(m_stepScanSpeed);
-accessBlock->addLayout(stepRow);
 
 
 // ------------------------------------------------------------
 // SIP-AND-PUFF THRESHOLDS
 // ------------------------------------------------------------
-accessBlock->addSpacing(4);
 auto* sipRow = settingRow(32);
 sipRow->addWidget(new QLabel(tr("Sip threshold"), this));
 
@@ -396,13 +510,11 @@ if (m_aac->registry()) {
 }
 
 sipRow->addWidget(m_sipThreshold);
-accessBlock->addLayout(sipRow);
 
 
 // ------------------------------------------------------------
 // PUFF THRESHOLDS
 // ------------------------------------------------------------
-accessBlock->addSpacing(4);
 auto* puffRow = settingRow(32);
 puffRow->addWidget(new QLabel(tr("Puff threshold"), this));
 
@@ -423,13 +535,11 @@ if (m_aac->registry()) {
 }
 
 puffRow->addWidget(m_puffThreshold);
-accessBlock->addLayout(puffRow);
 
 
 // ------------------------------------------------------------
 // SIP-AND-PUFF SENSITIVITY
 // ------------------------------------------------------------
-accessBlock->addSpacing(4);
 auto* sensRow = settingRow(32);
 sensRow->addWidget(new QLabel(tr("Sip/Puff sensitivity"), this));
 
@@ -450,13 +560,11 @@ if (m_aac->registry()) {
 }
 
 sensRow->addWidget(m_sipPuffSensitivity);
-accessBlock->addLayout(sensRow);
 
 
 // ------------------------------------------------------------
 // SIP-AND-PUFF HOLD BEHAVIOURS
 // ------------------------------------------------------------
-accessBlock->addSpacing(4);
 auto* holdBehRow = settingRow(32);
 holdBehRow->addWidget(new QLabel(tr("Sip/Puff hold behaviour"), this));
 
@@ -478,13 +586,11 @@ if (m_aac->registry()) {
 }
 
 holdBehRow->addWidget(m_sipPuffHold);
-accessBlock->addLayout(holdBehRow);
 
 
 // ------------------------------------------------------------
 // SIP-AND-PUFF CALIBRATION BUTTON
 // ------------------------------------------------------------
-accessBlock->addSpacing(4);
 m_sipPuffCalibrate = new AACKeyButton(tr("Calibrate Sip-and-Puff"), m_aac, this);
 
 m_sipPuffCalibrate->setAccessibleName(tr("Calibrate Sip-and-Puff"));
@@ -499,12 +605,10 @@ if (m_aac->registry()) {
     m_aac->registry()->setMetadata(m_sipPuffCalibrate, md);
 }
 
-accessBlock->addWidget(m_sipPuffCalibrate);
 
 // ------------------------------------------------------------
 // SIP-AND-PUFF SETTINGS SCREEN BUTTON
 // ------------------------------------------------------------
-accessBlock->addSpacing(4);
 m_sipPuffSettingsButton = new AACKeyButton(tr("Sip‑and‑Puff Settings…"), m_aac, this);
 
 m_sipPuffSettingsButton->setAccessibleName(tr("Sip‑and‑Puff Settings"));
@@ -519,12 +623,10 @@ if (m_aac->registry()) {
     m_aac->registry()->setMetadata(m_sipPuffSettingsButton, md);
 }
 
-accessBlock->addWidget(m_sipPuffSettingsButton);
 
 // ------------------------------------------------------------
 // DUAL SWITCH ASSIGNMENT
 // ------------------------------------------------------------
-accessBlock->addSpacing(4);
 auto* dualRow = settingRow(32);
 dualRow->addWidget(new QLabel(tr("Dual switch assignment"), this));
 
@@ -545,10 +647,8 @@ if (m_aac->registry()) {
 }
 
 dualRow->addWidget(m_dualSwitchAssign);
-accessBlock->addLayout(dualRow);
 
 // For switch boxes that type keys or click a mouse button
-accessBlock->addSpacing(4);
 m_learnSwitches = new AACKeyButton(tr("Set up switches"), m_aac, this);
 const QString learnHelp = tr("Press your switches, so the app knows which ones they are. They work while scanning is on.");
 m_learnSwitches->setAccessibleName(tr("Set up switches"));
@@ -563,25 +663,20 @@ if (m_aac->registry()) {
     m_aac->registry()->setMetadata(m_learnSwitches, md);
 }
 
-accessBlock->addWidget(m_learnSwitches);
 
     // Touch hold delay
-    accessBlock->addSpacing(4);
     auto* holdRow = settingRow(32);
     holdRow->addWidget(new QLabel(tr("Touch hold delay"), this));
     m_touchHoldDelay = new AACSlider(Qt::Horizontal, m_aac, this);
     m_touchHoldDelay->setAccessibleName(tr("Touch hold delay"));
     m_touchHoldDelay->setRange(0, 2000);
     holdRow->addWidget(m_touchHoldDelay);
-    accessBlock->addLayout(holdRow);
 
     m_oneHand = makeToggle(tr("One-hand mode"));
     m_oneHand->setAccessibleDescription(
         tr("On a wide display, keeps everything on one side, close to your hand. Phones stay the same."));
-    accessBlock->addWidget(m_oneHand);
 
     // One-hand side
-    accessBlock->addSpacing(4);
     auto* oneHandRow = settingRow(32);
     oneHandRow->addWidget(new QLabel(tr("One-hand side"), this));
     m_oneHandSide = new AACComboBox(m_aac, this);
@@ -590,13 +685,8 @@ accessBlock->addWidget(m_learnSwitches);
     m_oneHandSide->addItem(tr("Left"), AACModeFlags::OneHandLeft);
     m_oneHandSide->addItem(tr("Right"), AACModeFlags::OneHandRight);
     oneHandRow->addWidget(m_oneHandSide);
-    accessBlock->addLayout(oneHandRow);
 
     m_ultraMinimal = makeToggle(tr("Ultra-minimal mode"));
-    accessBlock->addWidget(m_ultraMinimal);
-
-    m_rootLayout->addLayout(accessBlock);
-    m_rootLayout->addSpacing(12);
 
 
     //
@@ -604,17 +694,10 @@ accessBlock->addWidget(m_learnSwitches);
     //  FEEDBACK BLOCK
     // ────────────────────────────────────────────────
     //
-    auto* feedbackBlock = new QVBoxLayout();
-    feedbackBlock->setSpacing(4);
-    feedbackBlock->setContentsMargins(0,0,0,0);
 
-    auto* feedbackLabel = new QLabel(tr("Feedback"), this);
-    feedbackLabel->setProperty("aacBlockTitle", true);
-    feedbackBlock->addWidget(feedbackLabel);
 
     m_auditory = makeToggle(tr("Auditory feedback"));
     m_haptics  = makeToggle(tr("Haptic feedback"));
-    feedbackBlock->addWidget(m_auditory);
 
     // How loud and how high the earcons are
     auto addEarconList = [&](const QString& name, const QString& help, const QStringList& choices) {
@@ -630,8 +713,6 @@ accessBlock->addWidget(m_learnSwitches);
             m_aac->registry()->setMetadata(list, md);
         }
         row->addWidget(list);
-        feedbackBlock->addSpacing(4);
-        feedbackBlock->addLayout(row);
         return list;
     };
     m_earconVolume = addEarconList(tr("Sound volume"),
@@ -640,10 +721,7 @@ accessBlock->addWidget(m_learnSwitches);
     m_earconPitch = addEarconList(tr("Sound pitch"),
         tr("How high the app's own sounds are. Choose lower if high sounds are hard to hear."),
         { tr("Very low"), tr("Low"), tr("Normal"), tr("High"), tr("Very high") });
-    feedbackBlock->addSpacing(4);
-    feedbackBlock->addWidget(m_haptics);
 
-    feedbackBlock->addSpacing(4);
     auto* highlightRow = settingRow(0);
     highlightRow->addWidget(new QLabel(tr("Highlight style"), this));
     m_highlightStyle = new AACComboBox(m_aac, this);
@@ -653,10 +731,6 @@ accessBlock->addWidget(m_learnSwitches);
     m_highlightStyle->addItem(tr("High contrast"), 2);
     m_highlightStyle->addItem(tr("Invert"), 3);
     highlightRow->addWidget(m_highlightStyle);
-    feedbackBlock->addLayout(highlightRow);
-
-    m_rootLayout->addLayout(feedbackBlock);
-    m_rootLayout->addSpacing(12);
 
 
     //
@@ -664,23 +738,11 @@ accessBlock->addWidget(m_learnSwitches);
     //  PREDICTION BLOCK
     // ────────────────────────────────────────────────
     //
-    auto* predictionBlock = new QVBoxLayout();
-    predictionBlock->setSpacing(4);
-    predictionBlock->setContentsMargins(0,0,0,0);
 
-    auto* predictionLabel = new QLabel(tr("Prediction"), this);
-    predictionLabel->setProperty("aacBlockTitle", true);
-    predictionBlock->addWidget(predictionLabel);
 
     m_predictive        = makeToggle(tr("Predictive strip"));
     m_coreSymbolsFirst  = makeToggle(tr("Core symbols first"));
     m_curatedStripDwell = makeToggle(tr("Dwell on core symbols"));
-    predictionBlock->addWidget(m_predictive);
-    predictionBlock->addWidget(m_coreSymbolsFirst);
-    predictionBlock->addWidget(m_curatedStripDwell);
-
-    m_rootLayout->addLayout(predictionBlock);
-    m_rootLayout->addSpacing(12);
 
 
     //
@@ -688,15 +750,8 @@ accessBlock->addWidget(m_learnSwitches);
     //  LAYOUT BLOCK
     // ────────────────────────────────────────────────
     //
-    auto* layoutBlock = new QVBoxLayout();
-    layoutBlock->setSpacing(4);
-    layoutBlock->setContentsMargins(0,0,0,0);
 
-    auto* layoutLabel = new QLabel(tr("Layout"), this);
-    layoutLabel->setProperty("aacBlockTitle", true);
-    layoutBlock->addWidget(layoutLabel);
 
-    layoutBlock->addSpacing(4);
     auto* gridRow = settingRow(0);
     auto* gridLabel = new QLabel(tr("Grid size"), this);
     gridRow->addWidget(gridLabel);
@@ -706,13 +761,6 @@ accessBlock->addWidget(m_learnSwitches);
     m_gridSize->addItem(tr("Medium"), 1);
     m_gridSize->addItem(tr("Dense"), 2);
     gridRow->addWidget(m_gridSize);
-    layoutBlock->addLayout(gridRow);
-    for (QWidget* w : {static_cast<QWidget*>(layoutLabel), static_cast<QWidget*>(gridLabel),
-                       static_cast<QWidget*>(m_gridSize)})
-        w->setVisible(symbolGridShown()); // it is for the symbol grid
-
-    m_rootLayout->addLayout(layoutBlock);
-    m_rootLayout->addSpacing(12);
 
 
 //
@@ -720,13 +768,7 @@ accessBlock->addWidget(m_learnSwitches);
 //  COMMUNICATION BLOCK
 // ────────────────────────────────────────────────
 //
-auto* commBlock = new QVBoxLayout();
-commBlock->setSpacing(4);
-commBlock->setContentsMargins(0,0,0,0);
 
-auto* commLabel = new QLabel(tr("Communication"), this);
-commLabel->setProperty("aacBlockTitle", true);
-commBlock->addWidget(commLabel);
 
 // Transmit mode row
 auto* txRow = settingRow(0);
@@ -742,7 +784,6 @@ m_transmitMode->addItem(tr("Voice activation"),   (int)BackendAdapter::AACTransm
 m_transmitMode->addItem(tr("Auto‑silence"),       (int)BackendAdapter::AACTransmitMode::AutoSilence);
 
 txRow->addWidget(m_transmitMode);
-commBlock->addLayout(txRow);
 
 auto* spRow = settingRow(0);
 spRow->addWidget(new QLabel(tr("Sip and puff device"), this));
@@ -760,16 +801,12 @@ m_sipPuffTransport->addItem(tr("Joystick"),        (int)SipPuffTransport::Thread
 // USB (Hid) and Serial are left out until SipPuffManager has the numbers of the real devices
 
 spRow->addWidget(m_sipPuffTransport);
-commBlock->addLayout(spRow);
 
 m_autoReconnect = makeToggle(tr("Reconnect automatically"));
-commBlock->addWidget(m_autoReconnect);
 m_speakIncoming = makeToggle(tr("Speak incoming messages"));
-commBlock->addWidget(m_speakIncoming);
 m_speakIntoChannel = makeToggle(tr("Speak into the channel too"));
 m_speakIntoChannel->setAccessibleDescription(tr("When you press Speak, everybody in the channel hears your message. "
                                                 "Private messages are only spoken on this device."));
-commBlock->addWidget(m_speakIntoChannel);
 
 const QString alwaysHelp = tr("Choosing the message box or a person opens the AAC keyboard straight away, "
                               "even with Enter on a real keyboard. "
@@ -783,26 +820,18 @@ if (m_aac->registry()) {
     md.helpText = alwaysHelp;
     m_aac->registry()->setMetadata(m_alwaysAACKeyboard, md);
 }
-commBlock->addWidget(m_alwaysAACKeyboard);
 
-m_rootLayout->addLayout(commBlock);
-m_rootLayout->addSpacing(12);
 
     //
     // ────────────────────────────────────────────────
     //  ACCESS TEST AREA BLOCK
     // ────────────────────────────────────────────────
     //
-    auto* testBlock = new QVBoxLayout();
-    testBlock->setSpacing(4);
-    testBlock->setContentsMargins(0,0,0,0);
 
-    auto* testLabel = new QLabel(tr("Access Test Area"), this);
-    testLabel->setProperty("aacBlockTitle", true);
-    testBlock->addWidget(testLabel);
 
-    testBlock->addSpacing(4);
-    auto* testRow = new QHBoxLayout();
+    auto* testKeys = new QWidget(this);
+    auto* testRow = new QHBoxLayout(testKeys);
+    testRow->setContentsMargins(0, 0, 0, 0);
     for (int i = 0; i < 3; ++i) {
         auto* btn = new AACKeyButton(QString(), m_aac, this);
         btn->setText(QString::number(i + 1));
@@ -810,10 +839,6 @@ m_rootLayout->addSpacing(12);
         testRow->addWidget(btn);
         m_testButtons.append(btn);
     }
-    testBlock->addLayout(testRow);
-
-    m_rootLayout->addLayout(testBlock);
-    m_rootLayout->addSpacing(12);
 
 
     //
@@ -821,29 +846,14 @@ m_rootLayout->addSpacing(12);
     //  PRESETS BLOCK
     // ────────────────────────────────────────────────
     //
-    auto* presetBlock = new QVBoxLayout();
-    presetBlock->setSpacing(4);
-    presetBlock->setContentsMargins(0,0,0,0);
 
-    auto* presetLabel = new QLabel(tr("Presets"), this);
-    presetLabel->setProperty("aacBlockTitle", true);
-    presetBlock->addWidget(presetLabel);
 
     m_presetTouch        = new AACKeyButton(tr("Touch"), m_aac, this);
     m_presetEyeGaze      = new AACKeyButton(tr("Eye-gaze"), m_aac, this);
     m_presetSwitch       = new AACKeyButton(tr("Switch"), m_aac, this);
     m_presetCognitiveLow = new AACKeyButton(tr("Cognitive-low"), m_aac, this);
     m_presetRecommended  = new AACKeyButton(tr("Recommended"), m_aac, this);
-    presetBlock->addWidget(m_presetTouch);
-    presetBlock->addWidget(m_presetEyeGaze);
-    presetBlock->addWidget(m_presetSwitch);
-    presetBlock->addWidget(m_presetCognitiveLow);
-    presetBlock->addWidget(m_presetRecommended);
 m_presetSipPuff = new AACKeyButton(tr("Sip‑and‑Puff"), m_aac, this);
-presetBlock->addWidget(m_presetSipPuff);
-
-    m_rootLayout->addLayout(presetBlock);
-    m_rootLayout->addSpacing(16);
 
 
     //
@@ -854,9 +864,6 @@ presetBlock->addWidget(m_presetSipPuff);
     m_resetButton          = new AACKeyButton(tr("Reset to defaults"), m_aac, this);
     m_speechSettingsButton = new AACKeyButton(tr("Speech settings…"), m_aac, this);
     m_backButton           = new AACKeyButton(tr("Back"), m_aac, this);
-    m_rootLayout->addWidget(m_resetButton);
-    m_rootLayout->addSpacing(8);
-    m_rootLayout->addWidget(m_speechSettingsButton);
 
     m_upButton   = new AACKeyButton(tr("Up"), m_aac, this);
     m_downButton = new AACKeyButton(tr("Down"), m_aac, this);
@@ -865,43 +872,72 @@ presetBlock->addWidget(m_presetSipPuff);
     for (AACKeyButton* key : {m_backButton, m_upButton, m_downButton}) {
         key->setMinimumHeight(80);
         key->setProperty("aacSharesRow", true);
-        m_alwaysThere->addWidget(key, 1);
     }
+    m_upDown = new QBoxLayout(QBoxLayout::LeftToRight);
+    m_upDown->setSpacing(12);
+    m_upDown->addWidget(m_upButton, 1);
+    m_upDown->addWidget(m_downButton, 1);
+    m_moversLayout->addSpacerItem(new QSpacerItem(0, 0, QSizePolicy::Expanding, QSizePolicy::Expanding));
+    m_moversLayout->addLayout(m_upDown, 2);
+    m_moversLayout->addWidget(m_backButton, 1);
 
     //
     // ────────────────────────────────────────────────
     //  INTERACTIVE LIST
     // ────────────────────────────────────────────────
     //
-    // Top to bottom, as they are on the screen, so following AACFocus never jumps about
-    m_interactive << m_largeTargets << m_highContrast << m_dwell << m_dwellTime
-                  << m_scanning << m_stepScanning << m_reduceScanSound
-                  << m_scanningSpeed;
-    m_interactive << m_repeatWhileHeld << m_stepScanSpeed;
-    m_interactive << m_sipThreshold << m_puffThreshold << m_sipPuffSensitivity
-                  << m_sipPuffHold << m_sipPuffCalibrate << m_sipPuffSettingsButton
-                  << m_dualSwitchAssign << m_learnSwitches << m_touchHoldDelay
-                  << m_oneHand << m_oneHandSide << m_ultraMinimal
-                  << m_auditory << m_earconVolume << m_earconPitch << m_haptics << m_highlightStyle
-                  << m_predictive << m_coreSymbolsFirst << m_curatedStripDwell
-                  << m_gridSize
-                  << m_transmitMode << m_sipPuffTransport << m_autoReconnect << m_speakIncoming << m_speakIntoChannel
-                  << m_alwaysAACKeyboard;
-    for (AACKeyButton* btn : m_testButtons)
-        m_interactive << btn;
-    m_interactive << m_presetTouch << m_presetEyeGaze << m_presetSwitch
-                  << m_presetCognitiveLow << m_presetRecommended << m_presetSipPuff
-                  << m_resetButton << m_speechSettingsButton
-                  << m_backButton << m_upButton << m_downButton;
+    // Seeing comes first, so somebody who needs bigger or clearer words finds them straight away
+    m_sections.append({tr("AAC Settings"), tr("Choose what to change."), nullptr, {}, {}});
+    addSection(tr("Seeing and touch"), tr("Large targets, high contrast, touch and one-hand mode."),
+               {m_largeTargets, m_highContrast, m_ultraMinimal, m_touchHoldDelay, m_oneHand, m_oneHandSide});
+    addSection(tr("Dwell and scanning"), tr("Dwell, scanning, and what your switches do."),
+               {m_dwell, m_dwellTime, m_scanning, m_scanningSpeed, m_stepScanning, m_stepScanSpeed,
+                m_repeatWhileHeld, m_reduceScanSound, m_dualSwitchAssign, m_learnSwitches});
+    addSection(tr("Sip and puff"), tr("How strong a sip and a puff must be, what holding one does, and your device."),
+               {m_sipThreshold, m_puffThreshold, m_sipPuffSensitivity, m_sipPuffHold, m_sipPuffTransport,
+                m_sipPuffCalibrate, m_sipPuffSettingsButton});
+    addSection(tr("Sounds and vibration"), tr("The app's sounds, vibration, and how the control you are on is shown."),
+               {m_auditory, m_earconVolume, m_earconPitch, m_haptics, m_highlightStyle});
+    addSection(tr("Prediction"), tr("Word suggestions while you write."),
+               {m_predictive, m_coreSymbolsFirst, m_curatedStripDwell});
+    if (symbolGridShown())
+        addSection(tr("Layout"), tr("How big the symbols are."), {m_gridSize});
+    else
+        m_gridSize->parentWidget()->hide();
+    addSection(tr("Communication"), tr("Your microphone, reconnecting, what is spoken, and which keyboard opens."),
+               {m_transmitMode, m_autoReconnect, m_speakIncoming, m_speakIntoChannel, m_alwaysAACKeyboard});
+    addSection(tr("Test area"), tr("Three keys to practise on. They change nothing."),
+               {m_testButtons.at(0), m_testButtons.at(1), m_testButtons.at(2)});
+    addSection(tr("Presets and Reset"), tr("Change several settings at once, or put them back."),
+               {m_presetTouch, m_presetEyeGaze, m_presetSwitch, m_presetCognitiveLow, m_presetRecommended,
+                m_presetSipPuff, m_resetButton});
+
+    // The list itself: a key for each section, then Speech settings, which has its own screen
+    Section& list = m_sections.first();
+    for (int i = 1; i < m_sections.size(); ++i)
+        list.controls << m_sections.at(i).opener;
+    list.controls << m_speechSettingsButton;
+    list.cells = list.controls;
+
+    for (const Section& section : std::as_const(m_sections)) {
+        for (QWidget* cell : section.cells) {
+            cell->setParent(m_page);
+            cell->setVisible(&section == &m_sections.first());
+        }
+        for (QWidget* control : section.controls) {
+            m_interactive << control;
+            control->setMinimumHeight(qMax(control->minimumHeight(), AAC_MIN_TARGET));
+        }
+    }
+    m_interactive << m_upButton << m_downButton << m_backButton;
 
     for (QWidget* control : std::as_const(m_interactive)) {
         if (auto* list = qobject_cast<AACComboBox*>(control))
             list->setWordWrap(true);
         else if (auto* button = qobject_cast<AACKeyButton*>(control); button && !m_testButtons.contains(button))
             button->setWordWrap(true);
-        // Otherwise the mouse wheel would change a setting on its way past
-        if (!qobject_cast<AACKeyButton*>(control))
-            control->installEventFilter(this);
+        // For dwell. The mouse wheel would also change a setting on its way past.
+        control->installEventFilter(this);
     }
 
     //
@@ -987,8 +1023,11 @@ connect(m_presetSipPuff, &AACKeyButton::keyActivated,
 
     connect(m_upButton, &AACKeyButton::keyActivated, this, [this]() { stepPart(-1); });
     connect(m_downButton, &AACKeyButton::keyActivated, this, [this]() { stepPart(1); });
-    connect(m_backButton, &AACKeyButton::keyActivated,
-            this, &AACSettingsScreen::backRequested);
+    connect(m_backButton, &AACKeyButton::keyActivated, this, [this]() {
+        if (m_section != 0 && m_aac->earcons())
+            m_aac->earcons()->navBack(); // leaving the screen has its own
+        goBack();
+    });
 connect(m_sipPuffTransport, &AACComboBox::currentIndexChanged,
         this, &AACSettingsScreen::applyToManager);
 connect(m_repeatWhileHeld, &AACToggle::toggled, this, &AACSettingsScreen::applyToManager);
@@ -1016,6 +1055,29 @@ connect(m_sipPuffCalibrate, &AACKeyButton::keyActivated,
 
 connect(m_sipPuffSettingsButton, &AACKeyButton::keyActivated,
         this, &AACSettingsScreen::sipPuffSettingsRequested);
+}
+
+void AACSettingsScreen::addSection(const QString& name, const QString& help, const QList<QWidget*>& controls)
+{
+    const int number = int(m_sections.size());
+    auto* opener = new AACKeyButton(name, m_aac, m_page);
+    opener->setObjectName(QStringLiteral("settingsSection%1").arg(number));
+    opener->setAccessibleDescription(help);
+    connect(opener, &AACKeyButton::keyActivated, this, [this, number]() {
+        if (m_aac->earcons())
+            m_aac->earcons()->navForward();
+        openSection(number);
+    });
+
+    // A setting with a label, and keys that share a row, are placed as one
+    QList<QWidget*> cells;
+    for (QWidget* control : controls) {
+        QWidget* const around = control->parentWidget();
+        QWidget* const cell = around && around != this && around != m_page ? around : control;
+        if (!cells.contains(cell))
+            cells << cell;
+    }
+    m_sections.append({name, help, opener, cells, controls});
 }
 
 // ------------------------------------------------------------

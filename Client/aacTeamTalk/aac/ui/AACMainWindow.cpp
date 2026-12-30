@@ -727,7 +727,7 @@ m_helpRegistry[Screen_AACKeyboard].elementHelp["key_a"] =
 
     // Settings
     m_helpRegistry[Screen_Settings].screenHelp =
-        tr("AAC settings. Change transmit mode and other options.");
+        tr("AAC settings. Choose what to change.");
 
     // Speech Settings
     m_helpRegistry[Screen_SpeechSettings].screenHelp =
@@ -2484,6 +2484,7 @@ if (auto* scr = qobject_cast<InChannelScreen*>(m_stack->currentWidget())) {
     if (e->key() == Qt::Key_F1) {
         if (m_earcons) m_earcons->navForward();
         hapticNav();
+        m_settingsScreen->showList();
         showScreen(Screen_Settings);
         speakNav(tr("AAC settings"));
         return;

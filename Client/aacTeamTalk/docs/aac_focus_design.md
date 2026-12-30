@@ -290,6 +290,8 @@ Escape does the same as Back on these screens, and on AAC Settings, Speech Setti
 
 The channel list and channel password screens have big keys too, and move by screenfuls when something does not fit. Refresh comes before Back, which is last. F5 refreshes the channel list.
 
+AAC Settings opens as a list of sections, and each key opens its own settings: Seeing and touch, Dwell and scanning, Sip and puff, Sounds and vibration, Prediction, Communication, Test area, and Presets and Reset. Speech settings opens its own screen. Seeing and touch comes first, for people who need Large targets or high contrast to read the rest. Back and Escape go from a section to the list, on the key it was opened with, and from the list out of settings. F1 always starts at the list. Every control is at least 60 pixels high, even without Large targets. On a display that is wider than it is high, settings are in two columns if big words leave room, with Up, Down and Back at the side. Up and Down are only there when a section does not fit, and Back is last (project owner, 30 December 2026).
+
 Settings can be opened from anywhere with F1, F2 and F3. Back and Escape return to the screen they were opened from, such as the channel, and one settings screen opened from another returns to that one.
 
 The QR scanner's keys are 140 pixels high too. F5 on it scans. Back from it goes to the screen that opened it.
