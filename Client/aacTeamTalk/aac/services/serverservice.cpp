@@ -501,6 +501,11 @@ void ServerService::saveLatestHosts(const QList<ServerInfo>& hosts)
     m_storage.saveLatestHosts(hosts);
 }
 
+static bool isSameServer(const ServerInfo& server, const QString& host, int tcpPort)
+{
+    return server.tcpPort == tcpPort && server.host.compare(host, Qt::CaseInsensitive) == 0;
+}
+
 void ServerService::rememberServer(ServerInfo server)
 {
     if (!server.isValid())
@@ -512,21 +517,22 @@ void ServerService::rememberServer(ServerInfo server)
     QList<ServerInfo> latest = loadLatestHosts();
     for (int i = int(latest.size()) - 1; i >= 0; --i) {
         const ServerInfo& old = latest.at(i);
-        if (old.host.compare(server.host, Qt::CaseInsensitive) != 0 || old.tcpPort != server.tcpPort)
+        if (!isSameServer(old, server.host, server.tcpPort))
             continue;
         if (server.name.isEmpty())
             server.name = old.name;
-        latest.removeAt(i);
+        if (old.username == server.username)
+            latest.removeAt(i);
     }
     latest.prepend(server);
     saveLatestHosts(latest);
 }
 
-void ServerService::forgetServer(const QString& host, int tcpPort)
+void ServerService::forgetServer(const QString& host, int tcpPort, const QString& username)
 {
     QList<ServerInfo> latest = loadLatestHosts();
     for (int i = 0; i < latest.size(); ++i) {
-        if (latest.at(i).host.compare(host, Qt::CaseInsensitive) != 0 || latest.at(i).tcpPort != tcpPort)
+        if (!isSameServer(latest.at(i), host, tcpPort) || latest.at(i).username != username)
             continue;
         m_forgotten = latest.takeAt(i);
         m_forgottenAt = i;
@@ -542,7 +548,7 @@ void ServerService::restoreServer()
         return;
     QList<ServerInfo> latest = loadLatestHosts();
     for (const ServerInfo& other : std::as_const(latest)) {
-        if (other.host.compare(server.host, Qt::CaseInsensitive) == 0 && other.tcpPort == server.tcpPort)
+        if (isSameServer(other, server.host, server.tcpPort) && other.username == server.username)
             return; // they have logged in to it again since
     }
     latest.insert(qMin(m_forgottenAt, int(latest.size())), server);

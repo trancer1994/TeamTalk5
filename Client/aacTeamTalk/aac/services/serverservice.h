@@ -43,10 +43,11 @@ public:
     // Latest hosts
     QList<ServerInfo> loadLatestHosts() const;
     void saveLatestHosts(const QList<ServerInfo>& hosts);
-    // Puts a server that has just let the person in at the top of the latest ones, once
+    // Puts a server that has just let the person in at the top of the latest ones. Each username
+    // has a place of its own, so a login from a link never takes the place of theirs.
     void rememberServer(ServerInfo server);
     // Takes a server and its login out of the latest ones
-    void forgetServer(const QString& host, int tcpPort);
+    void forgetServer(const QString& host, int tcpPort, const QString& username);
     // Puts back the last one that was taken out, where it was
     void restoreServer();
 

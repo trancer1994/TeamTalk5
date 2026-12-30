@@ -464,7 +464,7 @@ Recommended: let them work, and have any key press pause the scan or dwell timer
 - `AACSaveScreen` replaces the standard save dialog. It uses AAC focus, big keys and the one shared AAC keyboard, and it never replaces a file that is already there (project owner, 26 December 2026).
 - "Speak" always plays on the person's own device. It also goes into the channel if they turn on "Speak into the channel too". Private messages never do (project owner, 26 December 2026).
 - The type for a control's words is `AACElementMetadata`, not `AACMetadata`, and it includes `label` and `speechText` (project owner, 26 December 2026).
-- The server password is saved after a successful login, with the rest of the server details (project owner, 25 December 2026).
+- The server password is saved after a successful login, with the rest of the server details (project owner, 25 December 2026). Each username on a server is saved separately, so a guest login from a link does not replace the person's own. Recent servers then shows the username, or "no username", after the name of that server. Removing one leaves the others (project owner, 30 December 2026).
 - Enter on the AAC keyboard sends the message once and clears the box. A separate "New line" key adds a line break (project owner, 25 December 2026).
 - `AACKeyButton` handling its own press, instead of using Qt's `clicked`, waits until later (project owner, 25 December 2026).
 - All code is AAC-native and AAC-idiomatic, and every Qt text box becomes an `AACTextField` (project owner, 25 December 2026).

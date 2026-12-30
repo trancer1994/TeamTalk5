@@ -421,7 +421,8 @@ void ConnectScreen::setMetadata(const QString& host, quint16 port)
 void ConnectScreen::configureForMetadata(const QString& serverName, const QString& host,
                                          const QString& port, bool accountBased,
                                          const QString& username, const QString& password,
-                                         const ServerRoute& route, const ServerChannel& channel)
+                                         const ServerRoute& route, const ServerChannel& channel,
+                                         bool withoutLogin)
 {
     if (host.isEmpty()) {
         for (AACTextField* field : {m_codeEdit, m_linkEdit, m_hostEdit, m_portEdit, m_userEdit, m_passEdit})
@@ -429,7 +430,8 @@ void ConnectScreen::configureForMetadata(const QString& serverName, const QStrin
         setRoute(ServerRoute());
         return;
     }
-    showServer(serverName.simplified(), host, port, accountBased, username, password, route, channel);
+    showServer(serverName.simplified(), host, port, accountBased, username, password, route, channel,
+               withoutLogin);
     const QString name = m_serverName.isEmpty() ? host : m_serverName;
     QString ready = channelName().isEmpty()
         ? tr("%1, ready to connect").arg(name)
@@ -454,7 +456,8 @@ bool ConnectScreen::configureForReconnect()
 
 void ConnectScreen::showServer(const QString& name, const QString& host, const QString& port,
                                bool accountBased, const QString& username, const QString& password,
-                               const ServerRoute& route, const ServerChannel& channel)
+                               const ServerRoute& route, const ServerChannel& channel,
+                               bool withoutLogin)
 {
     showMode(ConnectMode::MetadataDriven);
     m_serverName = name;
@@ -463,7 +466,7 @@ void ConnectScreen::showServer(const QString& name, const QString& host, const Q
     m_portEdit->setText(port);
 
     // The saved password is only for the server it was saved for. No other one is ever sent it.
-    const bool saved = m_aac && host.compare(m_aac->lastHost(), Qt::CaseInsensitive) == 0
+    const bool saved = m_aac && !withoutLogin && host.compare(m_aac->lastHost(), Qt::CaseInsensitive) == 0
         && port == QString::number(m_aac->lastPort());
     if (!username.isEmpty()) { // the login that was saved with this one
         m_userEdit->setText(username);

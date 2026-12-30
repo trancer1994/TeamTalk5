@@ -263,10 +263,11 @@ m_userProfile.language = s.value("aac/profile/language", 0).toInt();
         setUserVolume(it.key(), it.value().toInt());
 }
 
-void AACAccessibilityManager::forgetLastServer(const QString& host, quint16 port)
+void AACAccessibilityManager::forgetLastServer(const QString& host, quint16 port, const QString& username)
 {
     m_forgottenServer = LastServer(); // only the last one removed can be put back
-    if (m_lastHost.isEmpty() || m_lastPort != port || m_lastHost.compare(host, Qt::CaseInsensitive) != 0)
+    if (m_lastHost.isEmpty() || m_lastPort != port || m_lastHost.compare(host, Qt::CaseInsensitive) != 0
+        || m_lastUsername != username)
         return;
     m_forgottenServer = {m_lastHost, m_lastPort, m_lastUsername, m_lastPassword, m_lastRoute};
     m_lastHost.clear();

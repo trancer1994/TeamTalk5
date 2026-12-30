@@ -17,10 +17,12 @@ struct UnifiedServerEntry {
     QString host;
     QString port;
     bool accountBased = false; // it needs a username and password
-    // The login it accepted before, or the one that was published with it. Never shown or said here.
+    // The login it accepted before, or the one that was published with it. The username is only
+    // shown to tell two logins on one server apart. The password is never shown or said.
     QString username;
     QString password;
     ServerRoute route;
+    bool withoutLogin = false; // it let them in without a username
 };
 
 // Which list is asked for, and which one an answer belongs to
@@ -92,6 +94,7 @@ private:
     // Recent servers only. Choosing one then removes it, and Back keeps them all.
     void setRemoving(bool removing);
     void removeServer(const UnifiedServerEntry& server);
+    QString labelOf(const UnifiedServerEntry& server) const;
     void putServerBack();
     QString statusText() const;
     int lastChosen() const;

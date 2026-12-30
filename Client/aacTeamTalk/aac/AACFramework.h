@@ -288,7 +288,7 @@ bool switchControlDetected() const      { return m_switchControlDetected; }
     void setLastRoute(const ServerRoute& r) { m_lastRoute = r; }
     // The person has removed this server. If it is the last one they logged in to, there is
     // nothing to reconnect to any more, and its password is not kept.
-    void forgetLastServer(const QString& host, quint16 port);
+    void forgetLastServer(const QString& host, quint16 port, const QString& username);
     // They put back the server they have just removed
     void restoreLastServer();
     bool largeTargetsEnabled() const;

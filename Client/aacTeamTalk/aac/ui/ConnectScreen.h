@@ -50,11 +50,13 @@ public:
     // A join code from a QR code. It is shown, so that it can be put right or tried again.
     void findJoinCode(const QString& code);
     // A server that was chosen or found, ready to connect. Without a host it clears the screen.
+    // withoutLogin is for one that was chosen without a username, so none is filled in.
     void configureForMetadata(const QString& serverName, const QString& host,
                               const QString& port, bool accountBased,
                               const QString& username = QString(), const QString& password = QString(),
                               const ServerRoute& route = ServerRoute(),
-                              const ServerChannel& channel = ServerChannel());
+                              const ServerChannel& channel = ServerChannel(),
+                              bool withoutLogin = false);
     // The channel they are in now, which connecting takes them out of. Empty if there is none.
     void setCurrentChannel(const QString& name);
     // Once they are on the server. The password of the channel is not kept either.
@@ -98,7 +100,8 @@ private:
     void showServer(const QString& name, const QString& host, const QString& port, bool accountBased,
                     const QString& username = QString(), const QString& password = QString(),
                     const ServerRoute& route = ServerRoute(),
-                    const ServerChannel& channel = ServerChannel());
+                    const ServerChannel& channel = ServerChannel(),
+                    bool withoutLogin = false);
     void setRoute(const ServerRoute& route, const ServerChannel& channel = ServerChannel());
     ServerRoute route() const;
     ServerChannel channel() const;

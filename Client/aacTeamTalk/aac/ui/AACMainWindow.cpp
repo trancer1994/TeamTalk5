@@ -850,7 +850,8 @@ connect(m_AACServerDiscoveryScreen, &AACServerDiscoveryScreen::serverChosen,
     m_ConnectScreen->setErrorMessage(QString());
     showScreen(Screen_Connect);
     m_ConnectScreen->configureForMetadata(server.name, server.host, server.port, server.accountBased,
-                                          server.username, server.password, server.route);
+                                          server.username, server.password, server.route, ServerChannel(),
+                                          server.withoutLogin);
 });
 
 connect(m_AACServerDiscoveryScreen, &AACServerDiscoveryScreen::manualConnectRequested,
@@ -967,6 +968,7 @@ connect(m_ConnectScreen, &ConnectScreen::reconnectCancelled,
                         // A password that was saved with encryption is not sent without it
                         if (r.encrypted && !s.encrypted)
                             e.route = r.route();
+                        break; // the newest is first
                     }
                 }
                 entries.push_back(e);
@@ -987,16 +989,19 @@ connect(m_ConnectScreen, &ConnectScreen::reconnectCancelled,
             QVector<UnifiedServerEntry> entries;
             entries.reserve(recents.size());
 
-            for (const auto& s : recents)
-                entries.push_back(entryFor(s));
+            for (const auto& s : recents) {
+                UnifiedServerEntry e = entryFor(s);
+                e.withoutLogin = s.username.isEmpty();
+                entries.push_back(e);
+            }
 
             m_AACServerDiscoveryScreen->setServerList(entries, ServerListKind::Recent);
         });
 
         connect(m_AACServerDiscoveryScreen, &AACServerDiscoveryScreen::serverRemoved,
                 this, [this](const UnifiedServerEntry& server) {
-            m_serverService->forgetServer(server.host, server.port.toInt());
-            m_aac->forgetLastServer(server.host, server.port.toUShort());
+            m_serverService->forgetServer(server.host, server.port.toInt(), server.username);
+            m_aac->forgetLastServer(server.host, server.port.toUShort(), server.username);
             // Its login could still be in the boxes from before
             m_ConnectScreen->configureForMetadata(QString(), QString(), QString(), false);
         });

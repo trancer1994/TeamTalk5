@@ -4,7 +4,6 @@
 #include "AACPagedArea.h"
 
 #include <QAccessible>
-#include <QHash>
 #include <QKeyEvent>
 #include <QLabel>
 #include <QLocale>
@@ -15,9 +14,15 @@
 // The public list comes over the internet, and nothing tells us when it can't be reached
 static constexpr int kAnswerMs = 20000;
 
+static QString placeOf(const UnifiedServerEntry& server)
+{
+    return server.host.toLower() + QLatin1Char(':') + server.port;
+}
+
+// One server can be there once for each username
 static QString keyOf(const UnifiedServerEntry& server)
 {
-    return server.host + QLatin1Char(':') + server.port;
+    return placeOf(server) + QLatin1Char(' ') + server.username;
 }
 
 static QString nameOf(const UnifiedServerEntry& server)
@@ -216,7 +221,7 @@ void AACServerDiscoveryScreen::showListKeys()
                             && !m_servers.isEmpty());
     m_putBackBtn->setVisible(m_showingList && !m_removing && !m_removed.host.isEmpty());
     if (!m_removed.host.isEmpty())
-        m_putBackBtn->setText(tr("Put %1 back").arg(nameOf(m_removed)));
+        m_putBackBtn->setText(tr("Put %1 back").arg(labelOf(m_removed)));
     m_againBtn->setVisible(m_showingList && !m_removing);
     m_manualBtn->setVisible(!m_removing);
     m_heading->setText(m_removing ? tr("Choose a server to remove")
@@ -333,6 +338,33 @@ int AACServerDiscoveryScreen::lastChosen() const
     return -1;
 }
 
+// The address is only needed to tell two with the same name apart, and the username to tell two
+// logins on the same server apart. One that can be put back counts too, so nothing changes its
+// name when it is removed.
+QString AACServerDiscoveryScreen::labelOf(const UnifiedServerEntry& server) const
+{
+    bool sameName = false;
+    bool sameServer = false;
+    const auto compare = [&](const UnifiedServerEntry& other) {
+        if (placeOf(other) != placeOf(server))
+            sameName = sameName || nameOf(other) == nameOf(server);
+        else
+            sameServer = sameServer || other.username != server.username;
+    };
+    for (const UnifiedServerEntry& other : m_servers)
+        compare(other);
+    if (!m_removed.host.isEmpty())
+        compare(m_removed);
+
+    QString label = nameOf(server);
+    if (sameName)
+        label = tr("%1, %2, port %3").arg(label, server.host, server.port);
+    if (sameServer)
+        label = server.username.isEmpty() ? tr("%1, no username").arg(label)
+                                          : tr("%1, username %2").arg(label, server.username);
+    return label;
+}
+
 void AACServerDiscoveryScreen::showServers()
 {
     QLayout* list = m_serverList->layout();
@@ -343,15 +375,8 @@ void AACServerDiscoveryScreen::showServers()
     }
     m_serverKeys.clear();
 
-    QHash<QString, int> names;
-    for (const UnifiedServerEntry& server : std::as_const(m_servers))
-        ++names[nameOf(server)];
-
     for (const UnifiedServerEntry& server : std::as_const(m_servers)) {
-        // The address is only needed to tell two with the same name apart
-        QString name = nameOf(server);
-        if (names.value(name) > 1)
-            name = tr("%1, %2, port %3").arg(name, server.host, server.port);
+        QString name = labelOf(server);
         if (m_removing)
             name = tr("Remove %1").arg(name);
         auto* key = new AACKeyButton(name, m_aac, m_serverList);
@@ -412,7 +437,7 @@ void AACServerDiscoveryScreen::removeServer(const UnifiedServerEntry& server)
     if (m_aac)
         m_aac->focusManager()->controlsChanged();
     focusOn(m_servers.isEmpty() ? m_putBackBtn : m_removeBtn);
-    tell(tr("%1 removed. %2.").arg(nameOf(server), statusText()));
+    tell(tr("%1 removed. %2.").arg(labelOf(server), statusText()));
 }
 
 void AACServerDiscoveryScreen::putServerBack()
@@ -431,7 +456,7 @@ void AACServerDiscoveryScreen::putServerBack()
     if (m_aac)
         m_aac->focusManager()->controlsChanged();
     focusOn(m_serverKeys.at(at));
-    tell(tr("%1 is back").arg(nameOf(server)));
+    tell(tr("%1 is back").arg(labelOf(server)));
 }
 
 QString AACServerDiscoveryScreen::statusText() const
