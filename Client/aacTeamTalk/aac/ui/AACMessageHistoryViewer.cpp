@@ -39,6 +39,7 @@ AACMessageHistoryViewer::AACMessageHistoryViewer(AACMessageHistory* history,
     outer->setContentsMargins(0, 0, 0, 0);
     m_area = new AACPagedArea(m_aac, this);
     outer->addWidget(m_area);
+    m_area->setShortSpacing(12);
 
     m_empty = new QLabel(tr("No messages yet"), this);
     m_empty->setWordWrap(true);
@@ -167,7 +168,8 @@ void AACMessageHistoryViewer::addItem(const AACMessageEvent& ev, int at)
     m_items.insert(at, item);
     item->show();
     for (QBoxLayout* row : item->keyRows())
-        m_area->arrangeRow(row);
+        m_area->arrangeRow(row, AACPagedArea::LongestWord);
+    m_area->arrangeRow(item->messageRow(), 290); // or else a long message gets taller
     for (QWidget* key : item->findChildren<AACKeyButton*>())
         key->installEventFilter(this); // for dwell
 

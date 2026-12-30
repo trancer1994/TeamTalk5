@@ -70,6 +70,19 @@ void AACPagedArea::arrangeRow(QBoxLayout* row, int roomEach)
     m_rows << row;
 }
 
+QWidget* AACPagedArea::pair(QWidget* first, QWidget* second, int roomEach)
+{
+    auto* holder = new QWidget(m_page);
+    holder->setProperty("aacPair", true);
+    auto* row = new QBoxLayout(QBoxLayout::LeftToRight, holder);
+    row->setContentsMargins(0, 0, 0, 0);
+    row->setSpacing(m_column->spacing());
+    row->addWidget(first, 1);
+    row->addWidget(second, 1);
+    arrangeRow(row, roomEach);
+    return holder;
+}
+
 void AACPagedArea::addWordsAndKeys(const QList<QWidget*>& words, const QList<AACKeyButton*>& keys)
 {
     const auto add = [this](QBoxLayout* box, const auto& widgets) {
@@ -249,16 +262,28 @@ void AACPagedArea::arrange()
         if (!row)
             continue;
         const int roomEach = row->property("aacRoomEach").toInt();
-        int widest = roomEach;
+        int widest = 0;
+        int together = 0;
         int shown = 0;
+        int shares = 0;
+        for (int i = 0; i < row->count(); ++i)
+            shares += row->stretch(i);
+        bool tooTall = false; // a long message beside something would no longer be seen whole
         for (int i = 0; i < row->count(); ++i) {
             QWidget* control = row->itemAt(i)->widget();
+            if (control && control->property("aacPair").toBool()) {
+                const QLayout* two = control->layout();
+                control->setVisible(!two->itemAt(0)->isEmpty() || !two->itemAt(1)->isEmpty());
+            }
             if (!control || control->isHidden())
                 continue;
-            widest = qMax(widest, (roomEach ? control->minimumSizeHint() : control->sizeHint()).width());
+            widest = qMax(widest, control->sizeHint().width());
+            together += qMax(roomEach, control->minimumSizeHint().width());
+            if (roomEach && shares && control->hasHeightForWidth())
+                tooTall = tooTall || control->heightForWidth((room - row->spacing()) * row->stretch(i) / shares) > roomForOne();
             ++shown;
         }
-        const bool narrow = widest * shown + row->spacing() * (shown - 1) > room;
+        const bool narrow = tooTall || (roomEach ? together : widest * shown) + row->spacing() * (shown - 1) > room;
         row->setDirection(narrow ? QBoxLayout::TopToBottom : QBoxLayout::LeftToRight);
     }
 

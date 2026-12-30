@@ -34,13 +34,12 @@ AACMessageHistoryItem::AACMessageHistoryItem(const AACMessageHistoryEvent& ev,
     root->addWidget(words);
 
     // Labels never show what somebody wrote as formatting
-    const auto addLabel = [words, wordsLayout](const QString& text) {
+    const auto newLabel = [words](const QString& text) {
         auto* label = new QLabel(words);
         label->setTextFormat(Qt::PlainText);
         label->setText(text);
         label->setWordWrap(true);
         label->setFocusPolicy(Qt::NoFocus);
-        wordsLayout->addWidget(label);
         return label;
     };
 
@@ -48,7 +47,7 @@ AACMessageHistoryItem::AACMessageHistoryItem(const AACMessageHistoryEvent& ev,
     // Joined with +, because a name or a message can have a %1 of its own
     const QString who = ev.msg.fromUsername;
     const QString when = timeOf(ev.msg.timestamp);
-    m_infoLabel = addLabel(who.isEmpty() ? when : who + QStringLiteral(", ") + when);
+    m_infoLabel = newLabel(who.isEmpty() ? when : who + QStringLiteral(", ") + when);
 
     // --- The message ---
     m_messageKey = new AACKeyButton(ev.msg.text, aac, words);
@@ -56,11 +55,17 @@ AACMessageHistoryItem::AACMessageHistoryItem(const AACMessageHistoryEvent& ev,
     m_messageKey->setAccessibleName((who.isEmpty() ? QString() : who + QStringLiteral(": "))
                                     + ev.msg.text + QStringLiteral(". ") + when);
     m_messageKey->setAccessibleDescription(tr("Says who wrote this message, and then the message."));
-    wordsLayout->addWidget(m_messageKey);
+    m_messageRow = new QHBoxLayout;
+    m_messageRow->setSpacing(root->spacing());
+    m_messageRow->addWidget(m_infoLabel, 1);
+    m_messageRow->addWidget(m_messageKey, 3); // messages are long
+    wordsLayout->addLayout(m_messageRow);
 
     // --- Semantic tag ---
-    if (const QString means = AACPredictionEngine::meaningInWords(ev.msg.semanticTag); !means.isEmpty())
-        m_semanticLabel = addLabel(tr("Meaning: %1").arg(means));
+    if (const QString means = AACPredictionEngine::meaningInWords(ev.msg.semanticTag); !means.isEmpty()) {
+        m_semanticLabel = newLabel(tr("Meaning: %1").arg(means));
+        wordsLayout->addWidget(m_semanticLabel);
+    }
 
     // --- Keys ---
     m_replayBtn = new AACKeyButton(tr("Replay"), aac, this);

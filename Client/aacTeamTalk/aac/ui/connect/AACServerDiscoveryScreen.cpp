@@ -45,19 +45,25 @@ AACServerDiscoveryScreen::AACServerDiscoveryScreen(AACAccessibilityManager* aac,
     QVBoxLayout* column = m_area->column();
 
     // The ways of finding a server
+    m_area->setShortSpacing(12);
+    constexpr int roomForKey = 130;
     const auto addMethod = [&](const QString& name) {
         auto* key = new AACKeyButton(name, aac, this);
         key->setDeepWell(true);
-        column->addWidget(key);
         return key;
     };
     m_reconnectBtn = addMethod(tr("Reconnect to last server"));
+    column->addWidget(m_reconnectBtn);
     m_lanBtn = addMethod(tr("LAN Servers"));
     m_publicBtn = addMethod(tr("Public Servers"));
     m_recentBtn = addMethod(tr("Recent Servers"));
     m_joinCodeBtn = addMethod(tr("Join Code"));
     m_qrBtn = addMethod(tr("Scan QR Code"));
     m_deepLinkBtn = addMethod(tr("Deep Link"));
+    // Two beside each other, so fewer screenfuls are needed
+    m_area->addRow({m_lanBtn, m_publicBtn}, -1, roomForKey);
+    m_area->addRow({m_recentBtn, m_joinCodeBtn}, -1, roomForKey);
+    m_area->addRow({m_qrBtn, m_deepLinkBtn}, -1, roomForKey);
 
     // A list
     const auto addLabel = [&]() {
@@ -82,11 +88,11 @@ AACServerDiscoveryScreen::AACServerDiscoveryScreen(AACAccessibilityManager* aac,
     m_removeBtn = new AACKeyButton(tr("Remove a server"), aac, this);
     m_putBackBtn = new AACKeyButton(tr("Put it back"), aac, this);
     m_shareBtn = new AACKeyButton(tr("Share a server"), aac, this);
-    m_area->addRow({m_removeBtn, m_shareBtn, m_putBackBtn});
+    m_area->addRow({m_removeBtn, m_shareBtn, m_putBackBtn}, -1, roomForKey);
 
     m_againBtn = new AACKeyButton(tr("Look again"), aac, this);
     m_manualBtn = new AACKeyButton(tr("Connect manually"), aac, this);
-    m_area->addRow({m_againBtn, m_manualBtn});
+    m_area->addRow({m_againBtn, m_manualBtn}, -1, roomForKey);
 
     // Back is last on every screen
     auto* moreBtn = makeMoreKey();

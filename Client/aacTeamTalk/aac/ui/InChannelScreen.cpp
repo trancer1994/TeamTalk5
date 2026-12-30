@@ -34,6 +34,7 @@ InChannelScreen::InChannelScreen(AACAccessibilityManager* aac,
     outer->setContentsMargins(0, 0, 0, 0);
     m_area = new AACPagedArea(m_aac, this);
     m_rootLayout = m_area->column();
+    m_area->setShortSpacing(12);
 
     m_channelLabel   = new QLabel(tr("Channel"), this);
 m_channelLabel->setFocusPolicy(Qt::NoFocus);
@@ -221,23 +222,23 @@ connect(m_historyButton, &AACKeyButton::keyActivated,
                           m_transmitModeLabel, m_transmitStatusLabel, m_newMessageIndicator})
         label->setWordWrap(true);
 
-    m_rootLayout->addWidget(m_channelLabel);
-    m_rootLayout->addWidget(m_eventLabel);
-    m_rootLayout->addWidget(m_speakingLabel);
-    m_rootLayout->addWidget(m_presenceLabel);
+    // Beside each other where there is room, so fewer screenfuls are needed
+    constexpr int roomForWords = 250;
+    constexpr int roomForKey = 130;
+    m_area->addRow({m_channelLabel, m_eventLabel}, -1, roomForWords);
+    m_area->addRow({m_speakingLabel, m_presenceLabel}, -1, roomForWords);
     m_rootLayout->addWidget(m_userList);
-    m_rootLayout->addWidget(m_transmitModeLabel);
-m_rootLayout->addWidget(m_transmitStatusLabel);
+    m_area->addRow({m_transmitModeLabel, m_transmitStatusLabel}, -1, roomForWords);
 m_rootLayout->addWidget(m_newMessageIndicator);
-m_rootLayout->addWidget(m_messageBoxButton);
-    m_rootLayout->addWidget(m_sendToButton);
+    m_area->addRow({m_messageBoxButton, m_sendToButton}, -1, 270);
 m_rootLayout->addWidget(m_sendToPanel);
     m_rootLayout->addWidget(m_messageLog);
     m_area->fillWith(m_messageLog);
     // In the order that AACFocus goes through them
     m_area->addRow({m_microphone});
-    m_area->addRow({m_volDownButton, m_volUpButton, m_setNormalButton});
-    m_area->addRow({m_historyButton, m_recording, m_accountButton, m_shareButton});
+    m_area->addRow({m_volDownButton, m_volUpButton, m_setNormalButton}, -1, 120);
+    m_area->addRow({m_area->pair(m_historyButton, m_recording, roomForKey),
+                    m_area->pair(m_accountButton, m_shareButton, roomForKey)});
     m_area->addRow({makeMoreKey(), m_menuButton, m_leaveButton});
 
     updateSendToButtonLabel();

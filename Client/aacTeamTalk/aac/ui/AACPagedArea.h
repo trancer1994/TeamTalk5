@@ -29,9 +29,13 @@ public:
     // Controls beside each other, or below each other when the display is too narrow
     QBoxLayout* addRow(const QList<QWidget*>& controls, int at = -1, int roomEach = 0);
     // The same for a row that is inside something else in the column, such as a message.
-    // With roomEach they are beside each other when each has that much room, and long words go
-    // onto more lines. Without it, only when all their words fit on one line.
+    // With roomEach they are beside each other when each has that much room, or as much as its
+    // longest word needs if that is more. Without it, only when all their words fit on one line.
+    static constexpr int LongestWord = 1; // no more room than that
     void arrangeRow(QBoxLayout* row, int roomEach = 0);
+    // Two keys to put in a row as if they were one, so a narrow display has two beside each
+    // other before it has one. It takes up no room when both are hidden.
+    QWidget* pair(QWidget* first, QWidget* second, int roomEach);
     // Words with their keys below them, beside each other. On a wide, short display where that
     // does not fit, the words go beside the keys, so that both can be seen at once.
     void addWordsAndKeys(const QList<QWidget*>& words, const QList<AACKeyButton*>& keys);

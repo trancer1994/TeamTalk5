@@ -43,7 +43,8 @@ m_rootLayout = m_area->column();   // ← IMPORTANT: rootLayout now belongs to c
 // Text bar
 m_textBar = new AACTextBar(m_aac, this);
 m_rootLayout->addWidget(m_textBar);
-m_area->arrangeRow(m_textBar->keyRow());
+m_area->setShortSpacing(12);
+m_area->arrangeRow(m_textBar->keyRow(), AACPagedArea::LongestWord);
 m_textBar->field()->setAccessibleName("Message composer");
 m_textBar->field()->setAccessibleDescription("Type or edit your AAC message here.");
 
@@ -119,12 +120,12 @@ QBoxLayout* writeRow = newRow(writeKeys);
 QBoxLayout* sendRow = newRow(sendKeys);
 QBoxLayout* firstRow = newRow(nullptr);
 firstRow->addWidget(writeKeys, 1);
-firstRow->addWidget(sendKeys, 1);
+firstRow->addWidget(sendKeys, 2); // two keys
 QBoxLayout* secondRow = newRow(nullptr);
 actionLayout->addLayout(firstRow);
 actionLayout->addLayout(secondRow);
 for (QBoxLayout* row : {writeRow, sendRow, firstRow, secondRow}) // the inside ones first
-    m_area->arrangeRow(row);
+    m_area->arrangeRow(row, row == firstRow ? 230 : AACPagedArea::LongestWord);
 
 m_keyboardButton = new AACKeyButton(tr("Keyboard"), m_aac, this);
 writeRow->addWidget(m_keyboardButton, 1);

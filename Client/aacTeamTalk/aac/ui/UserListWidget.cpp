@@ -52,9 +52,12 @@ public:
 
         // Nobody hears their own voice, so there is no volume for it
         if (!m_user.isSelf) {
-            m_quieterBtn = addButton(tr("−"), 60, [this]() { changeVolume(volume() - VolumeStep); });
-            m_louderBtn = addButton(tr("+"), 60, [this]() { changeVolume(volume() + VolumeStep); });
-            m_resetBtn = addButton(tr("Normal"), 90, [this]() {
+            auto* steps = new QHBoxLayout(); // - and + stay beside each other
+            steps->setSpacing(8);
+            m_volume->addLayout(steps);
+            m_quieterBtn = addButton(steps, tr("−"), 60, [this]() { changeVolume(volume() - VolumeStep); });
+            m_louderBtn = addButton(steps, tr("+"), 60, [this]() { changeVolume(volume() + VolumeStep); });
+            m_resetBtn = addButton(m_volume, tr("Normal"), 90, [this]() {
                 // At their own volume, people are heard as loudly as the channel
                 changeVolume(AACAccessibilityManager::NormalVolume);
             });
@@ -119,11 +122,11 @@ protected:
 private:
     static constexpr int VolumeStep = 10;
 
-    AACKeyButton* addButton(const QString& text, int width, std::function<void()> pressed)
+    AACKeyButton* addButton(QBoxLayout* row, const QString& text, int width, std::function<void()> pressed)
     {
         auto* button = new AACKeyButton(text, m_aac, this);
         button->setMinimumWidth(width);
-        m_volume->addWidget(button);
+        row->addWidget(button);
         connect(button, &AACKeyButton::keyActivated, this, [pressed]() { pressed(); });
         return button;
     }

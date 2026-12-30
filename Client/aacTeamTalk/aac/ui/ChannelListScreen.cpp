@@ -16,6 +16,7 @@ ChannelListScreen::ChannelListScreen(AACAccessibilityManager* aac, QWidget* pare
     auto* area = new AACPagedArea(aac, this);
     outer->addWidget(area);
     QVBoxLayout* column = area->column();
+    area->setShortSpacing(12);
 
     auto* title = new QLabel(tr("Channels"), this);
     title->setWordWrap(true);
@@ -33,12 +34,12 @@ ChannelListScreen::ChannelListScreen(AACAccessibilityManager* aac, QWidget* pare
     m_accountBtn = new AACKeyButton(tr("Switch account"), m_aac, this);
     m_accountBtn->setAccessibleDescription(tr("Uses another of your logins on this server."));
     connect(m_accountBtn, &AACKeyButton::keyActivated, this, &ChannelListScreen::switchAccountRequested);
-    area->addRow({m_refreshBtn, m_accountBtn});
+    area->addRow({m_refreshBtn, m_accountBtn}, -1, 130);
     // Back is last on every screen
     auto* moreBtn = makeMoreKey();
     auto* menuBtn = AACMenuScreen::menuKey(this, m_aac);
     auto* backBtn = new AACKeyButton(tr("Back"), m_aac, this);
-    area->addRow({moreBtn, menuBtn, backBtn});
+    area->addRow({moreBtn, menuBtn, backBtn}, -1, AACPagedArea::LongestWord);
     column->addStretch();
 
     connect(backBtn, &AACKeyButton::keyActivated, this, [this]() {

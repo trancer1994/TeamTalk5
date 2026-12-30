@@ -31,6 +31,8 @@ public:
 
     // Keys that go below each other when the display is too narrow. See AACPagedArea.
     QList<QBoxLayout*> keyRows() const { return m_keyRows; }
+    // Who and when, beside the message where there is room
+    QBoxLayout* messageRow() const { return m_messageRow; }
 
 signals:
     void requestReplay(const AACMessageHistoryEvent& ev);
@@ -51,4 +53,5 @@ private:
     AACKeyButton* m_deleteBtn = nullptr;
 
     QList<QBoxLayout*> m_keyRows;
+    QBoxLayout* m_messageRow = nullptr;
 };
