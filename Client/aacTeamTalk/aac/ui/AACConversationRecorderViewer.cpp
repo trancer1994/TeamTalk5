@@ -113,6 +113,13 @@ AACKeyButton* AACConversationRecorderViewer::tool(const QString& text, const std
     return key;
 }
 
+static QString eventsFound(qsizetype count)
+{
+    return count == 0 ? AACConversationRecorderViewer::tr("No events found")
+         : count == 1 ? AACConversationRecorderViewer::tr("1 event found")
+                      : AACConversationRecorderViewer::tr("%1 events found").arg(count);
+}
+
 void AACConversationRecorderViewer::buildTools()
 {
     // --- Search and filters ---
@@ -122,7 +129,7 @@ void AACConversationRecorderViewer::buildTools()
     const auto search = [this]() {
         const QList<int> found = m_recorder->searchText(m_search->text());
         showEvents(found);
-        tell(tr("%n event(s) found", nullptr, int(found.size())));
+        tell(eventsFound(found.size()));
     };
     connect(m_search, &AACTextField::enterPressed, this, search);
     m_area->column()->addWidget(m_search);
@@ -131,7 +138,7 @@ void AACConversationRecorderViewer::buildTools()
 
     const auto show = [this](const QList<int>& found) {
         showEvents(found);
-        tell(tr("%n event(s) found", nullptr, int(found.size())));
+        tell(eventsFound(found.size()));
     };
     m_showAll = tool(tr("Show all events"), [this]() {
         showAllEvents();
@@ -230,9 +237,13 @@ void AACConversationRecorderViewer::buildTools()
 static QString inWords(qint64 seconds)
 {
     const qint64 minutes = seconds / 60;
-    const QString rest = AACConversationRecorderViewer::tr("%n second(s)", nullptr, int(seconds % 60));
-    return minutes == 0 ? rest
-        : AACConversationRecorderViewer::tr("%n minute(s)", nullptr, int(minutes)) + QLatin1Char(' ') + rest;
+    const qint64 left = seconds % 60;
+    const QString rest = left == 1 ? AACConversationRecorderViewer::tr("1 second")
+                                   : AACConversationRecorderViewer::tr("%1 seconds").arg(left);
+    if (minutes == 0)
+        return rest;
+    return (minutes == 1 ? AACConversationRecorderViewer::tr("1 minute")
+                         : AACConversationRecorderViewer::tr("%1 minutes").arg(minutes)) + QLatin1Char(' ') + rest;
 }
 
 void AACConversationRecorderViewer::showStatus()
