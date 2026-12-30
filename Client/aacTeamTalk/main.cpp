@@ -65,7 +65,7 @@ int main(int argc, char* argv[])
     const QString link = AACLinkReceiver::linkIn(givenArguments(argc, argv));
 
     std::vector<char*> args(argv, argv + argc);
-    // A link comes from a web page or a message. Whatever else is in it must never reach Qt,
+    // A link comes from a web page or a message, and a .tt file is opened in the same way. Whatever else is in it must never reach Qt,
     // which has options that load files.
     if (!link.isEmpty())
         args.resize(1);

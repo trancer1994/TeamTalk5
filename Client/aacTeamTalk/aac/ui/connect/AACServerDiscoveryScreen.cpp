@@ -19,10 +19,10 @@ static QString placeOf(const UnifiedServerEntry& server)
     return server.host.toLower() + QLatin1Char(':') + server.port;
 }
 
-// One server can be there once for each username
+// One server can be there once for each username, and in a file for each channel too
 static QString keyOf(const UnifiedServerEntry& server)
 {
-    return placeOf(server) + QLatin1Char(' ') + server.username;
+    return placeOf(server) + QLatin1Char(' ') + server.username + QLatin1Char('\n') + server.channel.path;
 }
 
 static QString nameOf(const UnifiedServerEntry& server)
@@ -80,7 +80,8 @@ AACServerDiscoveryScreen::AACServerDiscoveryScreen(AACAccessibilityManager* aac,
 
     m_removeBtn = new AACKeyButton(tr("Remove a server"), aac, this);
     m_putBackBtn = new AACKeyButton(tr("Put it back"), aac, this);
-    m_area->addRow({m_removeBtn, m_putBackBtn});
+    m_shareBtn = new AACKeyButton(tr("Share a server"), aac, this);
+    m_area->addRow({m_removeBtn, m_shareBtn, m_putBackBtn});
 
     m_againBtn = new AACKeyButton(tr("Look again"), aac, this);
     m_manualBtn = new AACKeyButton(tr("Connect manually"), aac, this);
@@ -106,6 +107,8 @@ AACServerDiscoveryScreen::AACServerDiscoveryScreen(AACAccessibilityManager* aac,
             this, [this]() { emit deepLinkRequested(); });
     connect(m_removeBtn, &AACKeyButton::keyActivated,
             this, [this]() { setRemoving(true); });
+    connect(m_shareBtn, &AACKeyButton::keyActivated,
+            this, [this]() { setSharing(true); });
     connect(m_putBackBtn, &AACKeyButton::keyActivated,
             this, &AACServerDiscoveryScreen::putServerBack);
     connect(m_againBtn, &AACKeyButton::keyActivated, this, [this]() {
@@ -138,7 +141,7 @@ QString AACServerDiscoveryScreen::shortHelp() const
 {
     if (!m_showingList)
         return QString();
-    return m_removing ? contextualHelp()
+    return m_removing || m_sharing ? contextualHelp()
                       : tr("Choose a server. Use Up and Down to move through the list.");
 }
 
@@ -148,24 +151,38 @@ QString AACServerDiscoveryScreen::contextualHelp() const
         return tr("Choose the server to remove. You can put it back afterwards. "
                   "Press Escape to keep them all.");
 
+    if (m_showingList && m_sharing)
+        return tr("Choose the server to share. You can then copy a link to it. "
+                  "Press Escape to go back to the list.");
+
+    const QString share = m_shareBtn->isVisibleTo(this)
+        ? tr("Share a server lets you choose one to copy a link to. ") : QString();
+    if (m_showingList && m_list == ServerListKind::File)
+        return tr("These are the servers in the file you opened. Choose one to connect to. "
+                  "Use Up and Down to move through the list. "
+                  "%1"
+                  "Press Escape to go back.").arg(share);
+
     if (m_showingList && m_removeBtn->isVisibleTo(this))
         return tr("Choose a server. "
                   "Use Up and Down to move through the list. "
                   "Remove a server lets you choose one to take out of the list. "
+                  "%1"
                   "Look again gets a new list. "
                   "Press Escape to go back. "
                   "Press F1 for AAC Settings. "
                   "Press F2 for Speech Settings. "
-                  "Press F3 for App Settings.");
+                  "Press F3 for App Settings.").arg(share);
 
     if (m_showingList)
         return tr("Choose a server. "
                   "Use Up and Down to move through the list. "
+                  "%1"
                   "Look again gets a new list. "
                   "Press Escape to go back. "
                   "Press F1 for AAC Settings. "
                   "Press F2 for Speech Settings. "
-                  "Press F3 for App Settings.");
+                  "Press F3 for App Settings.").arg(share);
 
     return tr("Server discovery. ")
         + (m_reconnectBtn->isVisibleTo(this)
@@ -189,7 +206,8 @@ void AACServerDiscoveryScreen::showList(bool list)
 {
     m_showingList = list;
     if (!list) {
-        const bool names = std::exchange(m_removing, false);
+        const bool names = m_removing || m_sharing;
+        m_removing = m_sharing = false;
         m_removed = UnifiedServerEntry();
         if (names)
             showServers();
@@ -217,14 +235,18 @@ void AACServerDiscoveryScreen::showEvent(QShowEvent* event)
 
 void AACServerDiscoveryScreen::showListKeys()
 {
-    m_removeBtn->setVisible(m_showingList && !m_removing && m_list == ServerListKind::Recent
+    const bool choosing = m_removing || m_sharing;
+    m_shareBtn->setVisible(m_showingList && !choosing && !m_servers.isEmpty());
+    m_removeBtn->setVisible(m_showingList && !choosing && m_list == ServerListKind::Recent
                             && !m_servers.isEmpty());
-    m_putBackBtn->setVisible(m_showingList && !m_removing && !m_removed.host.isEmpty());
+    m_putBackBtn->setVisible(m_showingList && !choosing && !m_removed.host.isEmpty());
     if (!m_removed.host.isEmpty())
         m_putBackBtn->setText(tr("Put %1 back").arg(labelOf(m_removed)));
-    m_againBtn->setVisible(m_showingList && !m_removing);
-    m_manualBtn->setVisible(!m_removing);
+    m_againBtn->setVisible(m_showingList && !choosing && m_list != ServerListKind::File);
+    m_manualBtn->setVisible(!choosing);
     m_heading->setText(m_removing ? tr("Choose a server to remove")
+                     : m_sharing ? tr("Choose a server to share")
+                     : m_list == ServerListKind::File ? tr("Servers in this file")
                      : m_list == ServerListKind::Lan ? tr("Servers on your network")
                      : m_list == ServerListKind::Public ? tr("Public servers")
                      : tr("Recent servers"));
@@ -237,6 +259,27 @@ void AACServerDiscoveryScreen::openList(ServerListKind kind)
     m_openedDirectly = true;
 }
 
+void AACServerDiscoveryScreen::showFile(const QVector<UnifiedServerEntry>& servers)
+{
+    showList(false); // nothing is left of an old list
+    m_openedDirectly = false;
+    m_list = ServerListKind::File;
+    m_servers = servers;
+    m_lastChosen.clear();
+    m_lastUpdated = QDateTime();
+    m_answerTimer.stop();
+    m_waiting = false;
+    m_noAnswer = false;
+    showServers();
+    showStatus();
+    showList(true);
+    if (m_aac)
+        m_aac->focusManager()->controlsChanged();
+    if (!m_serverKeys.isEmpty())
+        focusOn(m_serverKeys.first());
+    tell(tr("%1 in this file. Choose one to connect to.").arg(statusText()));
+}
+
 void AACServerDiscoveryScreen::showMethods()
 {
     m_openedDirectly = false;
@@ -245,7 +288,7 @@ void AACServerDiscoveryScreen::showMethods()
     const bool here = isVisible();
     showList(false);
     if (here)
-        focusOn(m_list == ServerListKind::Lan ? m_lanBtn
+        focusOn(m_list == ServerListKind::Lan || m_list == ServerListKind::File ? m_lanBtn
               : m_list == ServerListKind::Public ? m_publicBtn : m_recentBtn);
     else if (m_aac)
         m_aac->focusManager()->forgetScreen(this);
@@ -285,6 +328,7 @@ void AACServerDiscoveryScreen::requestServers(ServerListKind kind)
     case ServerListKind::Lan:    emit lanRequested(); break;
     case ServerListKind::Public: emit publicServersRequested(); break;
     case ServerListKind::Recent: emit recentServersRequested(); break;
+    case ServerListKind::File:   break; // showFile() has them all
     }
     if (m_waiting) // some answers are here at once
         tell(statusText());
@@ -309,6 +353,8 @@ void AACServerDiscoveryScreen::setServerList(const QVector<UnifiedServerEntry>& 
     const bool firstOnes = m_servers.isEmpty() && now == m_againBtn;
 
     m_servers = servers;
+    if (m_servers.isEmpty())
+        m_sharing = false; // there is nothing left to choose
     showServers();
     showStatus();
     m_serverList->setVisible(m_showingList && !m_servers.isEmpty());
@@ -345,11 +391,14 @@ QString AACServerDiscoveryScreen::labelOf(const UnifiedServerEntry& server) cons
 {
     bool sameName = false;
     bool sameServer = false;
+    bool sameLogin = false;
     const auto compare = [&](const UnifiedServerEntry& other) {
         if (placeOf(other) != placeOf(server))
             sameName = sameName || nameOf(other) == nameOf(server);
+        else if (other.username != server.username)
+            sameServer = true;
         else
-            sameServer = sameServer || other.username != server.username;
+            sameLogin = sameLogin || other.channel.path != server.channel.path;
     };
     for (const UnifiedServerEntry& other : m_servers)
         compare(other);
@@ -362,6 +411,9 @@ QString AACServerDiscoveryScreen::labelOf(const UnifiedServerEntry& server) cons
     if (sameServer)
         label = server.username.isEmpty() ? tr("%1, no username").arg(label)
                                           : tr("%1, username %2").arg(label, server.username);
+    if (sameLogin)
+        label = server.channel.isEmpty() ? tr("%1, no channel").arg(label)
+                                         : tr("%1, channel %2").arg(label, server.channel.path);
     return label;
 }
 
@@ -379,10 +431,16 @@ void AACServerDiscoveryScreen::showServers()
         QString name = labelOf(server);
         if (m_removing)
             name = tr("Remove %1").arg(name);
+        else if (m_sharing)
+            name = tr("Share %1").arg(name);
         auto* key = new AACKeyButton(name, m_aac, m_serverList);
         connect(key, &AACKeyButton::keyActivated, this, [this, server]() {
             if (m_removing) {
                 removeServer(server);
+                return;
+            }
+            if (m_sharing) {
+                shareServer(server);
                 return;
             }
             m_lastChosen = keyOf(server);
@@ -413,6 +471,39 @@ void AACServerDiscoveryScreen::setRemoving(bool removing)
         focusOn(m_serverKeys.first());
         tell(tr("Choose a server to remove. Back keeps them all."));
     }
+}
+
+//
+// Sharing a server
+//
+void AACServerDiscoveryScreen::setSharing(bool sharing)
+{
+    m_sharing = sharing;
+    showServers();
+    showListKeys();
+    if (m_aac)
+        m_aac->focusManager()->controlsChanged();
+    if (!sharing) {
+        focusOn(m_shareBtn);
+        tell(tr("Nothing shared"));
+    } else if (!m_serverKeys.isEmpty()) {
+        focusOn(m_serverKeys.first());
+        tell(tr("Choose a server to share. Back goes back to the list."));
+    }
+}
+
+// They come back to the list when they have finished on the next screen
+void AACServerDiscoveryScreen::shareServer(const UnifiedServerEntry& server)
+{
+    UnifiedServerEntry chosen = server;
+    chosen.name = nameOf(server);
+    m_sharing = false;
+    showServers();
+    showListKeys();
+    if (m_aac)
+        m_aac->focusManager()->controlsChanged();
+    focusOn(m_shareBtn);
+    emit shareRequested(chosen);
 }
 
 // Nobody is asked if they are sure, because it can be put back
@@ -466,6 +557,7 @@ QString AACServerDiscoveryScreen::statusText() const
         case ServerListKind::Lan:    return tr("Looking for servers");
         case ServerListKind::Public: return tr("Getting the public servers");
         case ServerListKind::Recent: return tr("Getting your recent servers");
+        case ServerListKind::File:   break;
         }
     }
     if (m_noAnswer)
@@ -507,6 +599,10 @@ bool AACServerDiscoveryScreen::goBack()
 {
     if (m_removing) {
         setRemoving(false);
+        return true;
+    }
+    if (m_sharing) {
+        setSharing(false);
         return true;
     }
     // Also if the hub opened the list, once it is not there to go back to

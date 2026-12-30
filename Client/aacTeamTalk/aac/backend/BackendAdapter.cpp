@@ -166,7 +166,7 @@ bool BackendAdapter::isLoggedInTo(const QString& host, int port, const QString& 
 {
     return isLoggedIn() && m_login.port == port
         && m_login.host.compare(host, Qt::CaseInsensitive) == 0
-        && (username.isEmpty() || m_login.username == username);
+        && m_login.username == username;
 }
 
 bool BackendAdapter::shouldReconnect() const
@@ -420,6 +420,28 @@ QString BackendAdapter::serverName() const
     if (!m_tt || !TT_GetServerProperties(m_tt, &server))
         return QString();
     return fromText(server.szServerName);
+}
+
+bool BackendAdapter::channelNeedsPassword(int channelId) const
+{
+    Channel channel = {};
+    return m_tt && TT_GetChannel(m_tt, channelId, &channel) && channel.bPassword;
+}
+
+ServerInfo BackendAdapter::currentServer() const
+{
+    ServerInfo server;
+    if (!isLoggedIn())
+        return server;
+    server.name     = serverName();
+    server.host     = m_login.host;
+    server.tcpPort  = m_login.port;
+    server.setRoute(m_login.route);
+    server.username = m_login.username;
+    server.password = m_login.password;
+    if (const int channelId = currentChannelId(); channelId > 0)
+        server.channel = channelPath(channelId);
+    return server;
 }
 
 QList<ChannelUser> BackendAdapter::channelUsers() const

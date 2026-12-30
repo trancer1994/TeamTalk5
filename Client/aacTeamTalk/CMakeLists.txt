@@ -160,6 +160,10 @@ set (AAC_SOURCES
   aac/ui/AACKeepSettingScreen.h
   aac/ui/AACLearnSwitchesScreen.cpp
   aac/ui/AACLearnSwitchesScreen.h
+  aac/ui/AACShareServerScreen.cpp
+  aac/ui/AACShareServerScreen.h
+  aac/ui/AACSwitchAccountScreen.cpp
+  aac/ui/AACSwitchAccountScreen.h
   aac/ui/AACSetupHelp.cpp
   aac/ui/AACSetupHelp.h
   aac/ui/AACSwitchActivationMethodScreen.cpp

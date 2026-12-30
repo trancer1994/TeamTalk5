@@ -31,7 +31,10 @@ ChannelListScreen::ChannelListScreen(AACAccessibilityManager* aac, QWidget* pare
     // Refresh + Back row. Back is last on every screen.
     auto* refreshBtn = new AACKeyButton(tr("Refresh"), m_aac, this);
     auto* backBtn = new AACKeyButton(tr("Back"), m_aac, this);
-    area->addRow({refreshBtn, backBtn});
+    auto* accountBtn = new AACKeyButton(tr("Switch account"), m_aac, this);
+    accountBtn->setAccessibleDescription(tr("Uses another of your logins on this server."));
+    connect(accountBtn, &AACKeyButton::keyActivated, this, &ChannelListScreen::switchAccountRequested);
+    area->addRow({refreshBtn, accountBtn, backBtn});
     column->addStretch();
 
     connect(backBtn, &AACKeyButton::keyActivated, this, [this]() {
@@ -56,6 +59,7 @@ QString ChannelListScreen::contextualHelp() const
                "Use the arrow keys to choose a channel. "
                "Press Enter to join. "
                "Press F5 to refresh. "
+               "Press Shift+F9, or choose Switch account, to use another of your logins on this server. "
                "Press Escape to go back.");
 }
 void ChannelListScreen::setChannels(const QList<ChannelInfo>& channels, bool sayHowMany)

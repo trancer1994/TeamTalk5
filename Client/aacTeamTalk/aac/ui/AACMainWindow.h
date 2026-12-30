@@ -87,7 +87,7 @@ Screen_QRScanner,
     void reconnect();
     // A tt:// link from another program. It is shown on the connect screen, and nothing happens
     // until they choose Connect, because a link can lead anywhere.
-    void openLink(const QString& link);
+    void openLink(const QString& link); // from AACLinkReceiver, so it can also be a .tt file
 
 protected:
     void closeEvent(QCloseEvent* event) override;
@@ -192,7 +192,16 @@ ConnectionHubScreen* m_connectionHubScreen = nullptr;
     void forgetLink(); // it has been used
     ScreenId screenBeforeLink() const;
     bool mustWaitWithLink() const;
+    void shareServer(const ServerInfo& server, const QString& channelName, bool channelNeedsPassword);
     void openWaitingLink();
+    // Another login on the server they are on. If it is refused, they go back to the one they had.
+    void showAccounts();
+    void switchAccount(const ServerInfo& login);
+    void goBackToAccount();
+    void forgetSwitch();
+    ServerInfo m_accountBefore;  // valid until the new login has been accepted
+    bool m_switchingAccount = false;
+    QString m_accountWords;      // which login it is now, said with what comes next
     QString m_waitingLink; // for when setup, or a screen on top, is finished
 ChannelListScreen* m_channelListScreen = nullptr;
 ChannelPasswordScreen* m_channelPasswordScreen = nullptr;

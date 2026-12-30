@@ -157,6 +157,13 @@ m_leaveButton->setDeepWell(true);
     connect(m_leaveButton, &AACKeyButton::keyActivated,
             this, [this](const QString&) { onLeaveClicked(); });
 
+    m_accountButton = new AACKeyButton(tr("Switch account"), m_aac, this);
+    m_accountButton->setAccessibleDescription(tr("Uses another of your logins on this server."));
+    connect(m_accountButton, &AACKeyButton::keyActivated, this, &InChannelScreen::switchAccountRequested);
+    m_shareButton = new AACKeyButton(tr("Share server"), m_aac, this);
+    m_shareButton->setAccessibleDescription(tr("Copies a link to this server and channel, for somebody else to open."));
+    connect(m_shareButton, &AACKeyButton::keyActivated, this, &InChannelScreen::shareRequested);
+
     // The same as F8, for people who don't use a keyboard
     const auto makeSwitch = [this](const QString& name) {
         auto* made = new AACToggle(m_aac, this);
@@ -228,7 +235,7 @@ m_rootLayout->addWidget(m_sendToPanel);
     // In the order that AACFocus goes through them
     m_area->addRow({m_microphone});
     m_area->addRow({m_volDownButton, m_volUpButton, m_setNormalButton});
-    m_area->addRow({m_historyButton, m_recording, m_leaveButton});
+    m_area->addRow({m_historyButton, m_recording, m_accountButton, m_shareButton, m_leaveButton});
 
     updateSendToButtonLabel();
     updatePresenceSummary();
@@ -363,6 +370,8 @@ QString InChannelScreen::contextualHelp() const
         "Press Shift+F11 to speak the channel name. "
         "Turn Recording on to record the conversation. Turn it off to stop and save it. "
         "Choose History to read earlier messages. "
+        "Press Shift+F9, or choose Switch account, to use another of your logins on this server. "
+        "Choose Share server to copy a link to it for somebody else. "
         "Choose Leave to leave the channel."
     ).arg(symbolGridShown() ? tr("Press F4 to write with the keyboard, or F5 with symbols.")
                             : tr("Press F4 to write with the keyboard."));
@@ -379,6 +388,8 @@ QList<QWidget*> InChannelScreen::interactiveWidgets() const
     out << m_volDownButton << m_volUpButton << m_setNormalButton;
     out << m_historyButton;
     out << m_recording;
+    out << m_accountButton;
+    out << m_shareButton;
     out << m_leaveButton;
     return out;
 }

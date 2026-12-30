@@ -1,6 +1,9 @@
 #pragma once
 #include "AACScreenBase.h"
+#include "aac/models/serverinfo.h"
 #include "aac/models/serverroute.h"
+
+#include <functional>
 
 struct ConnectDetails {
     QString host;
@@ -9,6 +12,7 @@ struct ConnectDetails {
     QString password;
     ServerRoute route;
     ServerChannel channel; // from a link or code
+    bool stay = false;     // they chose to stay with the login they are using on it now
 };
 
 enum class ConnectMode {
@@ -57,6 +61,16 @@ public:
                               const ServerRoute& route = ServerRoute(),
                               const ServerChannel& channel = ServerChannel(),
                               bool withoutLogin = false);
+    // The person's own logins for a server, the last one used first. If they are on that server,
+    // the login they are using is the first, and usingFirst is true.
+    struct SavedLogins {
+        QList<ServerInfo> logins;
+        bool usingFirst = false;
+    };
+    using LoginFinder = std::function<SavedLogins(const QString& host, int port)>;
+    void setLoginFinder(const LoginFinder& finder) { m_findLogins = finder; }
+    // The last server and its login, without saying anything
+    void showLastServer();
     // The channel they are in now, which connecting takes them out of. Empty if there is none.
     void setCurrentChannel(const QString& name);
     // Once they are on the server. The password of the channel is not kept either.
@@ -109,6 +123,16 @@ private:
     QString channelName() const; // empty if no channel is joined
     void showChannel();
     void showLogin(bool show);
+    // Which login to use, when the server did not come with one. With more than one saved,
+    // nothing is filled in until they choose, so nobody uses the wrong account by accident.
+    void findLogins(const QString& host, int port);
+    void showLogins();
+    void chooseLogin(int index);
+    void changeLogin();
+    void showLeaving();
+    bool isChoosing() const { return !m_logins.isEmpty() && m_login < 0; }
+    bool isStaying() const;
+    QString loginName() const; // "your admin login"
     void go();
     void focusOn(QWidget* control);
     void speak(const QString& text);
@@ -127,6 +151,12 @@ private:
     QString m_routeHost;
     QString m_routePort;
 
+    LoginFinder m_findLogins;
+    QList<ServerInfo> m_logins; // the choices. Empty if there is nothing to choose.
+    int m_login = -1;           // the one that is filled in
+    bool m_usingFirst = false;  // they are on the server with the first one
+    ServerRoute m_foundRoute;   // what the list or link said about the server
+
     AACPagedArea* m_area = nullptr;
     QLabel* m_heading = nullptr;
     QLabel* m_channelLabel = nullptr; // the channel that comes after connecting
@@ -137,6 +167,10 @@ private:
     QWidget* m_linkPart = nullptr;
     QWidget* m_hostPart = nullptr;
     QWidget* m_portPart = nullptr;
+    QWidget* m_loginChoices = nullptr;
+    QLabel* m_loginLabel = nullptr;
+    QList<AACKeyButton*> m_loginKeys;
+    AACKeyButton* m_changeLoginBtn = nullptr;
     QWidget* m_userPart = nullptr;
     QWidget* m_passPart = nullptr;
     AACTextField* m_codeEdit = nullptr;

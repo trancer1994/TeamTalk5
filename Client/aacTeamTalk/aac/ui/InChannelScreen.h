@@ -56,6 +56,8 @@ public:
 
 signals:
     void leaveChannelRequested();
+    void switchAccountRequested();
+    void shareRequested();
     // Without a name, to the channel
     void writeRequested(int userId, const QString& username);
     void transmitToggled(bool enabled);
@@ -120,6 +122,8 @@ QWidget* m_sendToPanel = nullptr;
     struct SendToUser { int id; AACKeyButton* button; };
     QList<SendToUser> m_sendToUsers;
     AACKeyButton* m_closeSendToPanelButton = nullptr;
+    AACKeyButton* m_accountButton = nullptr;
+    AACKeyButton* m_shareButton = nullptr;
     AACKeyButton* m_leaveButton = nullptr;
     AACToggle* m_microphone = nullptr;
     AACKeyButton* m_volDownButton = nullptr;

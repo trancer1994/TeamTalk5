@@ -347,33 +347,23 @@ ServerInfo ServerService::parseDeepLink(const QString& urlStr) const
     return info;
 }
 
-QString ServerService::toDeepLink(const ServerInfo& info) const
+QString ServerService::toDeepLink(const ServerInfo& info)
 {
-    QUrl url;
-    url.setScheme(QStringLiteral("teamtalk"));
-    url.setHost(QStringLiteral("join"));
-
-    QUrlQuery q;
-    q.addQueryItem("host", info.host);
-    q.addQueryItem("tcp", QString::number(info.tcpPort));
-    q.addQueryItem("udp", QString::number(info.udpPort));
-    if (!info.username.isEmpty())
-        q.addQueryItem("user", info.username);
-    if (!info.password.isEmpty())
-        q.addQueryItem("pass", info.password);
-    if (!info.nickname.isEmpty())
-        q.addQueryItem("nick", info.nickname);
-    if (!info.statusMessage.isEmpty())
-        q.addQueryItem("status", info.statusMessage);
-    if (!info.channel.isEmpty())
-        q.addQueryItem("chan", info.channel);
-    if (!info.channelPassword.isEmpty())
-        q.addQueryItem("chanpass", info.channelPassword);
+    // Not with QUrl, because the address can be a name that is not allowed in one
+    QString link = QStringLiteral("tt://%1?tcpport=%2&udpport=%3")
+        .arg(info.host).arg(info.tcpPort).arg(info.udpPort);
+    const auto add = [&link](const char* name, const QString& value) {
+        if (!value.isEmpty())
+            link += QLatin1Char('&') + QLatin1String(name) + QLatin1Char('=')
+                + QString::fromLatin1(QUrl::toPercentEncoding(value));
+    };
     if (info.encrypted)
-        q.addQueryItem("enc", "1");
-
-    url.setQuery(q);
-    return url.toString(QUrl::FullyEncoded);
+        add("encrypted", QStringLiteral("true"));
+    add("username", info.username);
+    if (!info.username.isEmpty())
+        add("password", info.password);
+    add("channel", info.channel);
+    return link;
 }
 
 ServerInfo ServerService::resolveQRPayload(const QString& payload)
@@ -395,26 +385,30 @@ bool ServerService::looksLikeJoinCode(const QString& payload)
     return pattern.match(payload.trimmed()).hasMatch();
 }
 
-QList<ServerInfo> ServerService::importTTFile(const QString& path)
+QList<ServerInfo> ServerService::importTTFile(const QString& path, QString& problem)
 {
     QList<ServerInfo> result;
 
     QFile ttfile(QDir::fromNativeSeparators(path));
-    if (!ttfile.open(QFile::ReadOnly))
+    if (!ttfile.open(QFile::ReadOnly)) {
+        problem = tr("That file could not be read.");
         return result;
+    }
 
-    QByteArray data = ttfile.readAll();
+    // Far bigger than any of these files, so that a wrong one cannot fill the memory
+    static constexpr qint64 BiggestFile = 1024 * 1024;
+    const QByteArray data = ttfile.read(BiggestFile + 1);
     QDomDocument doc;
-    if (!doc.setContent(data))
+    if (data.size() > BiggestFile || !doc.setContent(data) || doc.documentElement().tagName() != TTFileRoot) {
+        problem = tr("That is not a TeamTalk server file.");
         return result;
+    }
 
-    QDomElement rootElement = doc.documentElement();
-    if (rootElement.tagName() != TTFileRoot)
+    const QDomElement rootElement = doc.documentElement();
+    if (!versionIsAtLeast(rootElement.attribute("version"), TTFileVersion)) {
+        problem = tr("That file is for an older version of TeamTalk, and cannot be used.");
         return result;
-
-    QString version = rootElement.attribute("version");
-    if (!versionIsAtLeast(version, TTFileVersion))
-        return result;
+    }
 
     QDomElement hostElement = rootElement.firstChildElement("host");
     while (!hostElement.isNull()) {
@@ -428,6 +422,8 @@ QList<ServerInfo> ServerService::importTTFile(const QString& path)
         hostElement = hostElement.nextSiblingElement("host");
     }
 
+    if (result.isEmpty())
+        problem = tr("There is no complete server in that file.");
     return result;
 }
 
@@ -526,6 +522,15 @@ void ServerService::rememberServer(ServerInfo server)
     }
     latest.prepend(server);
     saveLatestHosts(latest);
+}
+
+QList<ServerInfo> ServerService::loginsFor(const QString& host, int tcpPort) const
+{
+    QList<ServerInfo> logins;
+    for (const ServerInfo& saved : loadLatestHosts())
+        if (isSameServer(saved, host, tcpPort))
+            logins << saved;
+    return logins;
 }
 
 void ServerService::forgetServer(const QString& host, int tcpPort, const QString& username)

@@ -4,6 +4,7 @@
 #include <QCryptographicHash>
 #include <QDesktopServices>
 #include <QDir>
+#include <QFileInfo>
 #include <QFileOpenEvent>
 #include <QLocalServer>
 #include <QLocalSocket>
@@ -39,11 +40,20 @@ AACLinkReceiver::AACLinkReceiver(QObject* parent)
 {
 }
 
+bool AACLinkReceiver::isFile(const QString& link)
+{
+    return !isLink(link) && !link.startsWith(QLatin1Char('-')) && !link.contains(QLatin1Char('\n'))
+        && link.endsWith(QLatin1String(".tt"), Qt::CaseInsensitive);
+}
+
 QString AACLinkReceiver::linkIn(const QStringList& arguments)
 {
-    for (const QString& argument : arguments.mid(1))
+    for (const QString& argument : arguments.mid(1)) {
         if (isLink(argument))
             return argument;
+        if (isFile(argument)) // the window that opens it can have another folder as its own
+            return QFileInfo(argument).absoluteFilePath();
+    }
     return QString();
 }
 
@@ -99,7 +109,7 @@ void AACLinkReceiver::receive()
             // The other one hangs up. On Windows, doing it here could throw the answer away.
             socket->write("1");
             socket->flush();
-            if (isLink(link))
+            if (isLink(link) || isFile(link))
                 emit linkOpened(link);
         };
         connect(socket, &QLocalSocket::readyRead, this, read);
@@ -113,6 +123,10 @@ bool AACLinkReceiver::eventFilter(QObject* watched, QEvent* event)
         const QUrl url = static_cast<QFileOpenEvent*>(event)->url();
         if (isLink(url.scheme() + QLatin1Char(':'))) {
             openUrl(url);
+            return true;
+        }
+        if (url.isLocalFile() && isFile(url.toLocalFile())) {
+            emit linkOpened(url.toLocalFile());
             return true;
         }
     }
@@ -139,20 +153,26 @@ void AACLinkReceiver::offerToWindows()
     };
     const QString usual = QStringLiteral("Default"); // the value of the key itself
 
-    // How to open a link
-    const QString kind = QStringLiteral("Classes\\TeamTalkAAC.Link");
-    put(kind, usual, QStringLiteral("TeamTalk link"));
-    put(kind, QStringLiteral("URL Protocol"), QString());
-    put(kind + QStringLiteral("\\DefaultIcon"), usual, QStringLiteral("\"%1\"").arg(app));
-    put(kind + QStringLiteral("\\shell\\open\\command"), usual, QStringLiteral("\"%1\" \"%2\"").arg(app, QStringLiteral("%1")));
+    // How to open a link, and a file
+    const QString linkKind = QStringLiteral("Classes\\TeamTalkAAC.Link");
+    const QString fileKind = QStringLiteral("Classes\\TeamTalkAAC.File");
+    put(linkKind, usual, QStringLiteral("TeamTalk link"));
+    put(linkKind, QStringLiteral("URL Protocol"), QString());
+    put(fileKind, usual, QStringLiteral("TeamTalk server file"));
+    for (const QString& kind : {linkKind, fileKind}) {
+        put(kind + QStringLiteral("\\DefaultIcon"), usual, QStringLiteral("\"%1\"").arg(app));
+        put(kind + QStringLiteral("\\shell\\open\\command"), usual,
+            QStringLiteral("\"%1\" \"%2\"").arg(app, QStringLiteral("%1")));
+    }
 
-    // What the list of apps in Windows Settings says. The tt key itself is left alone, because
-    // that is the one the other TeamTalk uses.
+    // What the list of apps in Windows Settings says. The tt and .tt keys themselves are left
+    // alone, because those are the ones the other TeamTalk uses.
     const QString about = QStringLiteral("TeamTalkAAC\\Capabilities");
     put(about, QStringLiteral("ApplicationName"), QStringLiteral("TeamTalk AAC"));
     put(about, QStringLiteral("ApplicationDescription"),
         tr("TeamTalk for everybody, with or without speech"));
     put(about + QStringLiteral("\\URLAssociations"), QStringLiteral("tt"), QStringLiteral("TeamTalkAAC.Link"));
+    put(about + QStringLiteral("\\FileAssociations"), QStringLiteral(".tt"), QStringLiteral("TeamTalkAAC.File"));
     put(QStringLiteral("RegisteredApplications"), QStringLiteral("TeamTalk AAC"),
         QStringLiteral("Software\\TeamTalkAAC\\Capabilities"));
 

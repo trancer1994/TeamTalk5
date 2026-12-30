@@ -23,7 +23,9 @@ public:
     // Links. tt://address?tcpport=... is what the other TeamTalk apps make, and
     // teamtalk://join?host=... works too.
     ServerInfo parseDeepLink(const QString& url) const;
-    QString   toDeepLink(const ServerInfo& info) const;
+    // A tt:// link, which every TeamTalk app can open. The login goes in it if there is one.
+    // A channel password never does.
+    static QString toDeepLink(const ServerInfo& info);
 
     // QR payloads (we treat them as either join code or deep link)
     ServerInfo resolveQRPayload(const QString& payload);
@@ -32,7 +34,8 @@ public:
     static bool looksLikeJoinCode(const QString& payload);
 
     // .tt import/export
-    QList<ServerInfo> importTTFile(const QString& path);
+    // Empty if there is no server in it, and then problem says why
+    QList<ServerInfo> importTTFile(const QString& path, QString& problem);
     bool exportTTFileSingle(const QString& path, const QList<ServerInfo>& servers);
     bool exportTTFileMultiple(const QString& dir, const QList<ServerInfo>& servers);
 
@@ -46,6 +49,8 @@ public:
     // Puts a server that has just let the person in at the top of the latest ones. Each username
     // has a place of its own, so a login from a link never takes the place of theirs.
     void rememberServer(ServerInfo server);
+    // Every login that is saved for a server, the last one used first
+    QList<ServerInfo> loginsFor(const QString& host, int tcpPort) const;
     // Takes a server and its login out of the latest ones
     void forgetServer(const QString& host, int tcpPort, const QString& username);
     // Puts back the last one that was taken out, where it was

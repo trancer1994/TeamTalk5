@@ -21,6 +21,7 @@ signals:
     void channelChosen(const QString& id);
     void backRequested();
     void refreshRequested();
+    void switchAccountRequested();
 
 private:
     QList<ChannelInfo> m_channels;

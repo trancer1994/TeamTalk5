@@ -23,13 +23,15 @@ struct UnifiedServerEntry {
     QString password;
     ServerRoute route;
     bool withoutLogin = false; // it let them in without a username
+    ServerChannel channel;     // only from a file that names one
 };
 
 // Which list is asked for, and which one an answer belongs to
 enum class ServerListKind {
     Lan,
     Public,
-    Recent
+    Recent,
+    File // a .tt file with more than one server in it
 };
 
 // The home of every way of finding a server. First the ways are here to choose from. The
@@ -50,6 +52,8 @@ public:
     bool goBack() override;
     // Opens a list for somebody who has already chosen it on another screen. Back returns there.
     void openList(ServerListKind kind);
+    // The servers in a file that has been opened
+    void showFile(const QVector<UnifiedServerEntry>& servers);
     // The ways of finding a server, instead of a list
     void showMethods();
     // Call this after coming back from ConnectScreen. AACFocus goes to the server they chose.
@@ -74,6 +78,7 @@ signals:
     // This screen has already changed its own list.
     void serverRemoved(const UnifiedServerEntry& server);
     void serverPutBack();
+    void shareRequested(const UnifiedServerEntry& server);
     void manualConnectRequested();
     void joinCodeRequested();
     void qrScanRequested();
@@ -94,6 +99,9 @@ private:
     // Recent servers only. Choosing one then removes it, and Back keeps them all.
     void setRemoving(bool removing);
     void removeServer(const UnifiedServerEntry& server);
+    // Choosing one then shares it, and Back goes back to the list
+    void setSharing(bool sharing);
+    void shareServer(const UnifiedServerEntry& server);
     QString labelOf(const UnifiedServerEntry& server) const;
     void putServerBack();
     QString statusText() const;
@@ -113,6 +121,7 @@ private:
     bool m_noAnswer = false;
     QTimer m_answerTimer;
     bool m_removing = false;
+    bool m_sharing = false;
     UnifiedServerEntry m_removed; // the last one, until they leave the list
     int m_removedFrom = 0;
 
@@ -133,6 +142,7 @@ private:
     QWidget* m_serverList = nullptr;
     AACKeyButton* m_removeBtn = nullptr;
     AACKeyButton* m_putBackBtn = nullptr;
+    AACKeyButton* m_shareBtn = nullptr;
     AACKeyButton* m_againBtn = nullptr;
 
     AACKeyButton* m_manualBtn = nullptr; // with the ways, and with a list

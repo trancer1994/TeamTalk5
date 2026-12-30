@@ -6,6 +6,9 @@
 #include "AACSetupHelp.h"
 #include "AACElementRegistry.h"
 #include "AACLearnSwitchesScreen.h"
+#include "AACShareServerScreen.h"
+#include "AACSwitchAccountScreen.h"
+#include "aac/services/AACLinkReceiver.h"
 #include "AACSwitchActivationMethodScreen.h"
 #include "ConnectionHubScreen.h"
 #include "AACServerDiscoveryScreen.h"
@@ -850,8 +853,21 @@ connect(m_AACServerDiscoveryScreen, &AACServerDiscoveryScreen::serverChosen,
     m_ConnectScreen->setErrorMessage(QString());
     showScreen(Screen_Connect);
     m_ConnectScreen->configureForMetadata(server.name, server.host, server.port, server.accountBased,
-                                          server.username, server.password, server.route, ServerChannel(),
+                                          server.username, server.password, server.route, server.channel,
                                           server.withoutLogin);
+});
+
+connect(m_AACServerDiscoveryScreen, &AACServerDiscoveryScreen::shareRequested,
+        this, [this](const UnifiedServerEntry& entry) {
+    ServerInfo server;
+    server.name     = entry.name;
+    server.host     = entry.host;
+    server.tcpPort  = entry.port.toInt();
+    server.setRoute(entry.route);
+    server.username = entry.username;
+    server.password = entry.password;
+    server.channel  = entry.channel.path;
+    shareServer(server, server.channel, !entry.channel.password.isEmpty());
 });
 
 connect(m_AACServerDiscoveryScreen, &AACServerDiscoveryScreen::manualConnectRequested,
@@ -908,7 +924,21 @@ connect(m_stateMachine, &StateMachine::reconnectStopped,
 // The backend has said why
 connect(m_stateMachine, &StateMachine::rejoinFailed,
         this, [this]() {
+    m_accountWords.clear(); // the title still shows it, and what went wrong is being said
     showScreen(m_backend->currentChannelId() > 0 ? Screen_InChannel : Screen_ChannelList);
+});
+
+m_ConnectScreen->setLoginFinder([this](const QString& host, int port) {
+    ConnectScreen::SavedLogins saved;
+    if (m_serverService)
+        saved.logins = m_serverService->loginsFor(host, port);
+    const ServerInfo now = m_backend->currentServer();
+    if (now.isValid() && m_backend->isLoggedInTo(host, port, now.username)) {
+        saved.logins.removeIf([&now](const ServerInfo& login) { return login.username == now.username; });
+        saved.logins.prepend(now);
+        saved.usingFirst = true;
+    }
+    return saved;
 });
 
 connect(m_ConnectScreen, &ConnectScreen::connectRequested,
@@ -1067,7 +1097,11 @@ if (m_aac->speechEngine() && m_aac->saysNotices())
                                                     "It should start with tt://"));
                 return;
             }
-            connectTo({s.host, static_cast<quint16>(s.tcpPort), s.username, s.password, s.route(), s.channelToJoin()});
+            // As for a link from another program, they see the server and the login first,
+            // and can put in a username. Nothing connects until they choose Connect.
+            m_ConnectScreen->setErrorMessage(QString());
+            m_ConnectScreen->configureForMetadata(s.name, s.host, QString::number(s.tcpPort), false,
+                                                  s.username, s.password, s.route(), s.channelToJoin());
         });
     }
 
@@ -1164,7 +1198,20 @@ connect(m_backend, &BackendAdapter::connectionStateChanged,
         }
 
         // If the connection had been lost, the backend asks for the earcon
-    if (m_aac->speechEngine() && m_aac->saysNotices())
+    if (m_switchingAccount) {
+        const QString name = m_backend->currentServer().username;
+        const QString now = name.isEmpty() ? tr("You are now using no username.")
+                                           : tr("You are now using %1.").arg(name);
+        const bool refused = !m_accountBefore.isValid(); // they are back with the one they had
+        m_accountWords = refused ? tr("%1 %2").arg(m_accountWords, now) : now;
+        m_accountBefore = ServerInfo();
+        m_switchingAccount = false;
+        m_titleBar->showNotice(refused ? QStringLiteral("!") : QStringLiteral("✓"), m_accountWords,
+                               refused ? tr("Account not switched") : tr("Account switched"), true);
+        // Otherwise it is said with the channel, because a second message would cut off the first
+        if (!m_stateMachine->isGoingBack())
+            m_aacMainScreen->tell(std::exchange(m_accountWords, QString()), true);
+    } else if (m_aac->speechEngine() && m_aac->saysNotices())
         m_aac->speechEngine()->speakNotification(tr("Connected"), SpeechPriority::System);
 
 m_ConnectScreen->setErrorMessage(QString());
@@ -1179,6 +1226,16 @@ m_ConnectScreen->setErrorMessage(QString());
     {
         if (m_stateMachine->isReconnecting())
             break; // it tries again by itself
+        if (m_switchingAccount && m_accountBefore.isValid()) {
+            m_accountWords = m_lastProblem.message;
+            // Not straight away, because some servers want a moment between two logins
+            QTimer::singleShot(1000, this, &AACMainWindow::goBackToAccount);
+            break;
+        }
+        if (m_switchingAccount) { // nor the one they had
+            forgetSwitch();
+            m_ConnectScreen->showLastServer();
+        }
         // While it reconnected by itself, the reason was not said each time
         m_ConnectScreen->setErrorMessage(m_lastProblem.message, m_lastProblem.said);
         showScreen(Screen_Connect);
@@ -1215,6 +1272,9 @@ m_ConnectScreen->setErrorMessage(QString());
             showScreen(Screen_Connect);
         });
 
+        connect(m_channelListScreen, &ChannelListScreen::switchAccountRequested,
+                this, &AACMainWindow::showAccounts);
+
         connect(m_channelListScreen, &ChannelListScreen::refreshRequested,
                 this, [this]() {
             m_backend->refreshChannels();
@@ -1244,7 +1304,8 @@ m_ConnectScreen->setErrorMessage(QString());
         m_channelPasswordScreen->setChannel(id);
         m_aac->focusManager()->forgetScreen(m_channelPasswordScreen);
 m_aac->speechEngine()->speakNotification(
-    tr("%1 needs a password").arg(m_backend->channelName(id.toInt())),
+    (std::exchange(m_accountWords, QString()) + QLatin1Char(' ')
+        + tr("%1 needs a password").arg(m_backend->channelName(id.toInt()))).trimmed(),
     SpeechPriority::System
 );
         showScreen(Screen_ChannelPassword);
@@ -1266,8 +1327,11 @@ connect(m_backend, &BackendAdapter::channelJoined,
     if (m_earcons && !modes.fatigueMode)
         m_earcons->channelJoin();
 
-    if (m_aac->speechEngine() && m_aac->saysNotices()) {
+    const QString account = std::exchange(m_accountWords, QString());
+    if (m_aac->speechEngine() && (m_aac->saysNotices() || !account.isEmpty())) {
         QString joined = tr("Joined %1. %2").arg(name, m_inChannelScreen->whoIsHere());
+        if (!account.isEmpty())
+            joined = tr("%1 %2").arg(account, joined);
         // TeamTalk leaves the microphone on between channels, so people can hear you already
         if (m_backend->transmitEnabled())
             joined = tr("%1 Transmit on").arg(joined);
@@ -1307,6 +1371,16 @@ connect(m_backend, &BackendAdapter::channelUsersChanged,
             this, [this](bool on) { on ? startRecording() : stopRecording(); });
     connect(m_aac->recorder(), &AACConversationRecorder::recordingChanged,
             this, [this]() { m_inChannelScreen->setRecording(m_aac->recorder()->isRecording()); });
+
+    connect(m_inChannelScreen, &InChannelScreen::switchAccountRequested, this, &AACMainWindow::showAccounts);
+    connect(m_inChannelScreen, &InChannelScreen::shareRequested, this, [this] {
+        const ServerInfo server = m_backend->currentServer();
+        const int channelId = m_backend->currentChannelId();
+        if (server.isValid())
+            shareServer(server, m_backend->channelName(channelId), m_backend->channelNeedsPassword(channelId));
+        else
+            m_aacMainScreen->tell(tr("You are not connected to a server."), true);
+    });
 
     connect(m_inChannelScreen, &InChannelScreen::leaveChannelRequested,
             this, [this] {
@@ -1743,6 +1817,7 @@ void AACMainWindow::reconnect()
 {
     if (m_stateMachine->reconnectNow())
         return;
+    forgetSwitch();
     if (m_stack->currentWidget() != m_ConnectScreen)
         showScreen(Screen_Connect);
     if (m_ConnectScreen->configureForReconnect())
@@ -1760,9 +1835,19 @@ void AACMainWindow::connectTo(const ConnectDetails& info)
         return;
     }
     m_ConnectScreen->setErrorMessage(QString());
+    forgetSwitch();
 
     // On that server already, so only the channel changes
-    if (!info.channel.isEmpty() && m_backend->isLoggedInTo(info.host, info.port, info.username)) {
+    const bool here = m_backend->isLoggedInTo(info.host, info.port, info.username);
+    if (here && info.stay && info.channel.isEmpty()) {
+        const bool inChannel = m_backend->currentChannelId() > 0;
+        forgetLink();
+        showScreen(inChannel ? Screen_InChannel : Screen_ChannelList);
+        m_aacMainScreen->tell(inChannel ? tr("You are still in your channel.")
+                                        : tr("You are still on this server."), true);
+        return;
+    }
+    if (here && !info.channel.isEmpty()) {
         const int now = m_backend->currentChannelId();
         if (now > 0 && now == m_backend->channelIdFromPath(info.channel.path)) {
             forgetLink();
@@ -1805,10 +1890,96 @@ void AACMainWindow::openLink(const QString& link)
     }
     // Somebody who is still choosing how to use the app could not use the connect screen yet,
     // and nobody is taken away from what they are saving
-    const QString words = m_onTop.isEmpty() ? tr("The link opens when setup is finished.")
-                                            : tr("The link opens when you have finished here.");
-    m_titleBar->showNotice(QStringLiteral("✓"), words, tr("Link opens later"), true);
+    const bool file = AACLinkReceiver::isFile(link);
+    const QString words = m_onTop.isEmpty()
+        ? (file ? tr("The file opens when setup is finished.") : tr("The link opens when setup is finished."))
+        : (file ? tr("The file opens when you have finished here.") : tr("The link opens when you have finished here."));
+    m_titleBar->showNotice(QStringLiteral("✓"), words, file ? tr("File opens later") : tr("Link opens later"), true);
     m_aacMainScreen->tell(words, true);
+}
+
+//
+// SWITCHING TO ANOTHER ACCOUNT ON THE SAME SERVER
+//
+
+void AACMainWindow::showAccounts()
+{
+    if (m_switchingAccount)
+        return; // it is on its way
+    const ServerInfo now = m_backend->currentServer();
+    if (!now.isValid()) {
+        m_aacMainScreen->tell(tr("You are not connected to a server."), true);
+        return;
+    }
+    // Leaving the server would end it
+    if (m_aac->recorder()->isRecording()) {
+        m_aacMainScreen->tell(tr("Turn Recording off first, so that you can save it."), true);
+        return;
+    }
+
+    QList<ServerInfo> others = m_serverService ? m_serverService->loginsFor(now.host, now.tcpPort)
+                                               : QList<ServerInfo>();
+    others.removeIf([&now](const ServerInfo& login) { return login.username == now.username; });
+    auto* screen = new AACSwitchAccountScreen(now, others, m_aac, this);
+    connect(screen, &AACSwitchAccountScreen::loginChosen, this, [this, screen](const ServerInfo& login) {
+        const ServerInfo chosen = login; // the screen has the other one
+        screen->close();
+        switchAccount(chosen);
+    });
+    connect(screen, &AACSwitchAccountScreen::anotherLoginRequested, this, [this, screen]() {
+        screen->close();
+        const ServerInfo server = m_backend->currentServer();
+        if (!server.isValid())
+            return;
+        m_backFromConnect = screenBeforeLink();
+        m_ConnectScreen->setErrorMessage(QString());
+        showScreen(Screen_Connect);
+        // With empty boxes for the login, and back to this channel afterwards
+        m_ConnectScreen->configureForMetadata(server.name, server.host, QString::number(server.tcpPort), true,
+                                              QString(), QString(), server.route(), server.channelToJoin(), true);
+    });
+    openOnTop(screen);
+}
+
+void AACMainWindow::switchAccount(const ServerInfo& login)
+{
+    const ServerInfo now = m_backend->currentServer();
+    if (!now.isValid() || m_aac->recorder()->isRecording()) {
+        showAccounts(); // says why
+        return;
+    }
+    m_accountBefore = now;
+    m_switchingAccount = true;
+    m_accountWords.clear();
+    // Nobody hears them before they are ready
+    if (m_backend->transmitEnabled())
+        m_backend->setTransmitEnabled(false);
+    m_aacMainScreen->tell(login.username.isEmpty() ? tr("Switching to no username")
+                                                   : tr("Switching to %1").arg(login.username), true);
+
+    m_stateMachine->setNextChannel(now.channelToJoin());
+    m_backend->connectToServer(now.host, now.tcpPort, login.username, login.password, login.safeRoute(now.route()));
+}
+
+void AACMainWindow::goBackToAccount()
+{
+    if (!m_switchingAccount || !m_accountBefore.isValid())
+        return; // they have chosen something else
+    const ServerInfo before = std::exchange(m_accountBefore, ServerInfo());
+    m_stateMachine->setNextChannel(before.channelToJoin());
+    m_backend->connectToServer(before.host, before.tcpPort, before.username, before.password, before.route());
+}
+
+void AACMainWindow::forgetSwitch()
+{
+    m_switchingAccount = false;
+    m_accountBefore = ServerInfo();
+    m_accountWords.clear();
+}
+
+void AACMainWindow::shareServer(const ServerInfo& server, const QString& channelName, bool channelNeedsPassword)
+{
+    openOnTop(new AACShareServerScreen(server, channelName, channelNeedsPassword, m_aac, this));
 }
 
 bool AACMainWindow::mustWaitWithLink() const
@@ -1820,6 +1991,17 @@ void AACMainWindow::openWaitingLink()
 {
     if (m_waitingLink.isEmpty() || mustWaitWithLink())
         return;
+    QList<ServerInfo> inFile;
+    if (AACLinkReceiver::isFile(m_waitingLink)) {
+        QString problem;
+        inFile = m_serverService->importTTFile(m_waitingLink, problem);
+        if (inFile.isEmpty()) { // they stay where they are
+            m_waitingLink.clear();
+            m_titleBar->showNotice(QStringLiteral("!"), problem, tr("File not opened"), true);
+            m_aacMainScreen->tell(problem, true);
+            return;
+        }
+    }
     if (m_stateMachine->isReconnecting()) {
         // They chose another server. The connect screen clears itself first.
         stopReconnecting();
@@ -1827,8 +2009,22 @@ void AACMainWindow::openWaitingLink()
         return;
     }
 
-    const ServerInfo info = m_serverService->parseDeepLink(std::exchange(m_waitingLink, QString()));
+    const QString link = std::exchange(m_waitingLink, QString());
     leaveTyping(); // so that Back goes to the screen, and not to the keyboard for one of its boxes
+    if (inFile.size() > 1) {
+        QVector<UnifiedServerEntry> entries;
+        for (const ServerInfo& s : std::as_const(inFile)) {
+            UnifiedServerEntry e = entryFor(s);
+            e.channel = s.channelToJoin();
+            entries.push_back(e);
+        }
+        m_backFromConnect = Screen_AACServerDiscovery;
+        showScreen(Screen_AACServerDiscovery);
+        m_AACServerDiscoveryScreen->showFile(entries);
+        return;
+    }
+
+    const ServerInfo info = inFile.isEmpty() ? m_serverService->parseDeepLink(link) : inFile.first();
     m_backFromConnect = screenBeforeLink();
     m_ConnectScreen->setErrorMessage(QString());
     showScreen(Screen_Connect);
@@ -2115,6 +2311,16 @@ void AACMainWindow::keyPressEvent(QKeyEvent* e)
         if (m_earcons) m_earcons->navForward();
         hapticNav();
         speakContextualHelp();
+        return;
+    }
+
+    // Before the panels too, so an open one is still there if they come back without switching
+    if (e->key() == Qt::Key_F9 && e->modifiers() == Qt::ShiftModifier
+        && (m_stack->currentWidget() == m_inChannelScreen || m_stack->currentWidget() == m_channelListScreen)) {
+        if (!e->isAutoRepeat()) {
+            hapticNav();
+            showAccounts();
+        }
         return;
     }
 

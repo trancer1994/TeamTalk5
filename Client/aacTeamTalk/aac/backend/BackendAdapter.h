@@ -11,6 +11,7 @@
 #include <memory>
 
 #include "aac/models/AACMessage.h"
+#include "aac/models/serverinfo.h"
 #include "aac/models/serverroute.h"
 #include "AACSoundDevices.h"
 #include "BackendEvents.h"
@@ -43,7 +44,7 @@ public:
     // True if the server they are connecting to is the last one which let them in
     bool isLastServer() const;
     bool isLoggedIn() const;
-    // True if they are on this server now. Without a username, whichever login they used.
+    // True if they are on this server now, with this login. An empty username is a login too.
     bool isLoggedInTo(const QString& host, int port, const QString& username) const;
     void disconnectFromServer();
     void shutdown();
@@ -60,6 +61,10 @@ public:
     int currentChannelId() const;
     QString channelName(int channelId) const;
     QString serverName() const; // empty if it has none
+    bool channelNeedsPassword(int channelId) const;
+    // The server they are logged in to, with their login and the channel they are in.
+    // Not valid if they are not logged in.
+    ServerInfo currentServer() const;
 
     // Users
     int selfUserId() const;

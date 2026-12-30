@@ -53,6 +53,15 @@ struct ServerInfo {
         certificates = route.certificates;
     }
 
+    // For using this saved login on a server that was found again. A password that was saved with
+    // encryption is never sent without it, or without the certificates, because a list or a link
+    // says so. Servers on the network do not say how to reach them at all.
+    ServerRoute safeRoute(const ServerRoute& found) const {
+        const bool lessSafe = encrypted
+            && (!found.encrypted || (found.certificates.isEmpty() && !certificates.isEmpty()));
+        return found.udpPort == 0 || lessSafe ? route() : found;
+    }
+
     bool isValid() const {
         return !host.isEmpty() && tcpPort > 0 && udpPort > 0;
     }

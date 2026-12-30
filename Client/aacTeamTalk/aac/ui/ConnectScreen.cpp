@@ -13,6 +13,8 @@
 #include <QLabel>
 #include <QVBoxLayout>
 
+#include <algorithm>
+
 ConnectScreen::ConnectScreen(AACAccessibilityManager* aac, QWidget* parent)
     : AACScreenBase(aac, parent)
 {
@@ -50,6 +52,18 @@ ConnectScreen::ConnectScreen(AACAccessibilityManager* aac, QWidget* parent)
     m_hostPart = addField(tr("Server address"), m_hostEdit);
     m_portPart = addField(tr("Port"), m_portEdit);
     m_portEdit->setInputMethodHints(Qt::ImhDigitsOnly); // the keyboards open on numbers
+    m_loginLabel = addLabel();
+    m_loginLabel->hide();
+    m_loginChoices = new QWidget(this);
+    m_loginChoices->setAccessibleName(tr("Your logins"));
+    auto* choices = new QVBoxLayout(m_loginChoices);
+    choices->setContentsMargins(0, 0, 0, 0);
+    choices->setSpacing(column->spacing());
+    column->addWidget(m_loginChoices);
+    m_loginChoices->hide();
+    m_changeLoginBtn = new AACKeyButton(QString(), aac, this);
+    column->addWidget(m_changeLoginBtn);
+    m_changeLoginBtn->hide();
     m_userPart = addField(tr("Username"), m_userEdit);
     m_passPart = addField(tr("Password"), m_passEdit);
     m_passEdit->setHidesText(true);
@@ -127,6 +141,15 @@ ConnectScreen::ConnectScreen(AACAccessibilityManager* aac, QWidget* parent)
         showLogin(true);
         focusOn(m_userEdit);
     });
+    connect(m_changeLoginBtn, &AACKeyButton::keyActivated, this, &ConnectScreen::changeLogin);
+    // It is no longer the login that the label names
+    connect(m_userEdit, &AACTextField::textEdited, this, [this]() {
+        if (m_logins.isEmpty())
+            return;
+        m_logins.clear();
+        showLogins();
+        showLeaving();
+    });
     connect(m_pasteBtn, &AACKeyButton::keyActivated, this, [this]() {
         m_linkEdit->selectAll();
         m_linkEdit->paste();
@@ -190,9 +213,15 @@ QString ConnectScreen::contextualHelp() const
         help = tr("Type the join code, then choose Find server.");
         break;
     case ConnectMode::DeepLinkEntry:
-        help = tr("Type or paste a TeamTalk link, then choose Connect.");
+        help = tr("Type or paste a TeamTalk link, then choose Open link. "
+                  "You see the server first, and nothing connects until you choose Connect.");
         break;
     case ConnectMode::MetadataDriven:
+        if (isChoosing()) {
+            help = tr("You have more than one login for this server. Choose the one to use. "
+                      "Nothing connects until you choose Connect afterwards.");
+            break;
+        }
         help = channelName().isEmpty()
             ? tr("Choose Connect to join this server. "
                  "Connect manually lets you change its address.")
@@ -218,7 +247,7 @@ void ConnectScreen::setMode(ConnectMode mode)
     showMode(mode);
     switch (mode) {
     case ConnectMode::MetadataDriven:
-        focusOn(m_connectBtn);
+        focusOn(isChoosing() ? m_loginKeys.first() : m_connectBtn);
         speak(tr("Metadata mode"));
         break;
     case ConnectMode::Manual:
@@ -282,10 +311,15 @@ void ConnectScreen::showMode(ConnectMode mode)
     m_loginBtn->hide();
     m_encrypted->setVisible(mode == ConnectMode::Manual);
 
-    // A join code finds the server first, and then shows it
-    m_connectBtn->setText(code ? tr("Find server") : tr("Connect"));
+    // A join code finds the server first, and then shows it. A link only shows it.
+    m_connectBtn->setText(code ? tr("Find server") : link ? tr("Open link") : tr("Connect"));
+    m_connectBtn->show();
     m_reconnectBtn->setVisible(details);
     m_manualBtn->setVisible(mode != ConnectMode::Manual);
+    if (!isRouteAddress())
+        m_logins.clear(); // they were for another server
+    showLogins();
+    showLeaving();
 
     showHeading();
     showChannel();
@@ -325,6 +359,7 @@ void ConnectScreen::fillLastServer()
     m_userEdit->setText(m_aac->lastUsername());
     m_passEdit->setText(m_aac->lastPassword());
     setRoute(m_aac->lastRoute());
+    m_logins.clear(); // the boxes have the last login now, and not one that was chosen
 }
 
 // Call this after filling in the address and port
@@ -375,9 +410,15 @@ void ConnectScreen::forgetChannel()
 void ConnectScreen::setCurrentChannel(const QString& name)
 {
     m_currentChannel = name;
-    m_leavingLabel->setText(name.isEmpty() ? QString()
-                                           : tr("You are in %1. Connecting leaves it.").arg(name));
-    m_leavingLabel->setVisible(!name.isEmpty());
+    showLeaving();
+}
+
+// Staying without a channel to go to leaves nothing
+void ConnectScreen::showLeaving()
+{
+    const bool leaves = !m_currentChannel.isEmpty() && !(isStaying() && channel().isEmpty());
+    m_leavingLabel->setText(leaves ? tr("You are in %1. Connecting leaves it.").arg(m_currentChannel) : QString());
+    m_leavingLabel->setVisible(leaves);
 }
 
 ServerRoute ConnectScreen::route() const
@@ -428,16 +469,19 @@ void ConnectScreen::configureForMetadata(const QString& serverName, const QStrin
         for (AACTextField* field : {m_codeEdit, m_linkEdit, m_hostEdit, m_portEdit, m_userEdit, m_passEdit})
             field->setText(QString());
         setRoute(ServerRoute());
+        m_logins.clear();
+        showLogins();
         return;
     }
     showServer(serverName.simplified(), host, port, accountBased, username, password, route, channel,
                withoutLogin);
     const QString name = m_serverName.isEmpty() ? host : m_serverName;
-    QString ready = channelName().isEmpty()
-        ? tr("%1, ready to connect").arg(name)
-        : tr("%1, channel %2, ready to connect").arg(name, channelName());
     // Together, because a second message would cut off the first
-    if (!m_currentChannel.isEmpty())
+    QString ready = channelName().isEmpty() ? name : tr("%1, channel %2").arg(name, channelName());
+    ready = isChoosing() ? tr("%1. Choose a login").arg(ready) : tr("%1, ready to connect").arg(ready);
+    if (!m_logins.isEmpty() && !isChoosing())
+        ready = tr("%1. %2").arg(ready, m_loginLabel->text());
+    if (m_leavingLabel->isVisibleTo(this))
         ready = tr("%1. You are in %2. Connecting leaves it.").arg(ready, m_currentChannel);
     tell(ready);
 }
@@ -449,9 +493,16 @@ bool ConnectScreen::configureForReconnect()
         return false;
     }
     setErrorMessage(QString());
-    showServer(QString(), m_aac->lastHost(), QString::number(m_aac->lastPort()), false);
+    showLastServer();
     tell(tr("Reconnecting to %1").arg(m_aac->lastHost()));
     return true;
+}
+
+// Always the login that was used last, so there is nothing to choose
+void ConnectScreen::showLastServer()
+{
+    showServer(QString(), m_aac->lastHost(), QString::number(m_aac->lastPort()), false,
+               m_aac->lastUsername(), m_aac->lastPassword(), m_aac->lastRoute(), ServerChannel(), true);
 }
 
 void ConnectScreen::showServer(const QString& name, const QString& host, const QString& port,
@@ -465,25 +516,156 @@ void ConnectScreen::showServer(const QString& name, const QString& host, const Q
     m_hostEdit->setText(host);
     m_portEdit->setText(port);
 
-    // The saved password is only for the server it was saved for. No other one is ever sent it.
-    const bool saved = m_aac && !withoutLogin && host.compare(m_aac->lastHost(), Qt::CaseInsensitive) == 0
-        && port == QString::number(m_aac->lastPort());
-    if (!username.isEmpty()) { // the login that was saved with this one
-        m_userEdit->setText(username);
-        m_passEdit->setText(password);
-    } else {
-        m_userEdit->setText(saved ? m_aac->lastUsername() : QString());
-        m_passEdit->setText(saved ? m_aac->lastPassword() : QString());
+    m_userEdit->setText(username); // the login that came with it, if there is one
+    m_passEdit->setText(username.isEmpty() ? QString() : password);
+    m_foundRoute = route;
+    setRoute(route, channel);
+
+    m_logins.clear();
+    if (username.isEmpty() && !withoutLogin)
+        findLogins(host, port.toInt());
+    showLogin(accountBased || !username.isEmpty());
+    showLogins();
+    if (m_logins.size() == 2 && !m_logins.at(0).username.isEmpty() && m_login == 0) {
+        chooseLogin(0); // the only one that is saved
+        return;
     }
-
-    // Servers on the network do not say how to reach them, but it worked before. And a password
-    // that was saved with encryption is not sent without it because a list or a code says so.
-    const bool wouldUnprotect = username.isEmpty() && saved
-        && m_aac->lastRoute().encrypted && !route.encrypted;
-    setRoute(saved && (route.udpPort == 0 || wouldUnprotect) ? m_aac->lastRoute() : route, channel);
-
-    showLogin(accountBased || !m_userEdit->text().isEmpty());
+    showLeaving();
+    if (isChoosing()) {
+        focusOn(m_loginKeys.first());
+        return;
+    }
     focusOn(accountBased && m_userEdit->text().isEmpty() ? static_cast<QWidget*>(m_userEdit) : m_connectBtn);
+}
+
+//
+// Which login
+//
+
+// The saved password is only for the server it was saved for. No other one is ever sent it.
+void ConnectScreen::findLogins(const QString& host, int port)
+{
+    m_login = -1;
+    m_usingFirst = false;
+    if (!m_findLogins)
+        return;
+    const SavedLogins saved = m_findLogins(host, port);
+    m_logins = saved.logins;
+    m_usingFirst = saved.usingFirst;
+
+    const bool onlyOne = m_logins.size() == 1;
+    const bool withoutName = std::any_of(m_logins.cbegin(), m_logins.cend(),
+                                         [](const ServerInfo& login) { return login.username.isEmpty(); });
+    if (onlyOne && withoutName && !m_usingFirst) {
+        // The boxes are empty already. Only how to reach the server is worth having.
+        setRoute(m_logins.first().safeRoute(m_foundRoute), m_channel);
+        m_logins.clear();
+    }
+    if (m_logins.isEmpty())
+        return;
+    if (!withoutName) {
+        ServerInfo none = m_logins.first(); // the same server
+        none.username.clear();
+        none.password.clear();
+        m_logins << none;
+    }
+    if (onlyOne)
+        m_login = 0;
+}
+
+void ConnectScreen::showLogins()
+{
+    for (AACKeyButton* key : std::as_const(m_loginKeys)) {
+        m_loginChoices->layout()->removeWidget(key);
+        key->hide();
+        key->deleteLater();
+    }
+    m_loginKeys.clear();
+
+    const bool here = m_mode == ConnectMode::MetadataDriven && !m_logins.isEmpty();
+    const bool choosing = here && isChoosing();
+    const auto keyText = [this](int i) {
+        const QString name = m_logins.at(i).username;
+        if (i == 0 && m_usingFirst)
+            return name.isEmpty() ? tr("Stay with no username") : tr("Stay as %1").arg(name);
+        return name.isEmpty() ? tr("Use no username") : tr("Use %1").arg(name);
+    };
+    if (choosing) {
+        for (int i = 0; i < m_logins.size(); ++i) {
+            auto* key = new AACKeyButton(keyText(i), m_aac, m_loginChoices);
+            connect(key, &AACKeyButton::keyActivated, this, [this, i]() {
+                chooseLogin(i);
+                tell(m_loginLabel->text());
+            });
+            m_loginChoices->layout()->addWidget(key);
+            key->show();
+            m_loginKeys << key;
+        }
+        // Connect comes back when they have chosen
+        m_userPart->hide();
+        m_passPart->hide();
+        m_loginBtn->hide();
+        m_connectBtn->hide();
+        m_reconnectBtn->hide();
+    } else if (m_mode == ConnectMode::MetadataDriven) {
+        m_connectBtn->show();
+        m_reconnectBtn->show();
+    }
+    m_loginChoices->setVisible(choosing);
+    m_loginLabel->setText(!here ? QString() : choosing ? tr("Choose a login") : tr("Using %1").arg(loginName()));
+    m_loginLabel->setVisible(here);
+    // With only one other, it is one press instead of two
+    if (here && !choosing)
+        m_changeLoginBtn->setText(m_logins.size() == 2 ? keyText(1 - m_login) : tr("Choose another login"));
+    m_changeLoginBtn->setVisible(here && !choosing && m_logins.size() > 1);
+    if (m_aac)
+        m_aac->focusManager()->controlsChanged();
+}
+
+QString ConnectScreen::loginName() const
+{
+    const QString name = m_login >= 0 && m_login < m_logins.size() ? m_logins.at(m_login).username : QString();
+    return name.isEmpty() ? tr("no username") : tr("your %1 login").arg(name);
+}
+
+// Nothing connects yet. They go to Connect.
+void ConnectScreen::chooseLogin(int index)
+{
+    if (index < 0 || index >= m_logins.size())
+        return;
+    emit reconnectCancelled();
+    setErrorMessage(QString()); // it was about another login
+    m_login = index;
+    const ServerInfo login = m_logins.at(index);
+    m_userEdit->setText(login.username);
+    m_passEdit->setText(login.password);
+    setRoute(login.safeRoute(m_foundRoute), m_channel);
+    showLogin(!login.username.isEmpty());
+    showLogins();
+    showLeaving();
+    focusOn(m_connectBtn);
+}
+
+void ConnectScreen::changeLogin()
+{
+    if (m_logins.size() == 2) {
+        chooseLogin(1 - m_login);
+        tell(m_loginLabel->text());
+        return;
+    }
+    m_login = -1;
+    m_userEdit->setText(QString());
+    m_passEdit->setText(QString());
+    showLogins();
+    showLeaving();
+    if (!m_loginKeys.isEmpty())
+        focusOn(m_loginKeys.first());
+    tell(m_loginLabel->text());
+}
+
+bool ConnectScreen::isStaying() const
+{
+    return m_mode == ConnectMode::MetadataDriven && m_usingFirst && !m_logins.isEmpty() && m_login == 0;
 }
 
 // Most servers let people in without these, so they are only there when they are wanted
@@ -526,6 +708,7 @@ void ConnectScreen::go()
     info.password = m_passEdit->text();
     info.route    = route();
     info.channel  = channel();
+    info.stay     = isStaying();
     emit connectRequested(info);
 }
 
@@ -590,7 +773,7 @@ void ConnectScreen::showReconnectSpinner()
     configureForReconnect(); // says which server
     // Only Back can be used, so on a small display it must not be on another screenful
     for (QWidget* part : QList<QWidget*>{m_hostPart, m_portPart, m_userPart, m_passPart, m_loginBtn, m_encrypted,
-                                         m_connectBtn, m_reconnectBtn, m_manualBtn})
+                                         m_loginLabel, m_loginChoices, m_changeLoginBtn, m_connectBtn, m_reconnectBtn, m_manualBtn})
         part->hide();
     focusOn(m_backBtn);
     placeOverlay();
@@ -629,7 +812,7 @@ void ConnectScreen::hideReconnectSpinner()
     if (m_aac->lastHost().isEmpty())
         showMode(ConnectMode::Manual); // the server was removed while it waited
     else
-        showServer(QString(), m_aac->lastHost(), QString::number(m_aac->lastPort()), false);
+        showLastServer();
     setUiEnabled(true);
     if (!m_reconnectBtn->isHidden())
         focusOn(m_reconnectBtn);
@@ -657,7 +840,7 @@ void ConnectScreen::setUiEnabled(bool enabled)
 {
     for (AACTextField* field : {m_codeEdit, m_linkEdit, m_hostEdit, m_portEdit, m_userEdit, m_passEdit})
         field->setEnabled(enabled);
-    for (AACKeyButton* key : {m_pasteBtn, m_loginBtn, static_cast<AACKeyButton*>(m_encrypted),
+    for (AACKeyButton* key : {m_pasteBtn, m_loginBtn, m_changeLoginBtn, static_cast<AACKeyButton*>(m_encrypted),
                               m_connectBtn, m_reconnectBtn, m_manualBtn})
         key->setEnabled(enabled);
 }
