@@ -1,4 +1,4 @@
-cmake_minimum_required(VERSION 3.16)
+cmake_minimum_required(VERSION 3.21)
 
 # TeamTalk client with the AAC-native interface.
 #
@@ -12,11 +12,8 @@ cmake_minimum_required(VERSION 3.16)
 #
 # That needs the TeamTalk 5 library (TeamTalk5.dll/.lib or equivalent) in
 # Library/TeamTalk_DLL, or its path given as -DTEAMTALK5_LIBRARY=<file>.
-
-# So that AACVoiceHelper doesn't wait for the app
-if (POLICY CMP0112)
-  cmake_policy (SET CMP0112 NEW)
-endif()
+#
+# For iPads and iPhones see docs/aac_ipad_build.md.
 
 project (AACTeamTalk VERSION 0.1.0 LANGUAGES CXX)
 
@@ -306,7 +303,7 @@ if (MSVC OR APPLE)
 else()
   set (AAC_TARGET teamtalk5)
 endif()
-add_executable (${AAC_TARGET} WIN32 main.cpp resources.qrc aac/Symbols/Core/symbols.qrc aac/Symbols/Categories/topics.qrc ${AAC_SOURCES})
+qt_add_executable (${AAC_TARGET} WIN32 main.cpp resources.qrc aac/Symbols/Core/symbols.qrc aac/Symbols/Categories/topics.qrc ${AAC_SOURCES})
 
 target_include_directories (${AAC_TARGET} PRIVATE
   .
@@ -327,9 +324,20 @@ target_include_directories (${AAC_TARGET} PRIVATE
 if (TARGET TeamTalk5DLL)
   target_link_libraries (${AAC_TARGET} PRIVATE TeamTalk5DLL)
 else()
-  find_library (TEAMTALK5_LIBRARY TeamTalk5 PATHS ${TEAMTALK_DLL_DIR})
+  set (TEAMTALK5_NAME TeamTalk5)
+  if (IOS)
+    # The one that "make ios-arm64" and "make ios-x64-simulator" in Build put together, with
+    # everything the library needs inside it. Qt's own simulator libraries are x86_64.
+    if (CMAKE_OSX_SYSROOT MATCHES "[Ss]imulator")
+      set (TEAMTALK5_NAME TeamTalk5-x86_64-simulator)
+    else()
+      set (TEAMTALK5_NAME TeamTalk5-arm64)
+    endif()
+  endif()
+  # It is not part of the iPad's system, which is the only place CMake would look
+  find_library (TEAMTALK5_LIBRARY ${TEAMTALK5_NAME} PATHS ${TEAMTALK_DLL_DIR} NO_CMAKE_FIND_ROOT_PATH)
   if (NOT TEAMTALK5_LIBRARY)
-    message (WARNING "Cannot find the TeamTalk 5 library in ${TEAMTALK_DLL_DIR}, so ${AAC_TARGET} will not link")
+    message (WARNING "Cannot find ${TEAMTALK5_NAME} in ${TEAMTALK_DLL_DIR}, so ${AAC_TARGET} will not link")
   else()
     target_link_libraries (${AAC_TARGET} PRIVATE ${TEAMTALK5_LIBRARY})
   endif()
@@ -357,15 +365,27 @@ if (WIN32)
   target_link_libraries (${AAC_TARGET} PRIVATE sapi)
 elseif (APPLE)
   if (IOS)
-    target_link_libraries (${AAC_TARGET} PRIVATE "-framework UIKit" "-framework CoreHaptics")
+    target_link_libraries (${AAC_TARGET} PRIVATE "-framework UIKit" "-framework CoreHaptics"
+      "-framework AudioToolbox" "-framework AVFoundation") # for the TeamTalk library
+    set (AAC_INFO_PLIST ${CMAKE_CURRENT_SOURCE_DIR}/apple/Info-iOS.plist.in)
+    target_sources (${AAC_TARGET} PRIVATE apple/Assets.xcassets)
+    set_source_files_properties (apple/Assets.xcassets PROPERTIES MACOSX_PACKAGE_LOCATION Resources)
+    set_target_properties (${AAC_TARGET} PROPERTIES
+      XCODE_ATTRIBUTE_ASSETCATALOG_COMPILER_APPICON_NAME AppIcon
+      XCODE_ATTRIBUTE_IPHONEOS_DEPLOYMENT_TARGET 18.0 # the oldest that Qt 6.12 works on
+      XCODE_ATTRIBUTE_TARGETED_DEVICE_FAMILY "1,2") # iPhone and iPad
   else()
+    set (AAC_INFO_PLIST ${CMAKE_CURRENT_SOURCE_DIR}/apple/Info.plist.in)
     target_link_libraries (${AAC_TARGET} PRIVATE "-framework AppKit")
   endif()
+  # Apple ties this to the account of whoever publishes the app, so it has to be set to theirs
+  set (AAC_APPLE_APP_ID com.example.teamtalk.aac CACHE STRING "What Apple knows the app by")
   set_target_properties (${AAC_TARGET} PROPERTIES
     MACOSX_BUNDLE TRUE
+    MACOSX_BUNDLE_GUI_IDENTIFIER ${AAC_APPLE_APP_ID}
     # Says why the app needs the camera, the microphone, Bluetooth and the network, and that it
     # opens TeamTalk links
-    MACOSX_BUNDLE_INFO_PLIST ${CMAKE_CURRENT_SOURCE_DIR}/apple/Info.plist.in
+    MACOSX_BUNDLE_INFO_PLIST ${AAC_INFO_PLIST}
     MACOSX_BUNDLE_BUNDLE_NAME TeamTalk
     MACOSX_BUNDLE_BUNDLE_VERSION ${PROJECT_VERSION}
     MACOSX_BUNDLE_SHORT_VERSION_STRING ${PROJECT_VERSION})

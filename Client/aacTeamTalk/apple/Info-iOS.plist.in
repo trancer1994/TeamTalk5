@@ -1,0 +1,65 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+    <key>CFBundleDevelopmentRegion</key>
+    <string>en</string>
+    <key>CFBundleExecutable</key>
+    <string>${MACOSX_BUNDLE_EXECUTABLE_NAME}</string>
+    <key>CFBundleIdentifier</key>
+    <string>${MACOSX_BUNDLE_GUI_IDENTIFIER}</string>
+    <key>CFBundleInfoDictionaryVersion</key>
+    <string>6.0</string>
+    <key>CFBundleName</key>
+    <string>${MACOSX_BUNDLE_BUNDLE_NAME}</string>
+    <key>CFBundlePackageType</key>
+    <string>APPL</string>
+    <key>CFBundleShortVersionString</key>
+    <string>${MACOSX_BUNDLE_SHORT_VERSION_STRING}</string>
+    <key>CFBundleVersion</key>
+    <string>${MACOSX_BUNDLE_BUNDLE_VERSION}</string>
+    <key>CFBundleDisplayName</key>
+    <string>${MACOSX_BUNDLE_BUNDLE_NAME}</string>
+    <key>LSRequiresIPhoneOS</key>
+    <true/>
+
+    <!-- Blank and still, light or dark like the rest of the system. It comes with Qt. -->
+    <key>UILaunchStoryboardName</key>
+    <string>LaunchScreen</string>
+
+    <!-- Every way up, because an iPad may be fixed to a wheelchair or a stand. Split screen on an
+         iPad needs all four too. -->
+    <key>UISupportedInterfaceOrientations</key>
+    <array>
+        <string>UIInterfaceOrientationPortrait</string>
+        <string>UIInterfaceOrientationPortraitUpsideDown</string>
+        <string>UIInterfaceOrientationLandscapeLeft</string>
+        <string>UIInterfaceOrientationLandscapeRight</string>
+    </array>
+
+    <!-- The app can open tt:// links from other programs. AACLinkReceiver gets them. -->
+    <key>CFBundleURLTypes</key>
+    <array>
+        <dict>
+            <key>CFBundleURLName</key>
+            <string>TeamTalk link</string>
+            <key>CFBundleTypeRole</key>
+            <string>Viewer</string>
+            <key>CFBundleURLSchemes</key>
+            <array>
+                <string>tt</string>
+            </array>
+        </dict>
+    </array>
+
+    <!-- The system shows and reads these out when it asks the person. Without them it refuses. -->
+    <key>NSCameraUsageDescription</key>
+    <string>TeamTalk uses the camera to scan QR codes. It is only on while the QR scanner is open.</string>
+    <key>NSMicrophoneUsageDescription</key>
+    <string>TeamTalk uses the microphone so that other people can hear you when you talk.</string>
+    <key>NSBluetoothAlwaysUsageDescription</key>
+    <string>TeamTalk uses Bluetooth to connect to sip and puff devices.</string>
+    <key>NSLocalNetworkUsageDescription</key>
+    <string>TeamTalk uses your network to find TeamTalk servers near you and to connect to them.</string>
+</dict>
+</plist>
