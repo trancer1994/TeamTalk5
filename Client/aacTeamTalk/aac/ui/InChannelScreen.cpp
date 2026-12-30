@@ -359,6 +359,7 @@ QString InChannelScreen::contextualHelp() const
         "Channel. "
         "Choose a person to write them a private message. "
         "Choose the message box to write to the channel. "
+        "If you choose with Enter on a real keyboard, you can type straight away. "
         "%1 "
         "Press F6 to speak your message. "
         "Press F7 to clear your message. "

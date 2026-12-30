@@ -283,8 +283,8 @@ QString AACMainScreen::contextualHelp() const
 
     case TypingMethod::KeyboardOnly:
         return tr(
-            "Compose your AAC message using the keyboard. "
-            "Press F4 to open the keyboard. "
+            "Type your message. Enter sends it, and Shift and Enter starts a new line. "
+            "Press F4 to open the AAC keyboard. "
             "Use the prediction bar for word suggestions. "
             "Press F6 to speak your message. "
             "Press F7 to clear your message. "
@@ -565,6 +565,11 @@ void AACMainScreen::onSuggestionChosen(const QString& word)
     if (end == text.size() || !(text.at(end).isSpace() || text.at(end).isPunct()))
         with += ' ';
     m_textBar->field()->replaceText(start, end, with); // also says it
+}
+
+AACTextField* AACMainScreen::messageBox() const
+{
+    return m_textBar->field();
 }
 
 void AACMainScreen::tellCursorContext()

@@ -291,12 +291,15 @@ QString AACKeyboardScreen::contextualHelp() const
 {
     if (m_exact)
         return tr("Keyboard. "
-                  "Only what you choose is written. "
+                  "Only what you choose or type is written. "
                   "Press F6 to hear it. "
                   "Press F7 to clear it. "
                   "Choose Done or Enter, or press Escape, to go back.");
     return tr("Keyboard. "
-               "Type to enter text. "
+               "Choose letters here, or type on a real keyboard. "
+               "Just after typing, Space and Enter are for your message, and Enter sends it. "
+               "After Tab or an arrow key, they press the key you are on. "
+               "Control and Left or Right go through your message by word. "
                "Press F6 to speak your message. "
                "Press F7 to clear your message. "
                "Press Escape to go back.");

@@ -212,7 +212,7 @@ The chosen person must stay attached to the message until it is sent. An unfinis
 - When the app and the server both use this fork's TeamTalk library, a message travels in one piece, whatever its length. Other servers and other TeamTalk apps only take short pieces, so for them the library sends hidden parts and joins them again on arrival. The person sees one message either way.
 - If the server refuses a message, or the connection is lost before it answers, the message goes back in the box if the box is empty and still for the same person. Otherwise it is kept until the next time somebody writes to that person or channel. It never comes back into a message to somebody else.
 - Pressing Space twice after a word puts in a full stop and a space. A third press adds an ordinary space (July 2026). It works the same from the Space button and a real keyboard.
-- Typing on a real keyboard should go into the same message. At the moment, letters typed on a real keyboard are ignored on the AAC keyboard screen.
+- Typing on a real keyboard should go into the same message. Choosing the message box or a person with Enter or Space on a real keyboard opens the message screen, with AAC focus in its text box. Switches, dwell, sip and puff, touch and the mouse open the AAC keyboard, and so does Enter while somebody is scanning. Some switch boxes type Tab and Enter, and the app cannot tell them from a real keyboard. "Always open the AAC keyboard" in AAC settings, off by default, opens it with Enter and Space too, and presets and Reset keep it. On the AAC keyboard screen, typed letters, editing keys and dictation go into the message, or into the box being written. Just after typing, Space types a space and Enter sends. After Tab or an arrow key, both press the key the person is on. Control+Left and Control+Right go through the message by word (project owner, 30 December 2026).
 - When the AAC keyboard is open, a phone or tablet's own keyboard should not open on top of it.
 - The letters are in the English QWERTY order. Other languages will need their own layouts.
 - When the keyboard opens, AAC focus goes to its first key, and the person is told that the keyboard is open.
@@ -222,7 +222,7 @@ The chosen person must stay attached to the message until it is sent. An unfinis
 This is the first screen to plan in full. The order is:
 
 1. **People list.** Up and Down go from person to person, and End goes to the last person. Right or Tab reaches the volume buttons beside each person. Choosing a person opens the AAC keyboard for a private message to them.
-2. **Message box.** Says who the message is for. Choosing it opens the AAC keyboard.
+2. **Message box.** Says who the message is for. Choosing it opens the AAC keyboard, or the message screen with a real keyboard.
 3. **"Send to" button.** Another way to pick the channel or a person.
 4. **Message log.**
 5. **Microphone switch.** Turns the microphone on or off in every transmit mode, the same as F8, for people who don't use a keyboard (project owner, 25 and 26 December 2026).
@@ -484,4 +484,4 @@ Recommended: let them work, and have any key press pause the scan or dwell timer
 - Sound volume and Sound pitch are in the settings, five choices each, for people with hearing loss. Auditory feedback is on from the start. Presets and Reset never change any of the three (project owner, 27 December 2026).
 - Every drop-down list is an `AACComboBox` and every slider is an `AACSlider`, never `QComboBox` or `QSlider` (project owner, 26 December 2026).
 - No `QLineEdit` anywhere, because it would take focus away from AAC navigation. The app has its own focus method and its own text box (project owner, 25 December 2026).
-- The AAC keyboard opens straight away when someone chooses the channel message box or to send a private message, not when they join a channel (project owner, 25 December 2026).
+- The AAC keyboard opens straight away when someone chooses the channel message box or to send a private message, not when they join a channel (project owner, 25 December 2026). With Enter or Space on a real keyboard, the message screen opens instead (project owner, 30 December 2026).

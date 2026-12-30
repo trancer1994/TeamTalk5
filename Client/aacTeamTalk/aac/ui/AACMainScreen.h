@@ -9,6 +9,7 @@
 #include "aac/models/AACMessage.h"
 
 class AACTextBar;
+class AACTextField;
 class PredictiveStrip;
 class AACKeyButton;
 class AACMessageBar;
@@ -20,6 +21,7 @@ class AACMainScreen : public AACScreenBase
 {
     Q_OBJECT
 public:
+    AACTextField* messageBox() const;
     explicit AACMainScreen(AACAccessibilityManager* aac,
                            QWidget* parent = nullptr);
 

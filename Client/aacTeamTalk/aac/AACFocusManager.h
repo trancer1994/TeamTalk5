@@ -99,8 +99,16 @@ public:
     // and also when a key is let go.
     std::function<bool(QEvent*)> clickHandler;
 
-    // Lets the current screen take typed text before it is used for moving.
+    // Lets the current screen take what is typed on a real keyboard, before it is used for moving.
+    // It gets shortcuts such as Control+V too, and leaves those that it does not use.
     std::function<bool(QKeyEvent*)> textHandler;
+    // The text box that dictation goes to when the person is not on one, or nothing. The keys of
+    // the AAC keyboard write in a box on another screen.
+    std::function<AACTextField*()> textTarget;
+
+    // While a control is being chosen: was it with Enter or Space on a real keyboard? Learned
+    // switches, scanning, dwell, sip and puff, touch and the mouse are not.
+    bool isChosenByKeyboard() const { return m_byKeyboard; }
 
     // True if this control has AAC focus and the window is active.
     static bool hasFocus(const QWidget* control);
@@ -115,6 +123,8 @@ signals:
     // the box instead, so it never comes here.
     void writingRequested(QWidget* textBox);
     void cancelRequested();
+    // Dictation, an emoji or a letter built from several keys has gone in a text box
+    void textWritten();
 
 protected:
     bool eventFilter(QObject* object, QEvent* event) override;
@@ -166,6 +176,9 @@ private:
     void stopHolding(const char* how);
     QPointer<QWidget> m_holding;
     int m_holdKey = 0;
+    bool m_byKeyboard = false;
+    int m_chosenKey = 0; // Enter or Space, from choosing a control until it is let go
+    QPointer<AACTextField> m_writingTo; // where dictation goes now
 
     QPointer<QWidget> m_window;
     bool m_passing = false;

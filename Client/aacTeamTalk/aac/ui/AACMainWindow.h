@@ -144,6 +144,12 @@ void recordSpokenMessage(const AACMessage& msg, bool heardInChannel);
     void leaveTyping();         // for another screen, with what they wrote kept in the box
     void sayTyping();
     void writeIn(QWidget* textBox);
+    // A real keyboard, while the AAC keyboard is open. False if the key is for moving or choosing.
+    bool takeTyped(QKeyEvent* event);
+    AACTextField* boxBeingWritten() const; // only while the AAC keyboard is open
+    // They typed by hand and have not moved since, so Space and Enter belong to what they wrote.
+    // Otherwise those press the key they are on.
+    bool m_typedByHand = false;
     void showWritingOnSymbols();
     bool typeInField(const std::function<void(AACTextField*)>& change);
     QPointer<AACTextField> m_typingIn;

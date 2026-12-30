@@ -199,6 +199,7 @@ void AACAccessibilityManager::loadProfile()
     m_modes.autoReconnect = s.value("aac/modes/autoReconnect", m_modes.autoReconnect).toBool();
     m_modes.speakIncomingMessages = s.value("aac/modes/speakIncomingMessages", m_modes.speakIncomingMessages).toBool();
     m_modes.speakIntoChannel = s.value("aac/modes/speakIntoChannel", m_modes.speakIntoChannel).toBool();
+    m_modes.alwaysAACKeyboard = s.value("aac/modes/alwaysAACKeyboard", m_modes.alwaysAACKeyboard).toBool();
     m_modes.transmitMode = s.value("aac/modes/transmitMode", 0).toInt();
     if (m_modes.transmitMode < 0 || m_modes.transmitMode >= AACModeFlags::TransmitModes)
         m_modes.transmitMode = 0; // the one that does not turn the microphone on
@@ -351,6 +352,7 @@ void AACAccessibilityManager::saveProfile()
     s.setValue("aac/modes/autoReconnect", m_modes.autoReconnect);
     s.setValue("aac/modes/speakIncomingMessages", m_modes.speakIncomingMessages);
     s.setValue("aac/modes/speakIntoChannel", m_modes.speakIntoChannel);
+    s.setValue("aac/modes/alwaysAACKeyboard", m_modes.alwaysAACKeyboard);
     s.setValue("aac/modes/transmitMode", m_modes.transmitMode);
     s.setValue("aac/modes/autoScanSpeed", access.autoScanSpeed);
     s.setValue("aac/modes/stepScanSpeed", m_modes.stepScanSpeed);
@@ -762,6 +764,7 @@ void AACAccessibilityManager::setModes(const AACModeFlags& modes)
         old.autoReconnect == corrected.autoReconnect &&
         old.speakIncomingMessages == corrected.speakIncomingMessages &&
         old.speakIntoChannel == corrected.speakIntoChannel &&
+        old.alwaysAACKeyboard == corrected.alwaysAACKeyboard &&
         old.transmitMode == corrected.transmitMode &&
         old.voiceOverMode == corrected.voiceOverMode &&
         old.switchControlScanning == corrected.switchControlScanning &&

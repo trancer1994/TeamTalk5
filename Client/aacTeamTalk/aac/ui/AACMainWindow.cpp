@@ -441,6 +441,67 @@ void AACMainWindow::writeIn(QWidget* textBox)
     startTyping(field, name);
 }
 
+AACTextField* AACMainWindow::boxBeingWritten() const
+{
+    if (m_stack->currentWidget() != m_aacKeyboardScreen)
+        return nullptr;
+    return m_typingIn ? m_typingIn.data() : m_aacMainScreen->messageBox();
+}
+
+bool AACMainWindow::takeTyped(QKeyEvent* event)
+{
+    AACTextField* box = boxBeingWritten();
+    if (!box)
+        return false;
+
+    // By word through what they wrote, and with Shift too, selecting it. They stay on the same key,
+    // and what Space and Enter do does not change.
+    if ((event->key() == Qt::Key_Left || event->key() == Qt::Key_Right)
+        && (event->modifiers() & Qt::ControlModifier)
+        && !(event->modifiers() & (Qt::AltModifier | Qt::MetaModifier)))
+        return box->takeKey(event);
+
+    switch (event->key()) {
+    case Qt::Key_Tab:
+    case Qt::Key_Backtab:
+    case Qt::Key_Left:
+    case Qt::Key_Right:
+    case Qt::Key_Up:
+    case Qt::Key_Down:
+    case Qt::Key_Home:
+    case Qt::Key_End:
+        m_typedByHand = false; // they are going to a key
+        return false;
+    case Qt::Key_Escape:
+        return false;
+    case Qt::Key_Return:
+    case Qt::Key_Enter:
+        if (event->modifiers() & (Qt::ControlModifier | Qt::AltModifier | Qt::MetaModifier))
+            return false;
+        if ((event->modifiers() & Qt::ShiftModifier) && !m_typingIn)
+            break; // a new line
+        if (!m_typedByHand)
+            return false;
+        if (event->isAutoRepeat())
+            return true;
+        if (m_typingIn)
+            finishTyping();
+        else
+            m_aacMainScreen->onEnterPressed();
+        return true;
+    case Qt::Key_Space:
+        if (!m_typedByHand)
+            return false;
+        break;
+    default:
+        break;
+    }
+    if (!box->takeKey(event))
+        return false;
+    m_typedByHand = true;
+    return true;
+}
+
 void AACMainWindow::startTyping(AACTextField* field, const QString& title)
 {
     if (!field)
@@ -627,7 +688,7 @@ m_helpRegistry[Screen_InChannel].elementHelp["userList"] =
 
     // Keyboard
     m_helpRegistry[Screen_AACKeyboard].screenHelp =
-        tr("Type letters. Press F6 to speak. Press F7 to clear.");
+        tr("Choose letters, or type on a real keyboard. Press F6 to speak. Press F7 to clear.");
 
 // --- AACKeyboardScreen element help ---
 m_helpRegistry[Screen_AACKeyboard].elementHelp["backspaceButton"] =
@@ -1354,6 +1415,20 @@ connect(m_inChannelScreen, &InChannelScreen::writeRequested,
         input = AACInput::Keyboard;
     else if (method == TypingMethod::SymbolGrid)
         input = AACInput::SymbolGrid;
+
+    // With a real keyboard they type straight in the message box, and F4 opens the AAC keyboard.
+    // While somebody scans, Enter can be a switch that the app has not learned.
+    const AACModeFlags modes = m_aac->modes();
+    if (m_aac->focusManager()->isChosenByKeyboard() && !modes.alwaysAACKeyboard
+        && !modes.scanning && !modes.stepScanning
+        && (input == AACInput::Keyboard || !symbolGridShown())) {
+        m_aac->focusManager()->forgetScreen(m_aacMainScreen);
+        showScreen(Screen_AACMain);
+        m_aacMainScreen->writeTo(userId, username);
+        if (m_aac->focusManager()->current() != m_aacMainScreen->messageBox())
+            m_aac->focusManager()->focusOn(m_aacMainScreen->messageBox());
+        return;
+    }
     startWriting(userId, username, input);
 });
 
@@ -1685,6 +1760,19 @@ connect(m_settingsScreen, &AACSettingsScreen::calibrateRequested,
         });
 
 connect(m_aac->focusManager(), &AACFocusManager::writingRequested, this, &AACMainWindow::writeIn);
+m_aac->focusManager()->textHandler = [this](QKeyEvent* event) { return takeTyped(event); };
+#if !defined(Q_OS_ANDROID) && !defined(Q_OS_IOS)
+// A phone would open its own keyboard on top of ours
+m_aac->focusManager()->textTarget = [this]() { return boxBeingWritten(); };
+#endif
+connect(m_aac->focusManager(), &AACFocusManager::textWritten, this, [this]() { m_typedByHand = true; });
+connect(m_stack, &QStackedWidget::currentChanged, this, [this]() { m_typedByHand = false; });
+// A key on the display that was clicked, touched or chosen with a switch
+const auto choseKey = [this]() { m_typedByHand = false; };
+connect(m_aacKeyboardScreen, &AACKeyboardScreen::characterTyped, this, choseKey);
+connect(m_aacKeyboardScreen, &AACKeyboardScreen::spacePressed, this, choseKey);
+connect(m_aacKeyboardScreen, &AACKeyboardScreen::backspacePressed, this, choseKey);
+connect(m_aacKeyboardScreen, &AACKeyboardScreen::replaceText, this, choseKey);
 
 connect(m_aac, &AACAccessibilityManager::changeValueRequested, this, [this](QWidget* control) {
     // Only from the screen in front

@@ -170,6 +170,9 @@ bool switchControlScanning = false;
 bool autoReconnect = false;
 bool speakIncomingMessages = true;
     bool speakIntoChannel  = false; // Speak is also heard by everybody in the channel
+    // Choosing who to write to opens the AAC keyboard, even with Enter on a real keyboard. Some
+    // switch boxes type Tab and Enter, and the app can't tell them from one.
+    bool alwaysAACKeyboard = false;
     static constexpr int TransmitModes = 4; // see BackendAdapter::AACTransmitMode
     int transmitMode       = 0;     // Toggle transmit, so the microphone starts off
 bool helpMode = false;

@@ -327,8 +327,12 @@ void AACFocusManager::moveTo(QWidget* control)
         return;
     if (m_holding && m_holding != control)
         stopHolding("cancelHold");
-    if (layer->current != control)
+    AACTextField* writeTo = textBox(control);
+    if (!writeTo && textTarget)
+        writeTo = textTarget();
+    if (layer->current != control || m_writingTo != writeTo)
         finishWriting();
+    m_writingTo = writeTo;
     QWidget* old = layer->current;
     layer->current = control;
     layer->index = int(flat(*layer).indexOf(control));
@@ -336,7 +340,7 @@ void AACFocusManager::moveTo(QWidget* control)
         showFocus(old, false);
     showFocus(control, true);
     if (QWidget* window = activeWindow()) {
-        window->setAttribute(Qt::WA_InputMethodEnabled, textBox(control) != nullptr);
+        window->setAttribute(Qt::WA_InputMethodEnabled, writeTo != nullptr);
         QGuiApplication::inputMethod()->update(Qt::ImQueryInput);
     }
     sayWhereWeAre();
@@ -447,17 +451,25 @@ bool AACFocusManager::passToControl(QKeyEvent* event)
 // Dictation, on-screen keyboards and languages that build letters from several keys.
 bool AACFocusManager::passTextInput(QEvent* event)
 {
-    AACTextField* box = textBox(current());
+    AACTextField* box = current() ? m_writingTo.data() : nullptr;
     if (!box || !box->isEnabled())
         return false;
     if (event->type() == QEvent::InputMethod) {
-        box->takeWriting(static_cast<QInputMethodEvent*>(event));
+        auto* writing = static_cast<QInputMethodEvent*>(event);
+        const bool written = !writing->commitString().isEmpty();
+        box->takeWriting(writing);
+        if (written)
+            emit textWritten();
         return true;
     }
     auto* asked = static_cast<QInputMethodQueryEvent*>(event);
     for (uint bit = 1; bit; bit <<= 1)
         if (asked->queries() & bit)
             asked->setValue(Qt::InputMethodQuery(bit), box->answerWriting(Qt::InputMethodQuery(bit)));
+    // The box is on a screen that is not open, so the choices of letters go beside the key instead
+    if (box != current() && (asked->queries() & Qt::ImCursorRectangle))
+        asked->setValue(Qt::ImCursorRectangle,
+                        QRect(current()->mapTo(activeWindow(), QPoint()), current()->size()));
     asked->accept();
     return true;
 }
@@ -465,7 +477,7 @@ bool AACFocusManager::passTextInput(QEvent* event)
 // Letters still being built belong to the text box being left, not to the next one.
 void AACFocusManager::finishWriting()
 {
-    if (textBox(current()))
+    if (m_writingTo)
         QGuiApplication::inputMethod()->commit();
 }
 
@@ -648,7 +660,9 @@ bool AACFocusManager::eventFilter(QObject* object, QEvent* event)
     case QEvent::KeyRelease: {
         auto* key = static_cast<QKeyEvent*>(event);
         if (m_holding && object->isWidgetType() && key->key() == m_holdKey && !key->isAutoRepeat()) {
+            m_byKeyboard = true;
             stopHolding("endHold");
+            m_byKeyboard = false;
             return true;
         }
         break;
@@ -690,7 +704,14 @@ bool AACFocusManager::handleKey(QKeyEvent* event)
 {
     if (switchHandler && switchHandler(event))
         return true;
+    // Choosing can lead to a text box, and a key that is held a little long must not write there
+    if (event->isAutoRepeat() && event->key() == m_chosenKey)
+        return true;
+    if (!event->isAutoRepeat())
+        m_chosenKey = 0;
     if (passToControl(event))
+        return true;
+    if (m_windows.isEmpty() && textHandler && textHandler(event))
         return true;
     if (event->modifiers() == Qt::ControlModifier && current()
         && (event->key() == Qt::Key_Home || event->key() == Qt::Key_End)) {
@@ -700,8 +721,6 @@ bool AACFocusManager::handleKey(QKeyEvent* event)
     // Leave Windows, screen reader and app shortcuts alone.
     if (event->modifiers() & (Qt::ControlModifier | Qt::AltModifier | Qt::MetaModifier))
         return false;
-    if (m_windows.isEmpty() && textHandler && textHandler(event))
-        return true;
     if (!current())
         repair();
     if (!current())
@@ -733,7 +752,10 @@ bool AACFocusManager::handleKey(QKeyEvent* event)
                 m_holdKey = event->key();
                 QMetaObject::invokeMethod(current(), "startHold", Qt::DirectConnection);
             } else {
+                m_chosenKey = event->key();
+                m_byKeyboard = true;
                 choose();
+                m_byKeyboard = false;
             }
         }
         return true;

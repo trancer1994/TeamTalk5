@@ -771,6 +771,20 @@ m_speakIntoChannel->setAccessibleDescription(tr("When you press Speak, everybody
                                                 "Private messages are only spoken on this device."));
 commBlock->addWidget(m_speakIntoChannel);
 
+const QString alwaysHelp = tr("Choosing the message box or a person opens the AAC keyboard straight away, "
+                              "even with Enter on a real keyboard. "
+                              "Turn this on if your switches type keys such as Tab and Enter.");
+m_alwaysAACKeyboard = makeToggle(tr("Always open the AAC keyboard"));
+m_alwaysAACKeyboard->setAccessibleDescription(alwaysHelp);
+m_alwaysAACKeyboard->setToolTip(alwaysHelp);
+if (m_aac->registry()) {
+    AACElementMetadata md;
+    md.label = tr("Always open the AAC keyboard");
+    md.helpText = alwaysHelp;
+    m_aac->registry()->setMetadata(m_alwaysAACKeyboard, md);
+}
+commBlock->addWidget(m_alwaysAACKeyboard);
+
 m_rootLayout->addLayout(commBlock);
 m_rootLayout->addSpacing(12);
 
@@ -871,7 +885,8 @@ presetBlock->addWidget(m_presetSipPuff);
                   << m_auditory << m_earconVolume << m_earconPitch << m_haptics << m_highlightStyle
                   << m_predictive << m_coreSymbolsFirst << m_curatedStripDwell
                   << m_gridSize
-                  << m_transmitMode << m_sipPuffTransport << m_autoReconnect << m_speakIncoming << m_speakIntoChannel;
+                  << m_transmitMode << m_sipPuffTransport << m_autoReconnect << m_speakIncoming << m_speakIntoChannel
+                  << m_alwaysAACKeyboard;
     for (AACKeyButton* btn : m_testButtons)
         m_interactive << btn;
     m_interactive << m_presetTouch << m_presetEyeGaze << m_presetSwitch
@@ -929,6 +944,7 @@ connect(m_reduceScanSound, &AACToggle::toggled,
 connect(m_autoReconnect, &AACToggle::toggled, this, &AACSettingsScreen::applyToManager);
 connect(m_speakIncoming, &AACToggle::toggled, this, &AACSettingsScreen::applyToManager);
 connect(m_speakIntoChannel, &AACToggle::toggled, this, &AACSettingsScreen::applyToManager);
+connect(m_alwaysAACKeyboard, &AACToggle::toggled, this, &AACSettingsScreen::applyToManager);
     connect(m_gridSize,       &AACComboBox::currentIndexChanged, this, &AACSettingsScreen::onGridSizeChanged);
     connect(m_highlightStyle, &AACComboBox::currentIndexChanged, this, &AACSettingsScreen::onHighlightStyleChanged);
     connect(m_scanningSpeed,  &AACSlider::valueChanged,          this, &AACSettingsScreen::onScanningSpeedChanged);
@@ -1039,6 +1055,7 @@ void AACSettingsScreen::onModesChanged(const AACModeFlags& modes)
     m_autoReconnect->setChecked(modes.autoReconnect);
     m_speakIncoming->setChecked(modes.speakIncomingMessages);
     m_speakIntoChannel->setChecked(modes.speakIntoChannel);
+    m_alwaysAACKeyboard->setChecked(modes.alwaysAACKeyboard);
     m_transmitMode->setCurrentIndex(modes.transmitMode);
     m_curatedStripDwell->setChecked(modes.curatedStripDwell);
 
@@ -1084,6 +1101,7 @@ modes.reduceScanningSoundIntensity = m_reduceScanSound->isChecked();
 modes.autoReconnect = m_autoReconnect->isChecked();
 modes.speakIncomingMessages = m_speakIncoming->isChecked();
 modes.speakIntoChannel = m_speakIntoChannel->isChecked();
+modes.alwaysAACKeyboard = m_alwaysAACKeyboard->isChecked();
     modes.curatedStripDwell = m_curatedStripDwell->isChecked();
 modes.sipPuffTransport =
     (SipPuffTransport)m_sipPuffTransport->currentData().toInt();
@@ -1127,6 +1145,8 @@ void AACSettingsScreen::applyPreset(const AACModeFlags& modes)
     // Nor decide who hears them
     chosen.speakIntoChannel = m_aac->modes().speakIntoChannel;
     chosen.transmitMode = m_aac->modes().transmitMode;
+    // Nor which keyboard they write with
+    chosen.alwaysAACKeyboard = m_aac->modes().alwaysAACKeyboard;
     // Nor which hand they use
     chosen.oneHandSide = m_aac->modes().oneHandSide;
     // Nor whether a lost connection comes back by itself
