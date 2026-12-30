@@ -107,6 +107,9 @@ signals:
     // Sent just before focusChanged, so its name can be said before its help.
     void controlReached(QWidget* control);
     void wrapped();
+    // Somebody chose a text box with a switch, dwell, or sip and puff. A real keyboard writes in
+    // the box instead, so it never comes here.
+    void writingRequested(QWidget* textBox);
     void cancelRequested();
 
 protected:

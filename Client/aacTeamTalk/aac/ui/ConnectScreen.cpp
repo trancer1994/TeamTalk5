@@ -45,6 +45,7 @@ ConnectScreen::ConnectScreen(AACAccessibilityManager* aac, QWidget* parent)
     column->addWidget(m_pasteBtn);
     m_hostPart = addField(tr("Server address"), m_hostEdit);
     m_portPart = addField(tr("Port"), m_portEdit);
+    m_portEdit->setInputMethodHints(Qt::ImhDigitsOnly); // the keyboards open on numbers
     m_userPart = addField(tr("Username"), m_userEdit);
     m_passPart = addField(tr("Password"), m_passEdit);
     m_passEdit->setHidesText(true);

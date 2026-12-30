@@ -1,6 +1,7 @@
 #include "AACTextField.h"
 #include "AACFocusManager.h"
 #include "AACFramework.h"
+#include "AACInputController.h"
 #include <QRegularExpression>
 #include <QAccessible>
 #include <QClipboard>
@@ -888,6 +889,13 @@ void AACTextField::setHighlighted(bool on)
 // ------------------------
 // Mouse and touch
 // ------------------------
+
+void AACTextField::enterEvent(QEnterEvent* event)
+{
+    QWidget::enterEvent(event);
+    if (m_mgr && m_mgr->modes().dwell && m_mgr->modes().curatedStripDwell)
+        m_mgr->inputController()->startDwellOn(this);
+}
 
 void AACTextField::mousePressEvent(QMouseEvent* event)
 {

@@ -425,12 +425,17 @@ Recommended: let them work, and have any key press pause the scan or dwell timer
   - "Gaze + Dwell" can be dwelled on for 3 seconds while dwell is off. No other key can, and a pointer that was already there does nothing.
   - A choice works at once, but `tryModes` keeps it out of what is saved until Finish, or until another setting is changed. Scanning starts at speed 2 and dwell at 1.5 seconds, and the Summary has Slower and Faster keys.
   - Switch Scanning asks about one switch, two switches, or sip and puff. Step scanning with one switch waits until holding it can choose.
-  - Finish pressed while the app moves by itself turns scanning on, because that person needs it.
+  - Finish pressed while the app moves by itself turns scanning on, because that person needs it. It asks for their switch and shows the Summary again.
 - Switch boxes type keys, so the app learns which keys are switches (project owner, 30 December 2026):
-  - `AACLearnSwitchesScreen` opens in setup after Two switches, and from "Set up switches" in AAC Settings. It asks for the switch that moves, then the one that chooses, or only the second when the app scans by itself. After 30 seconds with no switch it goes back and changes nothing.
+  - `AACLearnSwitchesScreen` opens in setup after One switch and Two switches, and from "Set up switches" in AAC Settings. It asks for the switch that moves, then the one that chooses, or only the second when the app scans by itself. After 30 seconds with no switch it goes back and changes nothing. With one switch, setup goes on instead, because the app already moves by itself.
   - Escape, F1 to F12, Shift, Control, Alt, Windows, Insert and the lock keys cannot be learned. A sip, a puff or a controller already works, so the screen says so and goes on.
   - `AACFocusManager::switchHandler` takes the learned keys before anything else, only while scanning or step scanning is on. Holding one is one press. Presets and Reset keep them.
   - In a text box they are switches too. Once somebody types something else there on a real keyboard, they are ordinary keys until that person leaves the box or stops typing for 30 seconds.
+- Choosing a text box with a switch, dwell, or sip and puff opens the AAC keyboard for it (project owner, 30 December 2026). This is the one exception to the rule above that names, passwords and addresses use the normal keyboard. Arriving at a box never opens it, and neither does a real keyboard, a touch or the mouse:
+  - `AACFocusManager::writingRequested` says which box was chosen, and `AACMainWindow::startTyping` opens the keyboard. Done, Enter or Escape goes back to the box and keeps what was written.
+  - `startExact` writes only what is chosen, with no capitals, spaces or full stops added. The port opens on numbers.
+  - A password is dots in the title. F6 says that it is hidden, and F6 and Done only say how many characters there are. Nothing is suggested or learned.
+  - The Symbols page has $ and €, and the Numbers page has a backtick, on rows with room, so that no key is smaller.
 - Switch 1 is A, joystick button 1 or a sip. Switch 2 is B, joystick button 2 or a puff. With step scanning, "Dual switch assignment" says which one moves and which one chooses. With scanning that moves by itself, either one chooses. With neither, Sip-and-Puff Settings decide (project owner, 29 December 2026).
 - On Windows, the controller somebody is using for sips and puffs is the one that vibrates. If it says it has no motors, the click and dimming are used (project owner, 29 December 2026).
 - On a game controller, A is a sip and B is a puff. Holding one for a second does what "Sip/Puff hold behaviour" says; only a button with a hold waits until it is let go. A quick B counts before A is let go, and the other way round, but both within 80 milliseconds are one press. The other buttons do nothing (project owner, 29 December 2026).

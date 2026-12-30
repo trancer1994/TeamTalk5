@@ -580,7 +580,14 @@ void AACFocusManager::moveToEnd(bool last, const QWidget* inside)
     moveTo(target);
 }
 
-void AACFocusManager::choose() { press(current()); }
+void AACFocusManager::choose()
+{
+    QWidget* control = current();
+    if (textBox(control) && control->isEnabled())
+        emit writingRequested(control);
+    else
+        press(control);
+}
 
 void AACFocusManager::press(QWidget* control)
 {

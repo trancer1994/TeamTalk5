@@ -38,6 +38,11 @@ public:
     void setPredictions(const QStringList& words);
     QString contextualHelp() const;
 
+    // For names, addresses and passwords. Only what is chosen is written, with no capitals, spaces
+    // or full stops added. The page they were on comes back afterwards.
+    void startExact(bool numbers, bool secret);
+    void endExact();
+
     enum CursorPlacementMode {
         CursorAfterSpace,         // Proloquo style
         CursorAfterWord,          // LAMP style
@@ -229,6 +234,8 @@ private:
     QString m_currentText;
     int m_cursorPosition = 0;
 
+    bool m_exact = false;
+    KeyboardMode m_modeBefore = LettersMode;
     bool m_shift = false;
     bool m_capsLock = false;
     bool m_frozen = false;

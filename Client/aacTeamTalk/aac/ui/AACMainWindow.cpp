@@ -4,6 +4,7 @@
 #include "AACVocabularyScreen.h"
 #include "AACSetupSummaryScreen.h"
 #include "AACSetupHelp.h"
+#include "AACElementRegistry.h"
 #include "AACLearnSwitchesScreen.h"
 #include "AACSwitchActivationMethodScreen.h"
 #include "ConnectionHubScreen.h"
@@ -358,6 +359,7 @@ void AACMainWindow::onRecordingEnded(const QString& reason)
 
 void AACMainWindow::openOnTop(AACScreenBase* screen)
 {
+    leaveTyping();
     m_onTop << OnTop{screen, m_stack->currentWidget()};
     connect(screen, &AACScreenBase::closed, this, [this, screen]() { giveBack(screen); });
     m_stack->addWidget(screen);
@@ -400,49 +402,112 @@ void AACMainWindow::showNow(QWidget* screen)
 // WRITING SOMETHING OTHER THAN A MESSAGE
 //
 
+// A password is never said, only how long it is
+static QString describeWriting(const QString& title, const AACTextField* field)
+{
+    if (field->text().isEmpty())
+        return AACMainWindow::tr("%1, empty").arg(title);
+    if (field->hidesText())
+        return AACMainWindow::tr("%1, length %2").arg(title).arg(field->text().size());
+    return AACMainWindow::tr("%1, %2").arg(title, field->text());
+}
+
+// They chose a text box with a switch, dwell, or sip and puff, so they need the AAC keyboard
+void AACMainWindow::writeIn(QWidget* textBox)
+{
+    auto* field = qobject_cast<AACTextField*>(textBox);
+    if (!field || m_typingIn || !m_stack->currentWidget()->isAncestorOf(field))
+        return;
+    if (m_aacMainScreen->isAncestorOf(field)) { // the message
+        showScreen(Screen_AACKeyboard);
+        return;
+    }
+    const QString name = m_aac->registry()->nameOf(field);
+    if (field->isReadOnly()) {
+        if (m_earcons) m_earcons->error();
+        m_aacMainScreen->tell(tr("%1 cannot be changed here").arg(name), true);
+        return;
+    }
+    startTyping(field, name);
+}
+
 void AACMainWindow::startTyping(AACTextField* field, const QString& title)
 {
-    if (!field || m_onTop.isEmpty())
+    if (!field)
         return;
+    stopTyping();
     m_typingIn = field;
+    m_typingFrom = m_stack->currentWidget();
     m_typingTitle = title;
     connect(field, &AACTextField::typed, m_aac->speechEngine(), &AACSpeechEngine::speakLetter,
             Qt::UniqueConnection);
     connect(field, &AACTextField::textChanged, m_titleBar, [this, field]() {
         if (m_typingIn == field)
-            m_titleBar->setTitle(tr("%1: %2").arg(m_typingTitle, field->text()));
+            m_titleBar->setTitle(tr("%1: %2").arg(m_typingTitle, field->shownText()));
         showWritingOnSymbols();
     });
     connect(field, &AACTextField::cursorMoved, m_titleBar, [this, field](int position) {
         if (m_typingIn == field)
-            m_aacKeyboardScreen->updateCursorContext(position, field->text());
+            m_aacKeyboardScreen->updateCursorContext(position, field->shownText());
     });
     showWritingOnSymbols();
     field->setCursorPosition(int(field->text().size()));
-    m_aacKeyboardScreen->updateCursorContext(field->cursorPosition(), field->text());
+    m_aacKeyboardScreen->startExact(field->inputMethodHints() & Qt::ImhDigitsOnly, field->hidesText());
+    m_aacKeyboardScreen->updateCursorContext(field->cursorPosition(), field->shownText());
 
-    const bool symbols = m_aac->setup().typingMethod == TypingMethod::SymbolGrid;
+    const bool symbols = m_aac->setup().typingMethod == TypingMethod::SymbolGrid && !field->hidesText();
     QWidget* screen = m_stack->widget(symbols ? Screen_AACSymbolGrid : Screen_AACKeyboard);
     m_aac->focusManager()->forgetScreen(screen);
     if (m_earcons) m_earcons->navForward();
     showNow(screen);
-    m_titleBar->setTitle(tr("%1: %2").arg(title, field->text()));
-    m_aacMainScreen->tell(tr("%1, %2. Press Done when you have finished.").arg(title, field->text()));
+    m_titleBar->setTitle(tr("%1: %2").arg(title, field->shownText()));
+    m_aacMainScreen->tell(tr("%1. Press Done when you have finished.").arg(describeWriting(title, field)));
 }
 
 void AACMainWindow::finishTyping()
 {
+    QWidget* from = m_onTop.isEmpty() ? m_typingFrom.data() : m_onTop.last().screen;
+    AACTextField* field = stopTyping();
+    if (m_earcons) m_earcons->navBack();
+    if (from)
+        showNow(from);
+    if (field)
+        m_aacMainScreen->tell(describeWriting(m_typingTitle, field));
+}
+
+AACTextField* AACMainWindow::stopTyping()
+{
     AACTextField* field = m_typingIn;
     m_typingIn = nullptr;
-    if (field)
-        disconnect(field, nullptr, m_titleBar, nullptr);
-    m_aacMainScreen->tellCursorContext(); // the keyboard is for the message again
+    m_typingFrom = nullptr;
+    if (!field)
+        return nullptr;
+    disconnect(field, nullptr, m_titleBar, nullptr);
+    disconnect(field, &AACTextField::typed, m_aac->speechEngine(), &AACSpeechEngine::speakLetter);
+    m_aacKeyboardScreen->endExact();
+    m_aacMainScreen->tellCursorContext();
     showWritingOnSymbols();
-    if (m_earcons) m_earcons->navBack();
-    if (!m_onTop.isEmpty())
-        showNow(m_onTop.last().screen);
-    if (field)
-        m_aacMainScreen->tell(tr("%1, %2").arg(m_typingTitle, field->text()));
+    return field;
+}
+
+// Another screen opens over the keyboard, such as settings, or the channel once it is joined.
+// Going back from there leads to the box and not to the keyboard.
+void AACMainWindow::leaveTyping()
+{
+    if (!m_typingIn || !m_onTop.isEmpty())
+        return;
+    QWidget* from = m_typingFrom;
+    stopTyping();
+    if (from)
+        m_stack->setCurrentWidget(from);
+}
+
+void AACMainWindow::sayTyping()
+{
+    if (m_typingIn->hidesText())
+        m_aacMainScreen->tell(tr("Hidden. %1").arg(describeWriting(m_typingTitle, m_typingIn)), true);
+    else
+        m_aac->speechEngine()->speak(m_typingIn->text());
 }
 
 // The symbols screen shows what the symbols go into
@@ -633,10 +698,10 @@ connect(m_aacSwitchMethodScreen, &AACSwitchActivationMethodScreen::activationMet
     m_pendingSetup.switchMethod = method;
     m_aac->tryCommMethod(m_pendingSetup);
     m_setupHelp->waitAgain();
-    if (method == SwitchActivationMethod::DualSwitch)
-        learnSwitches(false, true);
-    else
+    if (method == SwitchActivationMethod::SipAndPuff)
         askAfterCommMethod();
+    else
+        learnSwitches(method == SwitchActivationMethod::AutoScan, true);
 });
 connect(m_aacSwitchMethodScreen, &AACSwitchActivationMethodScreen::backRequested,
         this, [this]() { showScreen(Screen_AACCommMethod); });
@@ -693,13 +758,18 @@ connect(m_aacSummaryScreen, &AACSetupSummaryScreen::backRequested,
 
 // 4. Summary → Finish onboarding → Connect
 connect(m_aacSummaryScreen, &AACSetupSummaryScreen::setupComplete,
-        this, [this](AACSetupConfig cfg) {
+        this, [this](const AACSetupConfig& cfg) {
 
-    // Somebody who needed the app to move by itself up to here still needs it to
+    // Somebody who needed the app to move by itself up to here still needs it to. It has to know
+    // their switch as well, and then the Summary shows what has changed.
     if (m_setupHelp->isMoving()) {
-        cfg.commMethod = CommMethod::SwitchScanning;
-        cfg.switchMethod = SwitchActivationMethod::AutoScan;
-        m_aac->tryCommMethod(cfg);
+        m_pendingSetup = cfg;
+        m_pendingSetup.commMethod = CommMethod::SwitchScanning;
+        m_pendingSetup.switchMethod = SwitchActivationMethod::AutoScan;
+        m_aac->tryCommMethod(m_pendingSetup);
+        m_aacSummaryScreen->setConfig(m_pendingSetup); // Back leads there
+        learnSwitches(true, true);
+        return;
     }
     m_aac->finishSetup(cfg);
     m_aacMainScreen->applyTypingMethod();
@@ -1302,7 +1372,7 @@ connect(m_aacSymbolGridScreen, &AACSymbolGridScreen::deleteRequested,
 connect(m_aacSymbolGridScreen, &AACSymbolGridScreen::speakRequested,
         this, [this]() {
     if (m_typingIn)
-        m_aac->speechEngine()->speak(m_typingIn->shownText());
+        sayTyping();
     else
         m_aacMainScreen->speakMessage();
 });
@@ -1526,6 +1596,8 @@ connect(m_settingsScreen, &AACSettingsScreen::calibrateRequested,
             openOnTop(screen);
         });
 
+connect(m_aac->focusManager(), &AACFocusManager::writingRequested, this, &AACMainWindow::writeIn);
+
 connect(m_aac, &AACAccessibilityManager::changeValueRequested, this, [this](QWidget* control) {
     // Only from the screen in front
     if (control && m_stack->currentWidget()->isAncestorOf(control))
@@ -1620,9 +1692,14 @@ void AACMainWindow::learnSwitches(bool oneSwitch, bool inSetup)
         if (inSetup)
             askAfterCommMethod();
     });
-    connect(screen, &AACLearnSwitchesScreen::nothingLearned, this, [this](const QString& reason) {
-        m_titleBar->showNotice(QStringLiteral("!"), reason, tr("Nothing changed"), true);
-        m_aacMainScreen->tell(reason, true);
+    connect(screen, &AACLearnSwitchesScreen::nothingLearned, this, [this, oneSwitch, inSetup](const QString& reason) {
+        // The app already moves for them, so one switch that cannot be learned never stops setup
+        const bool goOn = oneSwitch && inSetup;
+        const QString words = goOn ? tr("%1 You can set it up later in AAC Settings.").arg(reason) : reason;
+        m_titleBar->showNotice(QStringLiteral("!"), words, tr("Nothing changed"), true);
+        m_aacMainScreen->tell(words, true);
+        if (goOn)
+            askAfterCommMethod();
     });
     openOnTop(screen);
 }
@@ -1688,6 +1765,8 @@ void AACMainWindow::showScreen(ScreenId id)
     if (id == Screen_ConnectionHub && m_aac->hasConnected())
         id = Screen_AACServerDiscovery;
 
+    if (id != Screen_AACKeyboard && id != Screen_AACSymbolGrid)
+        leaveTyping();
     rememberBeforeSettings(id);
     QWidget* screen = m_stack->widget(static_cast<int>(id));
 
@@ -2075,7 +2154,7 @@ if (auto* scr = qobject_cast<InChannelScreen*>(m_stack->currentWidget())) {
 
     // F6 and F7 are for the message, and not for a name being written
     if (m_typingIn && e->key() == Qt::Key_F6) {
-        m_aac->speechEngine()->speak(m_typingIn->text());
+        sayTyping();
         return;
     }
     if (m_typingIn && e->key() == Qt::Key_F7) {

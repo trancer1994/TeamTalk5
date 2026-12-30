@@ -136,9 +136,14 @@ void recordSpokenMessage(const AACMessage& msg, bool heardInChannel);
     // The AAC keyboard and symbols write here instead of in the message, while this is set
     void startTyping(AACTextField* field, const QString& title);
     void finishTyping();
+    AACTextField* stopTyping(); // the keyboard is for the message again
+    void leaveTyping();         // for another screen, with what they wrote kept in the box
+    void sayTyping();
+    void writeIn(QWidget* textBox);
     void showWritingOnSymbols();
     bool typeInField(const std::function<void(AACTextField*)>& change);
     QPointer<AACTextField> m_typingIn;
+    QPointer<QWidget> m_typingFrom; // the screen it is on
     QString m_typingTitle;
 
     // Asks "Keep this setting?" after the sip and puff strengths change

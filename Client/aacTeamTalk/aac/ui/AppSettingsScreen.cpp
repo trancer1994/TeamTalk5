@@ -1,4 +1,5 @@
 #include "AppSettingsScreen.h"
+#include "AACFocusManager.h"
 #include "AACToggle.h"
 #include "AACTextField.h"
 #include "AACFramework.h"
@@ -148,6 +149,9 @@ AppSettingsScreen::AppSettingsScreen(AACAccessibilityManager* aac, QWidget* pare
     // Coming back must not undo what has not been saved yet
     connect(m_aac, &AACAccessibilityManager::changeValueRequested, this, [this](QWidget* control) {
         m_changing = isAncestorOf(control);
+    });
+    connect(m_aac->focusManager(), &AACFocusManager::writingRequested, this, [this](QWidget* box) {
+        m_changing = isAncestorOf(box);
     });
     showToggles();
 }

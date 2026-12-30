@@ -30,9 +30,14 @@ void setMaxSuggestions(int n);
     QList<QWidget*> primaryWidgets() const;
     // The "Predictive strip" setting. The strip is hidden when it is off.
     bool isWanted() const;
+    // Nothing is suggested while a password is written
+    void setPaused(bool paused);
 
     QSize sizeHint() const override;
     QSize minimumSizeHint() const override;
+
+private:
+    bool m_paused = false;
 
 protected:
     void resizeEvent(QResizeEvent* event) override;

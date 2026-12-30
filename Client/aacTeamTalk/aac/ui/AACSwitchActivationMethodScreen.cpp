@@ -38,7 +38,7 @@ AACSwitchActivationMethodScreen::AACSwitchActivationMethodScreen(AACAccessibilit
     };
 
     addMethod(tr("One switch"),
-              tr("The app moves by itself, and your switch chooses. A sip or a puff works too."),
+              tr("The app moves by itself, and your switch chooses. A sip or a puff works too. The next screen asks you to press it."),
               SwitchActivationMethod::AutoScan);
     addMethod(tr("Two switches"),
               tr("One switch moves, and the other chooses. The next screen asks you to press them."),

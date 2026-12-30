@@ -289,6 +289,12 @@ connect(m_inputController, &AACInputController::activationRequested,
 
 QString AACKeyboardScreen::contextualHelp() const
 {
+    if (m_exact)
+        return tr("Keyboard. "
+                  "Only what you choose is written. "
+                  "Press F6 to hear it. "
+                  "Press F7 to clear it. "
+                  "Choose Done or Enter, or press Escape, to go back.");
     return tr("Keyboard. "
                "Type to enter text. "
                "Press F6 to speak your message. "
@@ -325,7 +331,7 @@ void AACKeyboardScreen::populateNumbersRows()
                       << "-" << "/" << ":" << ";" << "(" << ")" << "£" << "&" << "@");
 
     m_numbersRows << (QStringList()
-                      << "\"" << "." << "," << "?" << "!" << "'");
+                      << "\"" << "." << "," << "?" << "!" << "'" << "`");
 }
 
 void AACKeyboardScreen::populateSymbolsRows()
@@ -337,7 +343,7 @@ void AACKeyboardScreen::populateSymbolsRows()
                       << "[" << "]" << "{" << "}" << "#" << "%" << "^" << "*" << "+");
 
     m_symbolsRows << (QStringList()
-                      << "_" << "\\" << "|" << "~" << "<" << ">" << "=");
+                      << "_" << "\\" << "|" << "~" << "<" << ">" << "=" << "$" << "€");
 }
 
 void AACKeyboardScreen::populateGridItems()
@@ -597,6 +603,31 @@ void AACKeyboardScreen::setMode(KeyboardMode mode)
 
     rebuildKeyboard();
 }
+
+void AACKeyboardScreen::startExact(bool numbers, bool secret)
+{
+    if (!m_exact)
+        m_modeBefore = m_mode;
+    m_exact = true;
+    if (m_shift && !m_capsLock)
+        toggleShift();
+    m_predictiveStrip->setPaused(secret);
+    setMode(numbers ? NumbersMode : LettersMode);
+    applyLargeTargets(); // a line more or less
+}
+
+void AACKeyboardScreen::endExact()
+{
+    if (!m_exact)
+        return;
+    m_exact = false;
+    if (m_shift && !m_capsLock)
+        toggleShift();
+    m_predictiveStrip->setPaused(false);
+    setMode(m_modeBefore);
+    applyLargeTargets();
+}
+
 void AACKeyboardScreen::handleModeLetters() { setMode(LettersMode); }
 void AACKeyboardScreen::handleModeNumbers() { setMode(NumbersMode); }
 void AACKeyboardScreen::handleModeSymbols() { setMode(SymbolsMode); }
@@ -1226,8 +1257,7 @@ bool AACKeyboardScreen::handleEditingButton(const QString& text)
 
 void AACKeyboardScreen::handleKeyButtonActivated(const QString& text)
 {
-    QString out = applyAutoCapitalization(text);
-    out = applySmartSpacing(out);
+    QString out = m_exact ? text : applySmartSpacing(applyAutoCapitalization(text));
 
     if ((m_shift || m_capsLock) && out.size() == 1 && out.at(0).isLetter())
         out = out.toUpper();
@@ -1241,7 +1271,7 @@ void AACKeyboardScreen::handleKeyButtonActivated(const QString& text)
 void AACKeyboardScreen::handleBackspaceActivated()
 {
     // At the start there may still be a selection. The box says if there is nothing to delete.
-    if (m_cursorPosition <= 0) {
+    if (m_exact || m_cursorPosition <= 0) {
         emit backspacePressed();
         return;
     }
@@ -1296,6 +1326,11 @@ void AACKeyboardScreen::handleNewLineActivated()
 
 void AACKeyboardScreen::handleSpaceActivated()
 {
+    if (m_exact) {
+        emit spacePressed();
+        return;
+    }
+
     // --- 1. DOUBLE-SPACE → period insertion (word␣␣ → word.␣)
     if (m_cursorPosition > 0 && m_cursorPosition <= m_currentText.size()) {
 
@@ -1477,7 +1512,7 @@ void AACKeyboardScreen::replaceTokenAtCursor(const QString& replacement)
 
     // --- 1. CURSOR-AWARE CAPITALIZATION ---
     QString word = replacement;
-    if (shouldAutoCapitalize(m_currentText, start))
+    if (!m_exact && shouldAutoCapitalize(m_currentText, start))
         word[0] = word[0].toUpper();
 
     // --- 2. CURSOR-AWARE PUNCTUATION MERGING ---
@@ -1502,7 +1537,7 @@ void AACKeyboardScreen::replaceTokenAtCursor(const QString& replacement)
     QString newText = before;
 
     // Leading space if needed
-    if (!beforeHasSpace && !before.isEmpty() && !before.endsWith('\n'))
+    if (!m_exact && !beforeHasSpace && !before.isEmpty() && !before.endsWith('\n'))
         newText += ' ';
 
     int wordStartPos = newText.size();
@@ -1512,7 +1547,9 @@ void AACKeyboardScreen::replaceTokenAtCursor(const QString& replacement)
     // Trailing space rules
     bool needTrailingSpace = false;
 
-    if (after.isEmpty()) {
+    if (m_exact) {
+        // Nothing that was not chosen
+    } else if (after.isEmpty()) {
         // End of text → always add trailing space
         needTrailingSpace = true;
     } else if (!afterHasSpace && !afterIsPunct) {
