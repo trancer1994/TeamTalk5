@@ -2,6 +2,7 @@
 #include "AACFocusManager.h"
 #include "AACFramework.h"
 #include "AACKeyButton.h"
+#include "AACMenuScreen.h"
 #include "AACPagedArea.h"
 #include <QVBoxLayout>
 #include <QLabel>
@@ -28,13 +29,15 @@ ChannelListScreen::ChannelListScreen(AACAccessibilityManager* aac, QWidget* pare
     m_list->setSpacing(column->spacing());
     column->addWidget(list);
 
-    // Refresh + Back row. Back is last on every screen.
     auto* refreshBtn = new AACKeyButton(tr("Refresh"), m_aac, this);
-    auto* backBtn = new AACKeyButton(tr("Back"), m_aac, this);
     auto* accountBtn = new AACKeyButton(tr("Switch account"), m_aac, this);
     accountBtn->setAccessibleDescription(tr("Uses another of your logins on this server."));
     connect(accountBtn, &AACKeyButton::keyActivated, this, &ChannelListScreen::switchAccountRequested);
-    area->addRow({refreshBtn, accountBtn, backBtn});
+    area->addRow({refreshBtn, accountBtn});
+    // Back is last on every screen
+    auto* menuBtn = AACMenuScreen::menuKey(this, m_aac);
+    auto* backBtn = new AACKeyButton(tr("Back"), m_aac, this);
+    area->addRow({menuBtn, backBtn});
     column->addStretch();
 
     connect(backBtn, &AACKeyButton::keyActivated, this, [this]() {
@@ -60,6 +63,7 @@ QString ChannelListScreen::contextualHelp() const
                "Press Enter to join. "
                "Press F5 to refresh. "
                "Press Shift+F9, or choose Switch account, to use another of your logins on this server. "
+               "Choose Menu for help and settings. "
                "Press Escape to go back.");
 }
 void ChannelListScreen::setChannels(const QList<ChannelInfo>& channels, bool sayHowMany)

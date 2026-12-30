@@ -1,4 +1,5 @@
 #include "InChannelScreen.h"
+#include "AACMenuScreen.h"
 
 #include <QAccessible>
 #include <QHBoxLayout>
@@ -150,6 +151,7 @@ sendToLayout->addWidget(m_closeSendToPanelButton);
 
 connect(m_closeSendToPanelButton, &AACKeyButton::keyActivated,
         this, [this](const QString&) { closeSendToPanel(); });
+    m_menuButton = AACMenuScreen::menuKey(this, m_aac);
     m_leaveButton = new AACKeyButton(tr("Leave"), m_aac, this);
 m_leaveButton->setAccessibleName(tr("Leave channel"));
 m_leaveButton->setFocusPolicy(Qt::NoFocus);
@@ -235,7 +237,8 @@ m_rootLayout->addWidget(m_sendToPanel);
     // In the order that AACFocus goes through them
     m_area->addRow({m_microphone});
     m_area->addRow({m_volDownButton, m_volUpButton, m_setNormalButton});
-    m_area->addRow({m_historyButton, m_recording, m_accountButton, m_shareButton, m_leaveButton});
+    m_area->addRow({m_historyButton, m_recording, m_accountButton, m_shareButton});
+    m_area->addRow({m_menuButton, m_leaveButton});
 
     updateSendToButtonLabel();
     updatePresenceSummary();
@@ -373,6 +376,7 @@ QString InChannelScreen::contextualHelp() const
         "Choose History to read earlier messages. "
         "Press Shift+F9, or choose Switch account, to use another of your logins on this server. "
         "Choose Share server to copy a link to it for somebody else. "
+        "Choose Menu for help and settings. "
         "Choose Leave to leave the channel."
     ).arg(symbolGridShown() ? tr("Press F4 to write with the keyboard, or F5 with symbols.")
                             : tr("Press F4 to write with the keyboard."));
@@ -391,6 +395,7 @@ QList<QWidget*> InChannelScreen::interactiveWidgets() const
     out << m_recording;
     out << m_accountButton;
     out << m_shareButton;
+    out << m_menuButton;
     out << m_leaveButton;
     return out;
 }
@@ -400,6 +405,7 @@ QList<QWidget*> InChannelScreen::primaryWidgets() const
     QList<QWidget*> out;
     out << m_messageBoxButton;
     out << m_sendToButton;
+    out << m_menuButton; // the way to the settings, where Ultra-Minimal Mode is turned off
     return out;
 }
 

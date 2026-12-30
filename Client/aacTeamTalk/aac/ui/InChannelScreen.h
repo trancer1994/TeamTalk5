@@ -99,6 +99,7 @@ private:
     AACAccessibilityManager* m_aac = nullptr;
     BackendAdapter* m_backend = nullptr;
 
+    AACKeyButton* m_menuButton = nullptr;
     AACPagedArea* m_area = nullptr;
     QVBoxLayout* m_rootLayout = nullptr; // the column in it
 

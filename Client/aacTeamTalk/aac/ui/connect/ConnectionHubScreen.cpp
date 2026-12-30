@@ -1,4 +1,5 @@
 #include "ConnectionHubScreen.h"
+#include "AACMenuScreen.h"
 #include "AACFramework.h"
 #include "AACElementRegistry.h"
 #include "AACPagedArea.h"
@@ -88,7 +89,12 @@ ConnectionHubScreen::ConnectionHubScreen(AACAccessibilityManager* aac, QWidget* 
         tr("Select this to scan a QR code."),
         [this]() { emit qrScanRequested(); });
 
-    // 7. Back
+    // 7. Menu
+    auto* menuBtn = AACMenuScreen::menuKey(this, aac);
+    menuBtn->setMinimumHeight(140);               // as tall as Back
+    menuBtn->setDeepWell(true);
+
+    // 8. Back
     auto* backBtn = new AACKeyButton(tr("Back"), aac, this);
     add(backBtn,
         tr("Back"),
@@ -100,7 +106,7 @@ ConnectionHubScreen::ConnectionHubScreen(AACAccessibilityManager* aac, QWidget* 
     area->addRow({m_reconnectBtn, manualBtn});
     area->addRow({findBtn, publicBtn});
     area->addRow({joinBtn, qrBtn});
-    area->column()->addWidget(backBtn);
+    area->addRow({menuBtn, backBtn});
     area->column()->addStretch();   // ⭐ keeps layout balanced
     showReconnect();
 }
@@ -134,6 +140,7 @@ QString ConnectionHubScreen::contextualHelp() const
         "Press F1 for AAC Settings. "
         "Press F2 for Speech Settings. "
         "Press F3 for App Settings. "
-        "Press Shift F12 for help."
+        "Press Shift F12 for help. "
+        "Choose Menu for help and settings without a keyboard."
     );
 }

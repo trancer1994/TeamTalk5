@@ -240,6 +240,11 @@ ChannelPasswordScreen* m_channelPasswordScreen = nullptr;
     // Settings can be opened from anywhere, and Back goes to the screen before, such as the channel
     void rememberBeforeSettings(ScreenId opening);
     void backFromSettings();
+    // The Menu key of the screen that is open
+    void openMenu();
+    // Closes the menu, and any help on top of it
+    void leaveMenuFor(ScreenId id);
+    void backFromMessage();
     QList<ScreenId> m_beforeSettings;
     void cycleConnectMode(int delta);
     void applyInitialFocus(ScreenId id);
@@ -252,6 +257,9 @@ AACInput m_lastUsedAACInput = AACInput::Keyboard;
 void initHelpRegistry();
 // arrived: AAC focus has just moved to a control, whose name is said first. Otherwise the person asked.
 void speakContextualHelp(const QString& name = QString(), bool arrived = false);
+    // What a screen is for: all of its help if they asked, or something short in fatigue mode
+    // and when they have just arrived
+    QString helpForScreen(QWidget* screen, bool arrived) const;
     void giveControlsToFocus(QWidget* screen);
 bool m_skipNextContextualHelp = false;
 

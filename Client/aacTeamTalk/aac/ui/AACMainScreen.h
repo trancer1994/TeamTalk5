@@ -57,6 +57,7 @@ void sendToUserMessage(const AACMessage& msg);
 void speakAACMessage(const AACMessage& msg);
     void clearRequested();
     void doneRequested();
+    void backRequested();
     void keyboardRequested();
     void symbolGridRequested();
     void recorderRequested();
@@ -138,6 +139,8 @@ AACMessageHistoryViewer* m_historyViewer = nullptr;
 QLabel* m_semanticLabel = nullptr;
 QLabel* m_cursorSemanticLabel = nullptr;
     QVBoxLayout* m_outerLayout = nullptr;
+    AACKeyButton* m_menuButton = nullptr;
+    AACKeyButton* m_backButton = nullptr;
     AACPagedArea* m_area = nullptr;      // the Compose tab
     QVBoxLayout* m_rootLayout = nullptr; // the column in it
 QTabWidget* m_tabs = nullptr;

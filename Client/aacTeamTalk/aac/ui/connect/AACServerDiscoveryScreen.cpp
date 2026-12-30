@@ -1,4 +1,5 @@
 #include "AACServerDiscoveryScreen.h"
+#include "AACMenuScreen.h"
 #include "AACFocusManager.h"
 #include "AACFramework.h"
 #include "AACPagedArea.h"
@@ -88,7 +89,11 @@ AACServerDiscoveryScreen::AACServerDiscoveryScreen(AACAccessibilityManager* aac,
     m_area->addRow({m_againBtn, m_manualBtn});
 
     // Back is last on every screen
-    m_backBtn = addMethod(tr("Back"));
+    auto* menuBtn = AACMenuScreen::menuKey(this, aac);
+    menuBtn->setDeepWell(true);
+    m_backBtn = new AACKeyButton(tr("Back"), aac, this);
+    m_backBtn->setDeepWell(true);
+    m_area->addRow({menuBtn, m_backBtn});
     column->addStretch();
 
     connect(m_reconnectBtn, &AACKeyButton::keyActivated,
@@ -172,7 +177,8 @@ QString AACServerDiscoveryScreen::contextualHelp() const
                   "Press Escape to go back. "
                   "Press F1 for AAC Settings. "
                   "Press F2 for Speech Settings. "
-                  "Press F3 for App Settings.").arg(share);
+                  "Press F3 for App Settings. "
+                  "Choose Menu for help and settings without a keyboard.").arg(share);
 
     if (m_showingList)
         return tr("Choose a server. "
@@ -182,7 +188,8 @@ QString AACServerDiscoveryScreen::contextualHelp() const
                   "Press Escape to go back. "
                   "Press F1 for AAC Settings. "
                   "Press F2 for Speech Settings. "
-                  "Press F3 for App Settings.").arg(share);
+                  "Press F3 for App Settings. "
+                  "Choose Menu for help and settings without a keyboard.").arg(share);
 
     return tr("Server discovery. ")
         + (m_reconnectBtn->isVisibleTo(this)
@@ -198,7 +205,8 @@ QString AACServerDiscoveryScreen::contextualHelp() const
               "Press F1 for AAC Settings. "
               "Press F2 for Speech Settings. "
               "Press F3 for App Settings. "
-              "Press Shift F12 for help.");
+              "Press Shift F12 for help. "
+              "Choose Menu for help and settings without a keyboard.");
 }
 
 // What is not in use is hidden, so AACFocus and scanning never stop on it

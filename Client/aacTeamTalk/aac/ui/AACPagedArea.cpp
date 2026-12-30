@@ -293,6 +293,16 @@ void AACPagedArea::showControl(QWidget* control)
         showPart(part);
 }
 
+void AACPagedArea::startAtTop()
+{
+    if (parts() < 2)
+        return;
+    m_followFocus = false;
+    showPart(0);
+    if (m_aac && m_aac->focusManager())
+        m_aac->focusManager()->focusOn(m_down);
+}
+
 // AACFocus stays on Up or Down, so it can be pressed again
 void AACPagedArea::step(int by)
 {

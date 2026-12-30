@@ -42,6 +42,8 @@ public:
     int parts() const { return int(m_tops.size()); }
     int part() const { return m_part; }
     void showPart(int part);
+    // For a screen to read. AACFocus goes to Down, if there is more than fits.
+    void startAtTop();
     // How tall one control can be and still be seen whole when Up and Down are there
     int roomForOne() const;
     // How tall Up and Down are, when they are there

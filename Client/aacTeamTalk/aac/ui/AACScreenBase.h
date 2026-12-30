@@ -50,6 +50,8 @@ signals:
     void requestTitleChange(const QString& title);
     // A screen that was opened on top of another has been closed
     void closed();
+    // Its Menu key was chosen, see AACMenuScreen::menuKey
+    void menuRequested();
 
 protected:
     // Adds a control to this screen. Primary ones stay in Ultra-Minimal Mode.

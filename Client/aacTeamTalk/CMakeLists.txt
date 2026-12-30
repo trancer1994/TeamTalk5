@@ -162,6 +162,8 @@ set (AAC_SOURCES
   aac/ui/AACKeepSettingScreen.h
   aac/ui/AACLearnSwitchesScreen.cpp
   aac/ui/AACLearnSwitchesScreen.h
+  aac/ui/AACMenuScreen.cpp
+  aac/ui/AACMenuScreen.h
   aac/ui/AACShareServerScreen.cpp
   aac/ui/AACShareServerScreen.h
   aac/ui/AACSwitchAccountScreen.cpp

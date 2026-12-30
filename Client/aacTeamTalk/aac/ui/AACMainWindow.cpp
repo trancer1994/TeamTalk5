@@ -22,6 +22,7 @@
 #include "AACCalibrateScreen.h"
 #include "AACTeachBreathsScreen.h"
 #include "AACChangeValueScreen.h"
+#include "AACMenuScreen.h"
 #include "AACSpeechSound.h"
 #include "AACTextField.h"
 #include "SipPuffManager.h"
@@ -1582,6 +1583,12 @@ connect(m_backend, &BackendAdapter::userLeftAAC,
         m_backend->endAutoSilenceSession();
     });
 
+connect(m_aacMainScreen, &AACMainScreen::backRequested, this, &AACMainWindow::backFromMessage);
+
+for (AACScreenBase* screen : std::initializer_list<AACScreenBase*>{
+         m_connectionHubScreen, m_AACServerDiscoveryScreen, m_channelListScreen, m_inChannelScreen, m_aacMainScreen})
+    connect(screen, &AACScreenBase::menuRequested, this, &AACMainWindow::openMenu);
+
 connect(m_aacMainScreen, &AACMainScreen::keyboardRequested,
         this, [this]() {
     showScreen(Screen_AACKeyboard);
@@ -2397,6 +2404,52 @@ void AACMainWindow::rememberBeforeSettings(ScreenId opening)
         m_beforeSettings << from;
 }
 
+void AACMainWindow::openMenu()
+{
+    QWidget* from = m_stack->currentWidget();
+    if (!m_onTop.isEmpty() || !from)
+        return;
+    const bool finding = from == m_AACServerDiscoveryScreen || from == m_connectionHubScreen;
+    auto* menu = new AACMenuScreen(!finding, m_aac, this);
+    connect(menu, &AACMenuScreen::helpRequested, this, [this, from]() {
+        if (m_earcons) m_earcons->help();
+        openOnTop(new AACHelpScreen(from->accessibleName(), helpForScreen(from, false), m_aac, this));
+    });
+    connect(menu, &AACMenuScreen::placeChosen, this, [this](AACMenuScreen::Place place) {
+        switch (place) {
+        case AACMenuScreen::Place::AACSettings:    leaveMenuFor(Screen_Settings); break;
+        case AACMenuScreen::Place::SpeechSettings: leaveMenuFor(Screen_SpeechSettings); break;
+        case AACMenuScreen::Place::AppSettings:    leaveMenuFor(Screen_AppSettings); break;
+        case AACMenuScreen::Place::FindServers:    leaveMenuFor(Screen_AACServerDiscovery); break;
+        }
+    });
+    openOnTop(menu);
+}
+
+void AACMainWindow::leaveMenuFor(ScreenId id)
+{
+    if (id == Screen_Settings)
+        m_settingsScreen->showList();
+    if (id == Screen_AACServerDiscovery) {
+        m_AACServerDiscoveryScreen->showMethods();
+        m_backFromConnect = id;
+        stopReconnecting(); // as in showScreen()
+    }
+    showScreen(id); // under the menu, so Back in the settings goes to where the menu was opened
+    if (m_earcons) m_earcons->navForward();
+    while (!m_onTop.isEmpty())
+        giveBack(m_onTop.first().screen);
+}
+
+// The message is kept
+void AACMainWindow::backFromMessage()
+{
+    if (m_backend->currentChannelId() > 0)
+        showScreen(Screen_InChannel);
+    else // they have been disconnected since
+        showScreen(Screen_AACServerDiscovery);
+}
+
 void AACMainWindow::backFromSettings()
 {
     if (m_earcons) m_earcons->navBack();
@@ -2692,9 +2745,8 @@ if (auto* scr = qobject_cast<InChannelScreen*>(m_stack->currentWidget())) {
             showScreen(Screen_AACMain);
         else if (now == m_aacMainScreen && m_aacMainScreen->goBack())
             ; // from the history to the message
-        else if (m_backend->currentChannelId() > 0
-                 && (now == m_aacKeyboardScreen || now == m_aacMainScreen))
-            showScreen(Screen_InChannel);
+        else if (now == m_aacKeyboardScreen || now == m_aacMainScreen)
+            backFromMessage();
         else if (auto* screen = qobject_cast<AACScreenBase*>(now); !screen || !screen->goBack())
             return; // nothing to go back to, or a channel, which is only left on purpose
         if (m_earcons) m_earcons->navBack();
@@ -2708,6 +2760,22 @@ if (auto* scr = qobject_cast<InChannelScreen*>(m_stack->currentWidget())) {
     //  AAC SETTINGS CLUSTER (F1–F3)
     // ────────────────────────────────────────────────
     //
+    // From the menu, these go where they say at once
+    if (!m_onTop.isEmpty() && qobject_cast<AACMenuScreen*>(m_onTop.first().screen)) {
+        const auto go = [&](ScreenId id, const QString& name) {
+            hapticNav();
+            leaveMenuFor(id);
+            speakNav(name);
+        };
+        switch (e->key()) {
+        case Qt::Key_F1:  go(Screen_Settings, tr("AAC settings")); return;
+        case Qt::Key_F2:  go(Screen_SpeechSettings, tr("Speech settings")); return;
+        case Qt::Key_F3:  go(Screen_AppSettings, tr("App settings")); return;
+        case Qt::Key_F12: go(Screen_AACServerDiscovery, tr("Server discovery")); return;
+        default: break;
+        }
+    }
+
     if (e->key() == Qt::Key_F1) {
         if (m_earcons) m_earcons->navForward();
         hapticNav();
@@ -2863,6 +2931,23 @@ if (auto* scr = qobject_cast<InChannelScreen*>(m_stack->currentWidget())) {
     //
     QMainWindow::keyPressEvent(e);
 }
+QString AACMainWindow::helpForScreen(QWidget* screen, bool arrived) const
+{
+    const bool brief = !arrived && m_aac->modes().fatigueMode;
+    const auto* base = qobject_cast<AACScreenBase*>(screen);
+    const auto* adapter = dynamic_cast<AACScreenAdapter*>(screen);
+    QString about;
+    if (!arrived && base)
+        about = brief ? base->shortHelp() : base->contextualHelp();
+    if (about.isEmpty() && adapter)
+        about = adapter->screenLevelHelp();
+    if (about.isEmpty())
+        about = m_helpRegistry.value(static_cast<ScreenId>(m_stack->indexOf(screen))).screenHelp;
+    if (brief && about.isEmpty() && base)
+        about = base->contextualHelp(); // it has nothing shorter
+    return about;
+}
+
 void AACMainWindow::speakContextualHelp(const QString& name, bool arrived)
 {
     if (!m_aac || !m_aac->speechEngine())
@@ -2937,16 +3022,7 @@ void AACMainWindow::speakContextualHelp(const QString& name, bool arrived)
 
     // The screen: all of its help if they asked, or something short when they have just arrived,
     // because in Help Mode it is heard at every control
-    QString about;
-    auto* base = qobject_cast<AACScreenBase*>(m_stack->currentWidget());
-    if (!arrived && base)
-        about = brief ? base->shortHelp() : base->contextualHelp();
-    if (about.isEmpty())
-        about = screen->screenLevelHelp();
-    if (about.isEmpty())
-        about = m_helpRegistry[id].screenHelp;
-    if (brief && about.isEmpty() && base)
-        about = base->contextualHelp(); // it has nothing shorter
+    QString about = helpForScreen(m_stack->currentWidget(), arrived);
     if (brief && !text.isEmpty())
         about.clear();
 

@@ -1,5 +1,6 @@
 #include "AACMainScreen.h"
 #include "AACKeyButton.h"
+#include "AACMenuScreen.h"
 #include "AACFocusManager.h"
 #include "AACTextField.h"
 #include <QAccessible>
@@ -158,6 +159,17 @@ m_recorderButton = new AACKeyButton(tr("Recorder"), m_aac, this);
 secondRow->addWidget(m_recorderButton, 1);
 m_recorderButton->setAccessibleDescription("Open the AAC conversation recorder.");
 
+// Back is last on every screen
+QBoxLayout* lastRow = newRow(nullptr);
+actionLayout->addLayout(lastRow);
+m_area->arrangeRow(lastRow);
+m_menuButton = AACMenuScreen::menuKey(this, m_aac);
+lastRow->addWidget(m_menuButton, 1);
+m_backButton = new AACKeyButton(tr("Back"), m_aac, this);
+lastRow->addWidget(m_backButton, 1);
+m_backButton->setAccessibleDescription(tr("Goes back to the channel, and keeps your message."));
+connect(m_backButton, &AACKeyButton::keyActivated, this, &AACMainScreen::backRequested);
+
 connect(m_keyboardButton, &AACKeyButton::keyActivated,
         this, [this]() { emit keyboardRequested(); });
 
@@ -288,7 +300,8 @@ QString AACMainScreen::contextualHelp() const
             "Use the prediction bar for word suggestions. "
             "Press F6 to speak your message. "
             "Press F7 to clear your message. "
-            "Press Escape to go back."
+            "Choose Menu for help and settings. "
+            "Choose Back, or press Escape, to go back to the channel."
         );
 
     case TypingMethod::SymbolGrid:
@@ -297,7 +310,8 @@ QString AACMainScreen::contextualHelp() const
             "Press F5 to open the symbol grid. "
             "Press F6 to speak your message. "
             "Press F7 to clear your message. "
-            "Press Escape to go back."
+            "Choose Menu for help and settings. "
+            "Choose Back, or press Escape, to go back to the channel."
         );
 
     case TypingMethod::Both:
@@ -307,7 +321,8 @@ QString AACMainScreen::contextualHelp() const
             "Use the prediction bar for word suggestions. "
             "Press F6 to speak your message. "
             "Press F7 to clear your message. "
-            "Press Escape to go back."
+            "Choose Menu for help and settings. "
+            "Choose Back, or press Escape, to go back to the channel."
         );
     }
 
@@ -330,7 +345,9 @@ QList<QWidget*> AACMainScreen::interactiveWidgets() const
         m_sendPrivateBtn,
         m_speakBtn,
         m_historyButton,
-        m_recorderButton
+        m_recorderButton,
+        m_menuButton,
+        m_backButton
     } + m_historyViewer->interactiveWidgets();
 }
 
@@ -340,7 +357,9 @@ QList<QWidget*> AACMainScreen::primaryWidgets() const
         m_textBar->field(),
         m_keyboardButton,
         m_symbolsButton,
-        m_speakBtn
+        m_speakBtn,
+        m_menuButton,
+        m_backButton
     };
 }
 
