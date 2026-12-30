@@ -16,13 +16,18 @@ static const QString TTFileRoot    = QStringLiteral("teamtalk");
 static const QString TTFileVersion = QStringLiteral("5.0");
 
 // Where the TeamTalk website answers questions about servers. It wants to know which
-// app and version is asking, and nothing about the person.
+// app and version is asking, and nothing about the person. The systems have the names that the
+// other TeamTalk apps give it.
 static QUrl websiteAddress(const QString& question)
 {
 #if defined(Q_OS_WIN32)
     const QString system = QStringLiteral("Windows");
+#elif defined(Q_OS_IOS) // iPads too
+    const QString system = QStringLiteral("iOS");
 #elif defined(Q_OS_DARWIN)
     const QString system = QStringLiteral("Mac");
+#elif defined(Q_OS_ANDROID) // Qt also calls it Linux
+    const QString system = QStringLiteral("Android");
 #else
     const QString system = QStringLiteral("Linux");
 #endif
