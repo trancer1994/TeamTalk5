@@ -136,6 +136,10 @@ AACMainWindow::AACMainWindow(AACFramework* framework,
 
     m_inputManager = new SipPuffManager(m_aac->inputController(), this);
     connect(m_inputManager, &SipPuffManager::noticeChanged, m_titleBar, &AACTitleBar::showNotice);
+    m_inputManager->prefer(m_aac->modes().sipPuffTransport);
+    connect(m_aac, &AACAccessibilityManager::modesChanged, m_inputManager, [this]() {
+        m_inputManager->prefer(m_aac->modes().sipPuffTransport);
+    });
     SipPuffTransport t = m_inputManager->autoDetect();
     m_inputManager->activate(t);
 

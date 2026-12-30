@@ -720,25 +720,12 @@ void AACAccessibilityManager::setModes(const AACModeFlags& modes)
 
     corrected.scanningSpeedMs = AACModeFlags::scanStepMs(corrected.autoScanSpeed);
 
-    // 1. Sip‑and‑Puff active → disable scanning + dwell
-    if (corrected.sipPuffTransport != SipPuffTransport::None) {
-        corrected.scanning = false;
-        corrected.stepScanning = false;
-        corrected.dwell = false;
-    }
+    // sipPuffTransport is only which device comes first. A sip or a puff can be a switch for
+    // scanning, so it turns nothing off, and nothing turns it off.
 
-    // 2. Scanning active → disable sip‑and‑puff + dwell
-    if (corrected.scanning || corrected.stepScanning) {
-        corrected.sipPuffTransport = SipPuffTransport::None;
+    // Scanning active → disable dwell
+    if (corrected.scanning || corrected.stepScanning)
         corrected.dwell = false;
-    }
-
-    // 3. Dwell active → disable sip‑and‑puff + scanning
-    if (corrected.dwell) {
-        corrected.sipPuffTransport = SipPuffTransport::None;
-        corrected.scanning = false;
-        corrected.stepScanning = false;
-    }
 
     //
     // ────────────────────────────────────────────────
@@ -859,8 +846,6 @@ void AACAccessibilityManager::tryCommMethod(const AACSetupConfig& setup)
     modes.dwell = setup.commMethod == CommMethod::GazeDwell;
     modes.scanning = switches && setup.switchMethod == SwitchActivationMethod::AutoScan;
     modes.stepScanning = switches && setup.switchMethod == SwitchActivationMethod::DualSwitch;
-    if (modes.dwell || modes.scanning || modes.stepScanning)
-        modes.sipPuffTransport = SipPuffTransport::None; // or it would turn them off again
     if (switches && setup.switchMethod == SwitchActivationMethod::SipAndPuff)
         modes.sipPuffMapping = SipPuffMapping::SipNext_PuffActivate;
 

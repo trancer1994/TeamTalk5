@@ -727,17 +727,29 @@ txRow->addWidget(new QLabel(tr("Transmit mode"), this));
 m_transmitMode = new AACComboBox(m_aac, this);
 m_transmitMode->setAccessibleName(tr("Transmit mode"));
 
+// Order is AAC‑friendly: simplest → most automatic
+m_transmitMode->addItem(tr("Toggle transmit"),      (int)BackendAdapter::AACTransmitMode::TapToToggle);
+m_transmitMode->addItem(tr("Continuous"),         (int)BackendAdapter::AACTransmitMode::Continuous);
+m_transmitMode->addItem(tr("Voice activation"),   (int)BackendAdapter::AACTransmitMode::VoiceActivation);
+m_transmitMode->addItem(tr("Auto‑silence"),       (int)BackendAdapter::AACTransmitMode::AutoSilence);
+
+txRow->addWidget(m_transmitMode);
+commBlock->addLayout(txRow);
+
 auto* spRow = settingRow(0);
-spRow->addWidget(new QLabel(tr("Sip‑and‑Puff Input"), this));
+spRow->addWidget(new QLabel(tr("Sip and puff device"), this));
 
 m_sipPuffTransport = new AACComboBox(m_aac, this);
-m_sipPuffTransport->setAccessibleName(tr("Sip‑and‑Puff Input"));
-m_sipPuffTransport->addItem("Auto‑detect", (int)SipPuffTransport::None);
-m_sipPuffTransport->addItem("HID",         (int)SipPuffTransport::Hid);
-m_sipPuffTransport->addItem("Serial",      (int)SipPuffTransport::Serial);
-m_sipPuffTransport->addItem("BLE",         (int)SipPuffTransport::Ble);
-m_sipPuffTransport->addItem("Qt Device",   (int)SipPuffTransport::QtDevice);
-m_sipPuffTransport->addItem("Thread",      (int)SipPuffTransport::Thread);
+m_sipPuffTransport->setAccessibleName(tr("Sip and puff device"));
+m_sipPuffTransport->setAccessibleDescription(tr("Which one to use when more than one is connected. "
+                                                "If the one you choose is not connected, the app uses another."));
+m_sipPuffTransport->addItem(tr("Automatic"),       (int)SipPuffTransport::None);
+m_sipPuffTransport->addItem(tr("Bluetooth"),       (int)SipPuffTransport::Ble);
+#ifdef Q_OS_WIN // the only system where these can be read so far
+m_sipPuffTransport->addItem(tr("Game controller"), (int)SipPuffTransport::QtDevice);
+m_sipPuffTransport->addItem(tr("Joystick"),        (int)SipPuffTransport::Thread);
+#endif
+// USB (Hid) and Serial are left out until SipPuffManager has the numbers of the real devices
 
 spRow->addWidget(m_sipPuffTransport);
 commBlock->addLayout(spRow);
@@ -750,15 +762,6 @@ m_speakIntoChannel = makeToggle(tr("Speak into the channel too"));
 m_speakIntoChannel->setAccessibleDescription(tr("When you press Speak, everybody in the channel hears your message. "
                                                 "Private messages are only spoken on this device."));
 commBlock->addWidget(m_speakIntoChannel);
-
-// Order is AAC‑friendly: simplest → most automatic
-m_transmitMode->addItem(tr("Toggle transmit"),      (int)BackendAdapter::AACTransmitMode::TapToToggle);
-m_transmitMode->addItem(tr("Continuous"),         (int)BackendAdapter::AACTransmitMode::Continuous);
-m_transmitMode->addItem(tr("Voice activation"),   (int)BackendAdapter::AACTransmitMode::VoiceActivation);
-m_transmitMode->addItem(tr("Auto‑silence"),       (int)BackendAdapter::AACTransmitMode::AutoSilence);
-
-txRow->addWidget(m_transmitMode);
-commBlock->addLayout(txRow);
 
 m_rootLayout->addLayout(commBlock);
 m_rootLayout->addSpacing(12);
@@ -861,7 +864,7 @@ presetBlock->addWidget(m_presetSipPuff);
                   << m_auditory << m_earconVolume << m_earconPitch << m_haptics << m_highlightStyle
                   << m_predictive << m_coreSymbolsFirst << m_curatedStripDwell
                   << m_gridSize
-                  << m_sipPuffTransport << m_autoReconnect << m_speakIncoming << m_speakIntoChannel << m_transmitMode;
+                  << m_transmitMode << m_sipPuffTransport << m_autoReconnect << m_speakIncoming << m_speakIntoChannel;
     for (AACKeyButton* btn : m_testButtons)
         m_interactive << btn;
     m_interactive << m_presetTouch << m_presetEyeGaze << m_presetSwitch
@@ -1034,10 +1037,8 @@ void AACSettingsScreen::onModesChanged(const AACModeFlags& modes)
 
     m_dwellTime->setValue(modes.dwellTimeMs);
 
-    // ⭐ Sip‑and‑Puff transport selector sync
-    int idx = m_sipPuffTransport->findData((int)modes.sipPuffTransport);
-    if (idx >= 0)
-        m_sipPuffTransport->setCurrentIndex(idx);
+    // ⭐ Sip‑and‑Puff transport selector sync. One that is not in the list is Automatic.
+    m_sipPuffTransport->setCurrentIndex(qMax(0, m_sipPuffTransport->findData((int)modes.sipPuffTransport)));
 
 m_scanningSpeed->setValue(modes.autoScanSpeed);
 if (m_stepScanSpeed)
@@ -1091,15 +1092,13 @@ modes.sipPuffSensitivity = m_sipPuffSensitivity->value();
 modes.sipPuffHoldBehaviour = m_sipPuffHold->currentIndex();
 modes.dualSwitchAssignment = m_dualSwitchAssign->currentIndex();
 
-    // Dwell, scanning and sip-and-puff can't be on together. The one just turned on
+    // Dwell and scanning can't be on together. The one just turned on
     // wins, or its switch would go straight back off.
     if (modes.dwell && !before.dwell) {
         modes.scanning = false;
         modes.stepScanning = false;
-        modes.sipPuffTransport = SipPuffTransport::None;
     } else if ((modes.scanning && !before.scanning) || (modes.stepScanning && !before.stepScanning)) {
         modes.dwell = false;
-        modes.sipPuffTransport = SipPuffTransport::None;
     }
 
     m_aac->setModes(modes);
@@ -1139,6 +1138,8 @@ void AACSettingsScreen::applyPreset(const AACModeFlags& modes)
     chosen.dualSwitchAssignment = m_aac->modes().dualSwitchAssignment;
     chosen.moveSwitchKey = m_aac->modes().moveSwitchKey;
     chosen.chooseSwitchKey = m_aac->modes().chooseSwitchKey;
+    // Nor change to another device
+    chosen.sipPuffTransport = m_aac->modes().sipPuffTransport;
 
     m_aac->setModes(chosen);
     onModesChanged(m_aac->modes());
@@ -1214,7 +1215,6 @@ void AACSettingsScreen::applyPresetSipPuff()
     // Sip‑and‑Puff is a binary activation modality.
     // It is NOT scanning, NOT dwell, NOT eye‑gaze.
     //
-    modes.sipPuffTransport = SipPuffTransport::None; // "Auto‑detect" in the list
     modes.scanning         = false;
     modes.stepScanning     = false;
     modes.dwell            = false;

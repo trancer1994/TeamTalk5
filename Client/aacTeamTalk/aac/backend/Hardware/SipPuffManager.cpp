@@ -12,6 +12,12 @@
 
 static const QString kBleName = QStringLiteral("SipPuffBLE");
 
+// A Bluetooth device can need a while to connect
+static constexpr int kGiveUpMs = 10000;
+// Joysticks and controllers are found a moment after they are chosen. It also waits until
+// somebody who goes through the list has stopped.
+static constexpr int kSayChoiceMs = 1500;
+
 static constexpr int kSerialVendor = 0x1234; // TODO: the real one
 
 // The port of the serial device, or empty
@@ -44,10 +50,9 @@ SipPuffManager::SipPuffManager(AACInputController* controller, QObject* parent)
       m_bleScanner(new BleScanner(this))
 {
     // Bluetooth can take a while to be found. It comes after USB and serial, unless they are lost,
-    // and before the rest.
+    // and before the rest. The kind the person chose comes before them all.
     connect(m_bleScanner, &BleScanner::found, this, [this] {
-        const bool wired = m_active == SipPuffTransport::Hid || m_active == SipPuffTransport::Serial;
-        if (!wired || !m_connected) {
+        if (!m_connected || !isBetter(m_active, SipPuffTransport::Ble)) {
             m_late = m_bleScanner->wasLate() || !m_starting;
             activate(SipPuffTransport::Ble);
         }
@@ -55,6 +60,89 @@ SipPuffManager::SipPuffManager(AACInputController* controller, QObject* parent)
 
     m_lookTimer.setSingleShot(true);
     connect(&m_lookTimer, &QTimer::timeout, this, &SipPuffManager::lookForDevices);
+    m_sayTimer.setSingleShot(true);
+    connect(&m_sayTimer, &QTimer::timeout, this, &SipPuffManager::sayChoice);
+}
+
+// The one that was chosen, and then the order of SipPuffTransport
+bool SipPuffManager::isBetter(SipPuffTransport one, SipPuffTransport other) const
+{
+    const auto place = [this](SipPuffTransport t) {
+        return t != SipPuffTransport::None && t == m_preferred ? -1 : int(t);
+    };
+    return place(one) < place(other);
+}
+
+bool SipPuffManager::isHere(SipPuffTransport t)
+{
+    switch (t) {
+        case SipPuffTransport::Hid:      return HidReader::available();
+        case SipPuffTransport::Serial:   return !findSerialPort().isEmpty();
+        // If it is not here yet, it takes over when it is found
+        case SipPuffTransport::Ble:      return m_bleScanner->findDevice(kBleName);
+        case SipPuffTransport::QtDevice: return SipPuffQtDevice::controllerConnected();
+        case SipPuffTransport::Thread:   return SipPuffThread::joystickConnected();
+        case SipPuffTransport::None:     break;
+    }
+    return false;
+}
+
+void SipPuffManager::prefer(SipPuffTransport t)
+{
+    if (t == m_preferred)
+        return;
+    m_preferred = t;
+    if (!m_lookTimer.isActive())
+        return; // the app is starting, and looks for devices next
+
+    const bool usingIt = m_connected && m_active == t;
+    const SipPuffTransport best = usingIt ? t : autoDetect();
+    if (best != m_active) {
+        m_late = false; // sayChoice says it
+        activate(best);
+    }
+    m_sayTimer.start(kSayChoiceMs);
+}
+
+static QString kindOf(SipPuffTransport t)
+{
+    switch (t) {
+        case SipPuffTransport::Hid:      return SipPuffManager::tr("USB");
+        case SipPuffTransport::Serial:   return SipPuffManager::tr("Serial");
+        case SipPuffTransport::Ble:      return SipPuffManager::tr("Bluetooth");
+        case SipPuffTransport::QtDevice: return SipPuffManager::tr("Game controller");
+        case SipPuffTransport::Thread:   return SipPuffManager::tr("Joystick");
+        case SipPuffTransport::None:     break;
+    }
+    return QString();
+}
+
+void SipPuffManager::sayChoice()
+{
+    QString missing;
+    if (m_preferred != SipPuffTransport::None && !(m_connected && m_active == m_preferred)) {
+        switch (m_preferred) {
+            case SipPuffTransport::Ble:      missing = tr("No Bluetooth device connected."); break;
+            case SipPuffTransport::QtDevice: missing = tr("No game controller connected."); break;
+            case SipPuffTransport::Thread:   missing = tr("No joystick connected."); break;
+            default:                         missing = tr("No sip and puff device connected."); break;
+        }
+    }
+
+    QString words;
+    if (!m_connected) {
+        words = missing.isEmpty() ? tr("No sip and puff device connected.") : missing;
+        words = tr("%1 The app keeps looking.").arg(words);
+        m_late = true; // they want to know when it is there
+    } else if (missing.isEmpty()) {
+        words = tr("Using %1").arg(kindOf(m_active));
+    } else {
+        words = tr("%1 Using %2.").arg(missing, kindOf(m_active));
+    }
+    m_starting = false; // from now on, a change to another device is news
+    m_controller->sayDeviceNews(words);
+    emit noticeChanged(m_connected ? QStringLiteral("✓") : QStringLiteral("!"), words,
+                       m_connected ? tr("Using %1").arg(kindOf(m_active)) : tr("Not connected"), true);
 }
 
 void SipPuffManager::activate(SipPuffTransport t)
@@ -65,6 +153,7 @@ void SipPuffManager::activate(SipPuffTransport t)
     if (t == SipPuffTransport::Thread || t == SipPuffTransport::None)
         forgetLost();
     m_active = t;
+    m_sinceActivated.start();
 
     switch (t) {
         case SipPuffTransport::Hid:     activateHid(); break;
@@ -79,6 +168,7 @@ void SipPuffManager::activate(SipPuffTransport t)
 void SipPuffManager::deactivate()
 {
     m_lookTimer.stop();
+    m_sayTimer.stop();
     closeDevices();
     m_bleScanner->stop();
     m_connected = m_late = false;
@@ -98,8 +188,8 @@ void SipPuffManager::forgetLost()
 void SipPuffManager::deviceConnected()
 {
     m_connected = true;
-    if (m_active == SipPuffTransport::Hid || m_active == SipPuffTransport::Serial)
-        m_bleScanner->forget(); // these come before Bluetooth
+    if (isBetter(m_active, SipPuffTransport::Ble))
+        m_bleScanner->forget(); // nothing would change to Bluetooth
     if (!m_lost && !m_late)
         return;
     const bool again = m_lost && m_lostDevice == m_active;
@@ -276,6 +366,8 @@ m_qt = new SipPuffQtDevice(m_controller, this);
     connect(m_qt, &SipPuffQtDevice::controllerLost, this, [this] {
         deviceLost(tr("Your game controller has disconnected."), tr("Controller disconnected"),
                    tr("Disconnected"));
+        if (m_preferred == SipPuffTransport::QtDevice)
+            m_bleScanner->findDevice(kBleName); // it can take its place
     });
     m_qt->watchController();
 }
@@ -291,14 +383,18 @@ m_thread = new SipPuffThread(m_controller, this);
         deviceConnected();
     });
     connect(m_thread, &SipPuffThread::deviceLost, this, [this, thread = m_thread] {
-        if (thread == m_thread)
-            deviceLost(tr("Your sip and puff device is unplugged."), tr("Sip and puff unplugged"), tr("Unplugged"));
+        if (thread != m_thread)
+            return;
+        deviceLost(tr("Your sip and puff device is unplugged."), tr("Sip and puff unplugged"), tr("Unplugged"));
+        if (m_preferred == SipPuffTransport::Thread)
+            m_bleScanner->findDevice(kBleName); // it can take its place
     });
     m_thread->start();
 }
-// The best device is used: USB, serial, Bluetooth, then a game controller. While the one being
-// used is lost, any other that somebody connects will do, as they may have nothing else. One that
-// was there all along is left alone.
+// The best device is used: the kind the person chose, USB, serial, Bluetooth, then a game
+// controller. While the one being used is lost, any other that somebody connects will do, as they
+// may have nothing else. One that was there all along is left alone, unless they chose the kind
+// that is gone. Then it is used until that one is back.
 void SipPuffManager::lookForDevices()
 {
     if (m_active == SipPuffTransport::Serial && m_connected && !portIsHere(m_serialPort->portName()))
@@ -314,6 +410,12 @@ void SipPuffManager::lookForDevices()
         here << SipPuffTransport::Serial;
     if (SipPuffQtDevice::controllerConnected())
         here << SipPuffTransport::QtDevice;
+    const bool chosenIsGone = m_preferred != SipPuffTransport::None && m_active == m_preferred && !m_connected
+        && (m_lost || m_sinceActivated.hasExpired(kGiveUpMs));
+    // Otherwise the thread that reads joysticks is already looking, or something better is used
+    if (m_active != SipPuffTransport::Thread && (m_preferred == SipPuffTransport::Thread || chosenIsGone)
+        && SipPuffThread::joystickConnected())
+        here << SipPuffTransport::Thread;
     const QList<SipPuffTransport> before = m_here;
     m_here = here;
 
@@ -327,9 +429,9 @@ void SipPuffManager::lookForDevices()
         const bool isBack = t == m_active && t == SipPuffTransport::Serial && !m_connected;
         if (t == m_active && !isBack)
             continue;
-        const bool better = int(t) < int(m_active); // SipPuffTransport is in that order
+        const bool better = isBetter(t, m_active);
         const bool isNew = !before.contains(t);
-        if (!isBack && !cannotOpen && !(isNew && (better || m_lost)))
+        if (!isBack && !cannotOpen && !chosenIsGone && !(isNew && (better || m_lost)))
             continue;
         if (t == SipPuffTransport::Serial) {
             // It must not take the place of one that works, unless it can be used. Try again next time.
@@ -339,6 +441,9 @@ void SipPuffManager::lookForDevices()
                 continue;
             }
         }
+        // One that was found but never let us in would take over again and again
+        if (chosenIsGone && !m_lost && m_active == SipPuffTransport::Ble)
+            m_bleScanner->forget();
         m_late = true;
         activate(t);
         return;
@@ -350,21 +455,13 @@ SipPuffTransport SipPuffManager::autoDetect()
     m_starting = true;
     m_lookTimer.start(3000);
 
-    // HID probe
-    if (HidReader::available())
-        return SipPuffTransport::Hid;
-
-    // Serial probe
-    if (!findSerialPort().isEmpty())
-        return SipPuffTransport::Serial;
-
-    // BLE probe. If it is not here yet, it takes over when it is found.
-    if (m_bleScanner->findDevice(kBleName))
-        return SipPuffTransport::Ble;
-
-    // QtDevice fallback
-    if (SipPuffQtDevice::controllerConnected())
-        return SipPuffTransport::QtDevice;
+    if (isHere(m_preferred))
+        return m_preferred;
+    for (SipPuffTransport t : {SipPuffTransport::Hid, SipPuffTransport::Serial, SipPuffTransport::Ble,
+                               SipPuffTransport::QtDevice}) {
+        if (t != m_preferred && isHere(t))
+            return t;
+    }
 
     // Thread fallback
     return SipPuffTransport::Thread;

@@ -6,7 +6,9 @@
 #include "SipPuffThread.h"
 
 #include "AACFramework.h"
+#include <QElapsedTimer>
 #include <QPointer>
+#include <QTimer>
 #include <functional>
 
 class BleScanner;
@@ -24,6 +26,9 @@ public:
     void activate(SipPuffTransport t);
     void deactivate();
     SipPuffTransport autoDetect(); // and keeps looking for devices that are connected later
+    // The kind the person chose in AAC Settings, or None for automatic. It is used whenever one is
+    // connected. Until then any other is, so that a wrong choice never locks anybody out.
+    void prefer(SipPuffTransport t);
 
     bool isConnected() const { return m_connected; }
     // False for one that only says "sip" or "puff"
@@ -57,6 +62,12 @@ private:
     SipPuffThread*       m_thread = nullptr;
 
     SipPuffTransport m_active = SipPuffTransport::None;
+    SipPuffTransport m_preferred = SipPuffTransport::None;
+    QElapsedTimer m_sinceActivated;
+    bool isBetter(SipPuffTransport one, SipPuffTransport other) const;
+    bool isHere(SipPuffTransport t);
+    void sayChoice();
+    QTimer m_sayTimer;
 
     // helpers
     void activateHid();

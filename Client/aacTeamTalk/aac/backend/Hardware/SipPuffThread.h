@@ -19,6 +19,9 @@ public:
     explicit SipPuffThread(AACInputController* controller,
                            SipPuffManager* manager);
 
+    // For the main thread. Games controllers do not count.
+    static bool joystickConnected();
+
 signals:
     void deviceFound(bool late); // late: it was not there when the thread started
     void deviceLost();
