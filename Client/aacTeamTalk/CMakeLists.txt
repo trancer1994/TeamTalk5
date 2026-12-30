@@ -313,7 +313,7 @@ elseif (APPLE)
   target_link_libraries (${AAC_TARGET} PRIVATE "-framework AppKit")
   set_target_properties (${AAC_TARGET} PROPERTIES
     MACOSX_BUNDLE TRUE
-    # Says why the app needs the camera and the microphone
+    # Says why the app needs the camera, the microphone, Bluetooth and the network
     MACOSX_BUNDLE_INFO_PLIST ${CMAKE_CURRENT_SOURCE_DIR}/apple/Info.plist.in
     MACOSX_BUNDLE_BUNDLE_NAME TeamTalk
     MACOSX_BUNDLE_BUNDLE_VERSION ${PROJECT_VERSION}

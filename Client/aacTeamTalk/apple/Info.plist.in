@@ -26,5 +26,9 @@
     <string>TeamTalk uses the camera to scan QR codes. It is only on while the QR scanner is open.</string>
     <key>NSMicrophoneUsageDescription</key>
     <string>TeamTalk uses the microphone so that other people can hear you when you talk.</string>
+    <key>NSBluetoothAlwaysUsageDescription</key>
+    <string>TeamTalk uses Bluetooth to connect to sip and puff devices.</string>
+    <key>NSLocalNetworkUsageDescription</key>
+    <string>TeamTalk uses your network to find TeamTalk servers near you and to connect to them.</string>
 </dict>
 </plist>
