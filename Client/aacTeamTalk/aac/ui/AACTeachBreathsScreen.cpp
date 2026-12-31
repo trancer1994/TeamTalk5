@@ -179,6 +179,7 @@ void AACTeachBreathsScreen::breathEnded()
         return;
     }
     if (puffing && (pressed & (m_found.sip | m_found.longSip))) {
+        //: A sip is breathing in through a tube. %1 is the question they were asked.
         say(tr("That was a sip. %1").arg(question())); // and the time goes on, so nobody is stuck
         return;
     }
@@ -191,6 +192,7 @@ void AACTeachBreathsScreen::breathEnded()
         if (!other && m_heldMs < SipPuffHoldMs && ++m_tooShort < kLongTries) {
             m_left = Seconds;
             showStep();
+            //: The breath was short, and a long one is needed. %1 is the question they were asked.
             say(tr("That was a short one. %1").arg(question()));
             return;
         }
@@ -303,6 +305,7 @@ void AACTeachBreathsScreen::tick()
 void AACTeachBreathsScreen::showStep()
 {
     const int done = qMin(m_step, int(Done));
+    //: How many steps are done, such as "1 of 2"
     const QString words = tr("%1 of %2").arg(done).arg(int(Done));
     m_ask->setText(question());
     showAsHeading(m_ask, true);

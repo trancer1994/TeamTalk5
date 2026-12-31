@@ -30,7 +30,9 @@ AACPagedArea::AACPagedArea(AACAccessibilityManager* aac, QWidget* parent)
     m_column->setSpacing(8);
     m_page->installEventFilter(this);
 
+    //: A key that shows what is above on the screen
     m_up = new AACKeyButton(tr("Up"), m_aac, this);
+    //: A key that shows what is below on the screen
     m_down = new AACKeyButton(tr("Down"), m_aac, this);
     m_up->setAccessibleDescription(tr("Shows what is above."));
     m_down->setAccessibleDescription(tr("Shows what is below."));
@@ -477,12 +479,15 @@ void AACPagedArea::step(int by)
 {
     QString message;
     if (m_part + by < 0) {
+        //: Said when nothing more is above
         message = tr("Top");
     } else if (m_part + by >= parts()) {
+        //: Said when nothing more is below
         message = tr("Bottom");
     } else {
         m_followFocus = false;
         showPart(m_part + by);
+        //: Which part of a long screen they are at, such as "Screen 2 of 3"
         message = tr("Screen %1 of %2").arg(m_part + 1).arg(parts());
     }
     if (m_aac && m_aac->focusManager())

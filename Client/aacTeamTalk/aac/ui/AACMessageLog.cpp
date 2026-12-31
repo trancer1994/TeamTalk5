@@ -64,6 +64,7 @@ void AACMessageLog::showCurrent()
     if (currentItem())
         scrollToItem(currentItem());
     setAccessibleName(currentItem()
+        //: %1 is the newest message in it
         ? tr("Message log. %1").arg(currentItem()->data(Qt::AccessibleTextRole).toString())
         : tr("Message log. No messages"));
 }

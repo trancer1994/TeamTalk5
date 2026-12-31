@@ -50,6 +50,7 @@ ConnectScreen::ConnectScreen(AACAccessibilityManager* aac, QWidget* parent)
     // Links are nearly always copied from somewhere, and are long to type
     m_pasteBtn = new AACKeyButton(tr("Paste link"), aac, this);
     m_hostPart = addField(tr("Server address"), m_hostEdit);
+    //: A number that belongs to the address of a server. Not a harbour.
     m_portPart = addField(tr("Port"), m_portEdit);
     // Beside each other where there is room to write in both, so fewer screenfuls are needed
     constexpr int roomToWrite = 270;
@@ -264,6 +265,7 @@ void ConnectScreen::setMode(ConnectMode mode)
     switch (mode) {
     case ConnectMode::MetadataDriven:
         focusOn(isChoosing() ? m_loginKeys.first() : m_connectBtn);
+        //: The screen now shows the details of a server they chose, not boxes to write them in
         speak(tr("Metadata mode"));
         break;
     case ConnectMode::Manual:
@@ -435,6 +437,7 @@ void ConnectScreen::setCurrentChannel(const QString& name)
 void ConnectScreen::showLeaving()
 {
     const bool leaves = !m_currentChannel.isEmpty() && !(isStaying() && channel().isEmpty());
+    //: %1 is the name of a channel
     m_leavingLabel->setText(leaves ? tr("You are in %1. Connecting leaves it.").arg(m_currentChannel) : QString());
     m_leavingLabel->setVisible(leaves);
 }
@@ -495,11 +498,15 @@ void ConnectScreen::configureForMetadata(const QString& serverName, const QStrin
                withoutLogin);
     const QString name = m_serverName.isEmpty() ? host : m_serverName;
     // Together, because a second message would cut off the first
+    //: %1 is a server, %2 is the name of a channel
     QString ready = channelName().isEmpty() ? name : tr("%1, channel %2").arg(name, channelName());
-    ready = isChoosing() ? tr("%1. Choose a login").arg(ready) : tr("%1, ready to connect").arg(ready);
+    //: %1 is a server
+    ready = isChoosing() ? tr("%1. Choose a login").arg(ready) : /*: %1 is a server */ tr("%1, ready to connect").arg(ready);
     if (!m_logins.isEmpty() && !isChoosing())
+        //: %1 is a server, %2 is the login it will use
         ready = tr("%1. %2").arg(ready, m_loginLabel->text());
     if (m_leavingLabel->isVisibleTo(this))
+        //: %1 is a server, %2 is the channel they are in now
         ready = tr("%1. You are in %2. Connecting leaves it.").arg(ready, m_currentChannel);
     tell(ready);
 }
@@ -512,6 +519,7 @@ bool ConnectScreen::configureForReconnect()
     }
     setErrorMessage(QString());
     showLastServer();
+    //: %1 is the address of a server
     tell(tr("Reconnecting to %1").arg(m_aac->lastHost()));
     return true;
 }
@@ -605,8 +613,8 @@ void ConnectScreen::showLogins()
     const auto keyText = [this](int i) {
         const QString name = m_logins.at(i).username;
         if (i == 0 && m_usingFirst)
-            return name.isEmpty() ? tr("Stay with no username") : tr("Stay as %1").arg(name);
-        return name.isEmpty() ? tr("Use no username") : tr("Use %1").arg(name);
+            return name.isEmpty() ? tr("Stay with no username") : /*: %1 is the username they have now */ tr("Stay as %1").arg(name);
+        return name.isEmpty() ? tr("Use no username") : /*: %1 is a username */ tr("Use %1").arg(name);
     };
     if (choosing) {
         for (int i = 0; i < m_logins.size(); ++i) {
@@ -629,7 +637,7 @@ void ConnectScreen::showLogins()
         m_reconnectBtn->show();
     }
     m_loginChoices->setVisible(choosing);
-    m_loginLabel->setText(!here ? QString() : choosing ? tr("Choose a login") : tr("Using %1").arg(loginName()));
+    m_loginLabel->setText(!here ? QString() : choosing ? tr("Choose a login") : /*: %1 is a username */ tr("Using %1").arg(loginName()));
     m_loginLabel->setVisible(here);
     // With only one other, it is one press instead of two
     if (here && !choosing)
@@ -643,7 +651,8 @@ void ConnectScreen::showLogins()
 QString ConnectScreen::loginName() const
 {
     const QString name = m_login >= 0 && m_login < m_logins.size() ? m_logins.at(m_login).username : QString();
-    return name.isEmpty() ? tr("no username") : tr("your %1 login").arg(name);
+    //: Goes into a sentence, so it starts with a small letter
+    return name.isEmpty() ? tr("no username") : /*: Goes into a sentence. %1 is a username. */ tr("your %1 login").arg(name);
 }
 
 // Nothing connects yet. They go to Connect.

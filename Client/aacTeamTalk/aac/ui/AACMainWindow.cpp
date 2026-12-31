@@ -338,6 +338,7 @@ void AACMainWindow::startRecording()
     if (m_earcons)
         started ? m_earcons->confirm() : m_earcons->error();
     m_aacMainScreen->tell(started ? tr("Recording started. Everybody in this channel is recorded, including you.")
+                                  //: %1 is a sentence that says why
                                   : tr("Not recording. %1").arg(why), true);
 }
 
@@ -423,9 +424,12 @@ void AACMainWindow::showNow(QWidget* screen)
 static QString describeWriting(const QString& title, const AACTextField* field)
 {
     if (field->text().isEmpty())
+        //: %1 is the name of a text box with nothing in it
         return AACMainWindow::tr("%1, empty").arg(title);
     if (field->hidesText())
+        //: %1 is the name of a password box, %2 is how many characters are in it
         return AACMainWindow::tr("%1, length %2").arg(title).arg(field->text().size());
+    //: What a text box is for and what is in it, or a password and how long it is
     return AACMainWindow::tr("%1, %2").arg(title, field->text());
 }
 
@@ -442,6 +446,7 @@ void AACMainWindow::writeIn(QWidget* textBox)
     const QString name = m_aac->registry()->nameOf(field);
     if (field->isReadOnly()) {
         if (m_earcons) m_earcons->error();
+        //: %1 is the name of a text box
         m_aacMainScreen->tell(tr("%1 cannot be changed here").arg(name), true);
         return;
     }
@@ -523,6 +528,7 @@ void AACMainWindow::startTyping(AACTextField* field, const QString& title)
             Qt::UniqueConnection);
     connect(field, &AACTextField::textChanged, m_titleBar, [this, field]() {
         if (m_typingIn == field)
+            //: %1 is the name of a text box, %2 is what is in it
             m_titleBar->setTitle(tr("%1: %2").arg(m_typingTitle, field->shownText()));
         showWritingOnSymbols();
     });
@@ -542,6 +548,7 @@ void AACMainWindow::startTyping(AACTextField* field, const QString& title)
     if (m_earcons) m_earcons->navForward();
     showNow(screen);
     m_titleBar->setTitle(tr("%1: %2").arg(title, field->shownText()));
+    //: %1 is the name of a text box and what is in it. Done is a key.
     m_aacMainScreen->tell(tr("%1. Press Done when you have finished.").arg(describeWriting(title, field)));
 }
 
@@ -589,8 +596,9 @@ void AACMainWindow::sayTyping()
 {
     if (m_typingIn->hidesText()) {
         const QString password = m_typingIn->passwordToSay();
+        //: Said when a password box has nothing in it
         m_aac->speechEngine()->speakPassword(m_typingIn->text().isEmpty() ? tr("Empty")
-            : tr("%1, %2").arg(password.isEmpty() ? tr("Hidden") : password, m_typingIn->lengthInWords()));
+            : tr("%1, %2").arg(password.isEmpty() ? /*: Said instead of a password that must not be heard */ tr("Hidden") : password, m_typingIn->lengthInWords()));
     }
     else
         m_aac->speechEngine()->speak(m_typingIn->text());
@@ -1333,8 +1341,10 @@ connect(m_backend, &BackendAdapter::connectionStateChanged,
     if (m_switchingAccount) {
         const QString name = m_backend->currentServer().username;
         const QString now = name.isEmpty() ? tr("You are now using no username.")
+                                           //: %1 is a username
                                            : tr("You are now using %1.").arg(name);
         const bool refused = !m_accountBefore.isValid(); // they are back with the one they had
+        //: Two sentences, one after the other
         m_accountWords = refused ? tr("%1 %2").arg(m_accountWords, now) : now;
         m_accountBefore = ServerInfo();
         m_switchingAccount = false;
@@ -1437,6 +1447,7 @@ m_ConnectScreen->setErrorMessage(QString());
         m_aac->focusManager()->forgetScreen(m_channelPasswordScreen);
 m_aac->speechEngine()->speakNotification(
     (std::exchange(m_accountWords, QString()) + QLatin1Char(' ')
+        //: %1 is the name of a channel
         + tr("%1 needs a password").arg(m_backend->channelName(id.toInt()))).trimmed(),
     SpeechPriority::System
 );
@@ -1461,15 +1472,18 @@ connect(m_backend, &BackendAdapter::channelJoined,
 
     const QString account = std::exchange(m_accountWords, QString());
     if (m_aac->speechEngine() && (m_aac->saysNotices() || !account.isEmpty())) {
+        //: %1 is the name of a channel. %2 is a sentence about who is there.
         QString joined = tr("Joined %1. %2").arg(name, m_inChannelScreen->whoIsHere());
         if (!account.isEmpty())
             joined = tr("%1 %2").arg(account, joined);
         // TeamTalk leaves the microphone on between channels, so people can hear you already
         if (m_backend->transmitEnabled())
+            //: %1 is one or more sentences. Transmit on means that other people hear their microphone.
             joined = tr("%1 Transmit on").arg(joined);
         m_aac->speechEngine()->speakNotification(joined, SpeechPriority::System);
     } else if (m_aac->speechEngine() && m_backend->transmitEnabled()) {
         // Shorter, but nobody may be heard without knowing it
+        //: Other people hear their microphone
         m_aac->speechEngine()->speakNotification(tr("Transmit on"), SpeechPriority::System);
     }
 
@@ -2000,6 +2014,7 @@ void AACMainWindow::measureBreaths(const std::optional<AACBreathSettings>& breat
         if (m_strengthGuard->tryOut(strengths))
             return;
         m_titleBar->showNotice(QStringLiteral("✓"), tr("Sip and puff were already right"),
+                               //: Short for "Sip and puff were already right"
                                tr("Already right"), true);
         m_aacMainScreen->tell(tr("Your sip and puff strengths were already right."), true);
     });
@@ -2016,7 +2031,7 @@ void AACMainWindow::teachBreaths(bool inSetup)
             AACModeFlags modes = m_aac->modes();
             modes.useBreaths(breaths, m_aac->inputController()->breathDevice());
             m_aac->tryModes(modes);
-            m_titleBar->showNotice(QStringLiteral("✓"), tr("Sip and puff are ready"), tr("Ready"), true);
+            m_titleBar->showNotice(QStringLiteral("✓"), tr("Sip and puff are ready"), /*: Short for "Sip and puff are ready" */ tr("Ready"), true);
             m_aacMainScreen->tell(tr("Sip and puff are ready"), true);
             askAfterCommMethod();
             return;
@@ -2035,6 +2050,7 @@ void AACMainWindow::teachBreaths(bool inSetup)
         m_aacMainScreen->tell(tr("Your sip and puff were already right."), true);
     });
     connect(screen, &AACTeachBreathsScreen::nothingTaught, this, [this](const QString& reason) {
+        //: %1 is a sentence that says why it was not set up
         const QString words = tr("%1 You can set it up later in AAC Settings.").arg(reason);
         m_titleBar->showNotice(QStringLiteral("!"), words, tr("Nothing changed"), true);
         m_aacMainScreen->tell(words, true);
@@ -2093,7 +2109,7 @@ void AACMainWindow::learnSwitches(AACLearnSwitchesScreen::Kind kind, bool inSetu
         const QString ready = oneSwitch ? tr("Your switch is ready") : tr("Your switches are ready");
         m_titleBar->showNotice(QStringLiteral("✓"), ready, ready, true);
         m_aacMainScreen->tell(modes.scanning || modes.stepScanning
-                                  ? ready : tr("%1. They work while scanning is on.").arg(ready), true);
+                                  ? ready : /*: %1 says that their switches are ready. Not switches on a wall. */ tr("%1. They work while scanning is on.").arg(ready), true);
         if (inSetup)
             askAfterCommMethod();
     });
@@ -2287,6 +2303,7 @@ void AACMainWindow::switchAccount(const ServerInfo& login)
     if (m_backend->transmitEnabled())
         m_backend->setTransmitEnabled(false);
     m_aacMainScreen->tell(login.username.isEmpty() ? tr("Switching to no username")
+                                                   //: %1 is a username
                                                    : tr("Switching to %1").arg(login.username), true);
 
     m_stateMachine->setNextChannel(now.channelToJoin());
@@ -3082,6 +3099,7 @@ bool AACMainWindow::finishSending(bool sent, const AACMessage& msg)
         const int to = msg.toUserId ? msg.toUserId : m_backend->userIdForName(msg.toUsername);
         const bool gone = msg.isPrivate && m_backend->usernameForId(to).isEmpty();
         m_aacMainScreen->tell(gone
+            //: %1 is a person
             ? tr("%1 has left. Your message was not sent, and is still in the message box.").arg(msg.toUsername)
             : tr("Not sent. Your message is still in the message box."), true);
         return false;
@@ -3159,6 +3177,7 @@ void AACMainWindow::onSpeakMessage(const AACMessage& msg)
 
     // Said together, because another message would cut this one off
     m_aac->speechEngine()->speakNotification(
+        //: %1 is the message. %2 is a sentence that says why nobody else heard it.
         wanted && !intoChannel ? tr("%1. Nobody else heard this. %2").arg(msg.text, why) : msg.text,
         SpeechPriority::User
     );
@@ -3186,6 +3205,7 @@ void AACMainWindow::onSpeakMessage(const AACMessage& msg)
         recordSpokenMessage(msg, heard);
         if (!heard) {
             if (m_earcons) m_earcons->error();
+            //: %1 is a sentence that says why
             m_aacMainScreen->tell(tr("Nobody else heard your message. %1").arg(problem), true);
         }
     });

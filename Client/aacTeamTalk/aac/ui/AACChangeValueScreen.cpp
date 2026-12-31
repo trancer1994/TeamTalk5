@@ -46,7 +46,8 @@ void AACChangeValueScreen::addSlider(QVBoxLayout* column)
     connect(m_slider, &AACSlider::valueChanged, this, &AACChangeValueScreen::showValue);
 
     for (const bool more : {true, false}) {
-        auto* key = new AACKeyButton(more ? tr("More") : tr("Less"), m_aac, this);
+        //: A key that makes a value higher, such as the volume
+        auto* key = new AACKeyButton(more ? tr("More") : /*: A key that makes a value lower, such as the volume */ tr("Less"), m_aac, this);
         connect(key, &AACKeyButton::keyActivated, this, [this, more]() { change(more); });
         column->addWidget(key);
     }
@@ -60,6 +61,7 @@ void AACChangeValueScreen::addChoices(QVBoxLayout* column)
         const bool chosen = i == m_list->currentIndex();
         auto* key = new AACKeyButton(chosen ? QStringLiteral("✓ ") + text : text, m_aac, this);
         key->setWordWrap(true);
+        //: %1 is a choice in a list. It is the one in use now.
         key->setAccessibleName(chosen ? tr("%1, chosen").arg(text) : text);
         connect(key, &AACKeyButton::keyActivated, this, [this, i, text]() { choose(i, text); });
         keys << key;
@@ -86,7 +88,9 @@ void AACChangeValueScreen::addChoices(QVBoxLayout* column)
 QString AACChangeValueScreen::contextualHelp() const
 {
     if (m_slider)
+        //: %1 is the name of a setting and %2 is its value. More, Less and Back are keys.
         return tr("%1 is %2. Press More or Less to change it, and Back when it is right.").arg(m_name, value());
+    //: %1 is the name of a setting. Back is a key.
     return tr("%1. Press the one you want, or Back to change nothing.").arg(m_name);
 }
 
@@ -99,6 +103,7 @@ void AACChangeValueScreen::showEvent(QShowEvent* event)
     QTimer::singleShot(0, this, [this]() { // after AACFocus has arrived
         if (m_chosenKey)
             m_aac->focusManager()->focusOn(m_chosenKey);
+        //: The name of a setting and its value
         say(value().isEmpty() ? m_name : tr("%1, %2").arg(m_name, value()));
     });
 }
@@ -119,7 +124,8 @@ void AACChangeValueScreen::change(bool more)
     const int before = m_slider->value();
     m_slider->setValue(nextValue(before, m_slider->minimum(), m_slider->maximum(), m_slider->singleStep(), more));
     if (m_slider->value() == before) {
-        say(more ? tr("%1, the highest").arg(value()) : tr("%1, the lowest").arg(value()));
+        //: %1 is a value that cannot go any higher
+        say(more ? tr("%1, the highest").arg(value()) : /*: %1 is a value that cannot go any lower */ tr("%1, the lowest").arg(value()));
         return;
     }
     if (m_aac->earcons())
@@ -147,6 +153,7 @@ QString AACChangeValueScreen::value() const
 void AACChangeValueScreen::showValue()
 {
     if (m_slider)
+        //: The name of a setting and its value
         m_value->setText(tr("%1: %2").arg(m_name).arg(m_slider->value()));
 }
 

@@ -26,6 +26,7 @@ AACVocabularyScreen::AACVocabularyScreen(AACAccessibilityManager* aac, QWidget* 
         {
             "core",
             tr("Core vocabulary"),
+            //: The few words that people use most. Use the word that AAC users know.
             tr("Core vocabulary"),
             tr("A small set of high‑frequency words used for everyday communication."),
             tr("Select this if you want a core vocabulary grid with common everyday words.")

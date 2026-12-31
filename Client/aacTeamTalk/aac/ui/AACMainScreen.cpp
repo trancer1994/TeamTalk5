@@ -148,6 +148,7 @@ m_sendPrivateBtn = new AACKeyButton(tr("Send Privately"), m_aac, this);
 sendRow->addWidget(m_sendPrivateBtn, 1);
 m_sendPrivateBtn->setAccessibleDescription(tr("Send your AAC message privately to a selected user."));
 
+//: A key that says the message aloud
 m_speakBtn = new AACKeyButton(tr("Speak"), m_aac, this);
 secondRow->addWidget(m_speakBtn, 1);
 m_speakBtn->setAccessibleDescription(tr("Speak your AAC message aloud."));
@@ -253,6 +254,7 @@ connect(m_messageBar, &AACMessageBar::symbolMessageReady,
     m_textBar->sayChosen(text);
 });
 // --- Add Compose tab ---
+//: The name of a tab where messages are written
 m_tabs->addTab(composeTab, tr("Compose"));
 
 // --- History tab ---
@@ -469,7 +471,8 @@ bool AACMainScreen::isForRecipient(const AACMessage& msg) const
 
 QString AACMainScreen::nameFor(const AACMessage& msg)
 {
-    return msg.isPrivate ? tr("%1, private").arg(msg.toUsername) : tr("the channel");
+    //: %1 is the person that a private message goes to. Goes into "Sent to %1".
+    return msg.isPrivate ? tr("%1, private").arg(msg.toUsername) : /*: Everybody in the channel. Goes into "Sent to %1". */ tr("the channel");
 }
 
 void AACMainScreen::showRecipient()
@@ -653,6 +656,7 @@ void AACMainScreen::deleteLastSymbol()
     QString last = m_messageBar->lastSymbol();
     if (!last.isEmpty()) {
         m_messageBar->backspace();
+        //: %1 is the letters or words that are gone
         tell(tr("%1 deleted").arg(last));
         return;
     }
@@ -882,6 +886,7 @@ void AACMainScreen::onSemanticContextChanged(const QString& tag)
 
     // 3. Optional: static semantic indicator in UI
     if (!tag.isEmpty()) {
+        //: What a message is about. %1 is a kind of message, such as "greeting".
         m_semanticLabel->setText(tr("Context: %1").arg(AACPredictionEngine::wordsForSemanticTag(tag)));
         m_semanticLabel->setVisible(true);
     } else {

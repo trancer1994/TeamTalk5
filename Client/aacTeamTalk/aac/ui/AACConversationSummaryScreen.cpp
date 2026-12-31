@@ -64,14 +64,17 @@ AACConversationSummaryScreen::AACConversationSummaryScreen(
     root->addWidget(m_labelAACSpoken);
 
     m_labelAudioToUser = new AACKeyButton(QString(), m_aac, this);
+    //: How many times other people were heard talking
     m_labelAudioToUser->setText(tr("Audio to user: %1").arg(audioToUser));
     root->addWidget(m_labelAudioToUser);
 
     m_labelAudioFromUser = new AACKeyButton(QString(), m_aac, this);
+    //: How many times the person using the app talked
     m_labelAudioFromUser->setText(tr("Audio from user: %1").arg(audioFromUser));
     root->addWidget(m_labelAudioFromUser);
 
     m_labelDuration = new AACKeyButton(QString(), m_aac, this);
+    //: %1 is a length of time, such as "2 minutes"
     m_labelDuration->setText(tr("Total duration: %1").arg(durationText));
     root->addWidget(m_labelDuration);
 

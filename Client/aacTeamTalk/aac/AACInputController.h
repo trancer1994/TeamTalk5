@@ -644,13 +644,21 @@ std::function<void(const QVector<QPair<int,int>>&)> onMotorPlanVisualize;
         AACNode* mostUrgentItem() const;
 QString groupNameFor(SemanticGroup g) const {
     switch (g) {
+    //: A group of keys for feelings
     case SemanticGroup::Emotion:  return AACInputController::tr("Emotion");
+    //: A group of keys for things that somebody needs, such as food or help
     case SemanticGroup::Need:     return AACInputController::tr("Need");
+    //: A group of keys for greetings and good manners
     case SemanticGroup::Social:   return AACInputController::tr("Social");
+    //: A group of keys for asking questions
     case SemanticGroup::Question: return AACInputController::tr("Question");
+    //: A group of keys that do something in the app, not the Control key
     case SemanticGroup::Control:  return AACInputController::tr("Control");
+    //: A group of keys with letters of the alphabet, not a letter to post
     case SemanticGroup::Letter:   return AACInputController::tr("Letter");
+    //: A group of keys with numbers
     case SemanticGroup::Number:   return AACInputController::tr("Number");
+    //: A group of keys with pictures or signs
     case SemanticGroup::Symbol:   return AACInputController::tr("Symbol");
     }
     return AACInputController::tr("Unknown");

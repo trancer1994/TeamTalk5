@@ -133,6 +133,7 @@ static QString semanticTagForSymbol(const QString& item)
 static QString helpForSymbol(const QString& item)
 {
     const QString means = AACPredictionEngine::meaningInWords(semanticTagForSymbol(item));
+    //: %1 is what a picture means
     return AACKeyboardScreen::tr("Symbol: %1").arg(means.isEmpty() ? item : means);
 }
 
@@ -192,6 +193,7 @@ QWidget* AACKeyboardScreen::buildPopupForKey(AACKeyButton* btn, const QRect& roo
     QWidget* popup = new QWidget(this, Qt::Popup);
     popup->setAttribute(Qt::WA_StyledBackground, true);
     popup->setAttribute(Qt::WA_DeleteOnClose);
+    //: A key for letters with accents, such as é
     popup->setAccessibleName(tr("Accents"));
 
     popup->setStyleSheet(
@@ -312,7 +314,7 @@ void AACKeyboardScreen::openVariants(AACKeyButton* btn)
 
     // Before AACFocus moves, so the first choice is said after it
     m_accessibility->speechEngine()->speakNotification(
-        m_secret ? tr("Accents") : tr("Accents for %1").arg(AACFocusManager::spokenText(btn->text())));
+        m_secret ? tr("Accents") : /*: %1 is the letter that they belong to */ tr("Accents for %1").arg(AACFocusManager::spokenText(btn->text())));
     popup->show(); // AACFocus moves into it, and back to this key when it closes
 }
 
@@ -373,6 +375,7 @@ bool AACKeyboardScreen::takeForAccents(const QString& text)
             setAccents(false);
             m_accessibility->speechEngine()->speakNotification(
                 m_secret ? tr("No accents for this key")
+                         //: %1 is a letter that has no versions with accents
                          : tr("No accents for %1").arg(AACFocusManager::spokenText(text)));
             return false; // written as usual
         }
@@ -566,6 +569,7 @@ m_keyboardWidget->setObjectName("keyboardWidget");
 }
 void AACKeyboardScreen::buildTopRow()
 {
+    //: A key that shows the letters. Use the first letters of your alphabet.
     m_lettersModeButton = new AACKeyButton(tr("ABC"), m_accessibility, m_topRowWidget);
 m_lettersModeButton->setObjectName("lettersModeButton");
     m_alphabetButton = new AACKeyButton(QString(), m_accessibility, m_topRowWidget);
@@ -577,6 +581,7 @@ m_numbersModeButton->setObjectName("numbersModeButton");
     m_symbolsModeButton = new AACKeyButton(tr("#+="), m_accessibility, m_topRowWidget);
 m_symbolsModeButton->setObjectName("symbolsModeButton");
 m_symbolsModeButton->setAccessibleName(tr("Symbols"));
+    //: A key that shows pictures in rows and columns
     m_gridModeButton    = new AACKeyButton(tr("Grid"), m_accessibility, m_topRowWidget);
 m_gridModeButton->setObjectName("gridModeButton");
 
@@ -677,6 +682,7 @@ m_enterButton->setAccessibleName(tr("Enter"));
 m_enterButton->setAccessibleDescription(tr("Send or speak your message"));
     m_newLineButton   = new AACKeyButton(tr("New line"), m_accessibility, m_controlRowWidget);
 m_newLineButton->setObjectName("newLineButton");
+    //: A key for when they have finished writing
     m_doneButton      = new AACKeyButton(tr("Done"), m_accessibility, m_controlRowWidget);
 m_doneButton->setObjectName("doneButton");
 
@@ -759,6 +765,7 @@ void AACKeyboardScreen::startExact(bool numbers, bool secret, bool address)
     m_exact = true;
     m_secret = secret;
     if (secret) { // a password has no lines, and has to be checked somehow
+        //: A key that says what they have written, so that they can check it
         m_newLineButton->setText(tr("Read back"));
         AACElementRegistry::setWrites(m_newLineButton, false);
     }
@@ -819,6 +826,7 @@ void AACKeyboardScreen::showAlphabetKeys()
     const QString abc = tr("ABC");
     m_lettersModeButton->setText(chosen.ownAlphabet() && !english ? chosen.sample : abc);
     m_lettersModeButton->setAccessibleName(chosen.ownAlphabet() ? tr("Letters") : QString());
+    //: The letters of a language. %1 is the language, such as Greek.
     m_alphabetButton->setAccessibleName(english ? tr("%1 letters").arg(chosen.name) : tr("English letters"));
     m_alphabetButton->setText(english ? chosen.sample : abc);
     m_alphabetButton->setVisible(chosen.ownAlphabet());
@@ -837,6 +845,7 @@ void AACKeyboardScreen::changeAlphabet()
     setEnglishLetters(!AACKeyboardLanguages::englishLetters());
     setMode(LettersMode);
     m_accessibility->speechEngine()->speakNotification(
+        //: The letters of a language, not how many there are. %1 is the language, such as Greek.
         tr("%1 letters are on the keyboard").arg(AACKeyboardLanguages::letters().name));
 }
 
@@ -1358,6 +1367,7 @@ void AACKeyboardScreen::buildLettersLayout()
         const bool isLastRow = (row == m_lettersRows.size() - 1);
 
         if (isLastRow && AACKeyboardLanguages::letters().capitals) {
+            //: The key for one capital letter, as on a real keyboard
             auto* shift = new AACKeyButton(tr("Shift"), m_accessibility, this);
             shift->setObjectName("shiftButton");
             AACElementRegistry::setWrites(shift);
@@ -1370,6 +1380,7 @@ void AACKeyboardScreen::buildLettersLayout()
 
         for (const QString& key : rowKeys) {
             const bool halfSpace = key == AACHalfSpace; // there is nothing to see
+            //: A key for Persian. It keeps two letters from joining, and nothing can be seen.
             auto* btn = new AACKeyButton(halfSpace ? tr("Half space") : key, m_accessibility, this);
 btn->setObjectName("key_" + key);
             AACElementRegistry::setWrites(btn);

@@ -54,9 +54,11 @@ AACServerDiscoveryScreen::AACServerDiscoveryScreen(AACAccessibilityManager* aac,
     };
     m_reconnectBtn = addMethod(tr("Reconnect to last server"));
     column->addWidget(m_reconnectBtn);
+    //: Servers on the same home or office network
     m_lanBtn = addMethod(tr("LAN Servers"));
     m_publicBtn = addMethod(tr("Public Servers"));
     m_recentBtn = addMethod(tr("Recent Servers"));
+    //: A short code that somebody gives you so that you can join their server
     m_joinCodeBtn = addMethod(tr("Join Code"));
     m_qrBtn = addMethod(tr("Scan QR Code"));
     m_deepLinkBtn = addMethod(tr("Deep Link"));
@@ -269,6 +271,7 @@ void AACServerDiscoveryScreen::showListKeys()
                                && !m_servers.isEmpty());
     m_putBackBtn->setVisible(m_showingList && !choosing && !m_removed.host.isEmpty());
     if (!m_removed.host.isEmpty())
+        //: A key that brings back a server that was removed. %1 is the server.
         m_putBackBtn->setText(tr("Put %1 back").arg(labelOf(m_removed)));
     setWanted(m_againBtn, m_showingList && !choosing && m_list != ServerListKind::File);
     setWanted(m_manualBtn, !choosing);
@@ -306,6 +309,7 @@ void AACServerDiscoveryScreen::showFile(const QVector<UnifiedServerEntry>& serve
         m_aac->focusManager()->controlsChanged();
     if (!m_serverKeys.isEmpty())
         focusOn(m_serverKeys.first());
+    //: %1 says how many, such as "3 servers found"
     tell(tr("%1 in this file. Choose one to connect to.").arg(statusText()));
 }
 
@@ -436,12 +440,17 @@ QString AACServerDiscoveryScreen::labelOf(const UnifiedServerEntry& server) cons
 
     QString label = nameOf(server);
     if (sameName)
+        //: %1 is the name of a server, %2 is its address and %3 is a number
         label = tr("%1, %2, port %3").arg(label, server.host, server.port);
     if (sameServer)
+        //: %1 is a server
         label = server.username.isEmpty() ? tr("%1, no username").arg(label)
+                                          //: %1 is a server
                                           : tr("%1, username %2").arg(label, server.username);
     if (sameLogin)
+        //: %1 is a server
         label = server.channel.isEmpty() ? tr("%1, no channel").arg(label)
+                                         //: %1 is a server, %2 is the name of a channel
                                          : tr("%1, channel %2").arg(label, server.channel.path);
     return label;
 }
@@ -459,8 +468,10 @@ void AACServerDiscoveryScreen::showServers()
     for (const UnifiedServerEntry& server : std::as_const(m_servers)) {
         QString name = labelOf(server);
         if (m_removing)
+            //: %1 is a server
             name = tr("Remove %1").arg(name);
         else if (m_sharing)
+            //: %1 is a server
             name = tr("Share %1").arg(name);
         auto* key = new AACKeyButton(name, m_aac, m_serverList);
         connect(key, &AACKeyButton::keyActivated, this, [this, server]() {
@@ -559,6 +570,7 @@ void AACServerDiscoveryScreen::removeServer(const UnifiedServerEntry& server)
     if (m_aac)
         m_aac->focusManager()->controlsChanged();
     focusOn(m_servers.isEmpty() ? m_putBackBtn : m_removeBtn);
+    //: %1 is a server. %2 says how many are left, such as "3 servers found".
     tell(tr("%1 removed. %2.").arg(labelOf(server), statusText()));
 }
 
@@ -578,6 +590,7 @@ void AACServerDiscoveryScreen::putServerBack()
     if (m_aac)
         m_aac->focusManager()->controlsChanged();
     focusOn(m_serverKeys.at(at));
+    //: %1 is a server that was removed by mistake
     tell(tr("%1 is back").arg(labelOf(server)));
 }
 
@@ -604,6 +617,7 @@ void AACServerDiscoveryScreen::showStatus()
 {
     QString text = statusText();
     if (!m_waiting && !m_noAnswer && m_lastUpdated.isValid())
+        //: %1 is a time
         text += QStringLiteral(". ") + tr("Last updated %1")
             .arg(QLocale().toString(m_lastUpdated.time(), QLocale::ShortFormat));
     m_status->setText(text);

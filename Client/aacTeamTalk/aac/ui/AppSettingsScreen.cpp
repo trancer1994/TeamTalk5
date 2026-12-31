@@ -76,6 +76,7 @@ AppSettingsScreen::AppSettingsScreen(AACAccessibilityManager* aac, QWidget* pare
     // =====================================================
     //  INTERACTION
     // =====================================================
+    //: A heading for how the app works with the person using it
     addTitle(tr("Interaction"));
 
     m_autoReconnect = addToggle(tr("Reconnect automatically")); // the same words as in AAC Settings
@@ -111,7 +112,9 @@ AppSettingsScreen::AppSettingsScreen(AACAccessibilityManager* aac, QWidget* pare
 
     m_theme = new AACComboBox(m_aac, this);
     m_theme->addItem(tr("System default"));
+    //: Light colours, not a lamp or a weight
     m_theme->addItem(tr("Light"));
+    //: Dark colours
     m_theme->addItem(tr("Dark"));
     m_theme->setMaxVisibleItems(10);
     addField(tr("Theme:"), tr("Theme"), m_theme);
@@ -152,6 +155,7 @@ AppSettingsScreen::AppSettingsScreen(AACAccessibilityManager* aac, QWidget* pare
     // =====================================================
 
     // Save button
+    //: A key that keeps the changes
     m_saveButton = new AACKeyButton(tr("Save"), m_aac, this);
     layout->addWidget(m_saveButton);
     registerInteractive(m_saveButton, true);

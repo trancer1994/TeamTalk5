@@ -206,6 +206,7 @@ void AACSymbolGridScreen::rebuildGrid()
 
         btn->setWordWrap(true); // some are several words
         if (m_buttons.size() < topicCount) {
+            //: %1 is a group of words, such as "Food"
             btn->setAccessibleName(tr("%1, topic").arg(itemData.label));
             btn->setAccessibleDescription(tr("Opens the symbols of this topic."));
             const QString category = itemData.category;

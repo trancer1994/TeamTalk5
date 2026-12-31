@@ -156,6 +156,7 @@ void AACCalibrateScreen::breathEnded()
         if (m_aac->earcons())
             m_aac->earcons()->adjust();
         showStep();
+        //: How many breaths are done, such as "2 of 3"
         say(tr("%1 of %2").arg(breaths.size()).arg(Times));
         return;
     }

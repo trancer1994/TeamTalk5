@@ -291,13 +291,16 @@ void AACSettingsScreen::stepPart(int step)
     const int part = m_part + step;
     QString message;
     if (part < 0) {
+        //: %1 is the name of the screen. Said when nothing more is above.
         message = tr("Top of %1").arg(m_title);
     } else if (part >= m_partTops.size()) {
+        //: %1 is the name of the screen. Said when nothing more is below.
         message = tr("Bottom of %1").arg(m_title);
     } else {
         showPart(part);
         if (QWidget* first = firstShown()) {
             auto* button = qobject_cast<AACKeyButton*>(first);
+            //: %1 is the first setting that can be seen now
             message = tr("Showing %1").arg(button && first->accessibleName().isEmpty() ? button->text() : first->accessibleName());
         }
     }
@@ -352,6 +355,7 @@ QString AACSettingsScreen::contextualHelp() const
 {
     const Section& open = m_sections.at(m_section);
     if (m_section != 0)
+        //: %1 is a group of settings, %2 is a sentence about it
         return tr("%1. %2 Changes are kept straight away. "
                   "Press Escape to go back to AAC Settings.").arg(open.name, open.help);
     return tr("AAC Settings. "
@@ -366,6 +370,7 @@ QString AACSettingsScreen::contextualHelp() const
 QString AACSettingsScreen::screenLevelHelp() const
 {
     const Section& open = m_sections.at(m_section);
+    //: %1 is a group of settings, %2 is a sentence about it
     return tr("%1. %2").arg(open.name, open.help);
 }
 
@@ -427,6 +432,7 @@ void AACSettingsScreen::buildUI()
     const QString highContrastHelp = tr("White words on black, with thick borders and big buttons.");
     m_highContrast = new AACToggle(m_aac, this);
     m_highContrast->setText(tr("High contrast"));
+    //: Colours that are easier to see, as in Windows
     m_highContrast->setAccessibleName(tr("High contrast"));
     m_highContrast->setAccessibleDescription(highContrastHelp);
     m_highContrast->setHelpText(highContrastHelp);
@@ -436,6 +442,7 @@ void AACSettingsScreen::buildUI()
         m_aac->registry()->setMetadata(m_highContrast, md);
     }
 
+    //: Choosing something by keeping the mouse or eye gaze on it. Use the word that AAC users know.
     m_dwell = makeToggle(tr("Dwell"));
 
     // Dwell timing
@@ -447,6 +454,7 @@ void AACSettingsScreen::buildUI()
     m_dwellTime->setSingleStep(50);
     dwellRow->addWidget(m_dwellTime);
 
+    //: The app goes from one control to the next, and a switch chooses. Not scanning a picture or a QR code.
     m_scanning = makeToggle(tr("Scanning"));
 
 // Step scanning toggle
@@ -628,6 +636,7 @@ auto* holdBehRow = settingRow(32);
 holdBehRow->addWidget(new QLabel(tr("Sip/Puff hold behaviour"), this));
 
 m_sipPuffHold = new AACComboBox(m_aac, this);
+//: Holding a sip or a puff does nothing extra
 m_sipPuffHold->addItem(tr("None"), 0);
 m_sipPuffHold->addItem(tr("Sip-hold = emergency stop"), 1);
 m_sipPuffHold->addItem(tr("Puff-hold = cancel"), 2);
@@ -652,6 +661,7 @@ holdBehRow->addWidget(m_sipPuffHold);
 // ------------------------------------------------------------
 m_sipPuffCalibrate = new AACKeyButton(tr("Calibrate Sip-and-Puff"), m_aac, this);
 
+//: Sip and puff is using a device by breathing in and out through a tube
 m_sipPuffCalibrate->setAccessibleName(tr("Calibrate Sip-and-Puff"));
 m_sipPuffCalibrate->setAccessibleDescription(tr("Learns your sips and puffs: which buttons they are, or how strong they must be."));
 m_sipPuffCalibrate->setToolTip(tr("Use this when a sip or a puff does nothing, or the wrong thing."));
@@ -741,7 +751,9 @@ if (m_aac->registry()) {
     m_oneHandSide = new AACComboBox(m_aac, this);
     m_oneHandSide->setAccessibleName(tr("One-hand side"));
     m_oneHandSide->setAccessibleDescription(tr("Choose the side that everything moves to in One-hand mode."));
+    //: The left side of the screen, for one hand
     m_oneHandSide->addItem(tr("Left"), AACModeFlags::OneHandLeft);
+    //: The right side of the screen, for one hand
     m_oneHandSide->addItem(tr("Right"), AACModeFlags::OneHandRight);
     oneHandRow->addWidget(m_oneHandSide);
 
@@ -756,6 +768,7 @@ if (m_aac->registry()) {
 
 
     m_auditory = makeToggle(tr("Auditory feedback"));
+    //: Vibration
     m_haptics  = makeToggle(tr("Haptic feedback"));
     m_scanVibration = makeToggle(tr("Vibrate when scanning moves"));
     const QString scanVibrationHelp = tr("One soft tap for each step of scanning. It needs Haptic feedback, and a device that can vibrate.");
@@ -785,18 +798,21 @@ if (m_aac->registry()) {
     };
     m_earconVolume = addEarconList(tr("Sound volume"),
         tr("How loud the app's own sounds are. You hear each choice if Auditory feedback is on."),
-        { tr("Very quiet"), tr("Quiet"), tr("Normal"), tr("Loud"), tr("Very loud") });
+        { tr("Very quiet"), /*: How loud the app's sounds are */ tr("Quiet"), /*: How loud, or how high, the app's sounds are */ tr("Normal"), tr("Loud"), tr("Very loud") });
     m_earconPitch = addEarconList(tr("Sound pitch"),
         tr("How high the app's own sounds are. Choose lower if high sounds are hard to hear."),
-        { tr("Very low"), tr("Low"), tr("Normal"), tr("High"), tr("Very high") });
+        { tr("Very low"), /*: How high the app's sounds are. A low sound is deep, not quiet. */ tr("Low"), tr("Normal"), /*: How high the app's sounds are, not how loud */ tr("High"), tr("Very high") });
 
     auto* highlightRow = settingRow(0);
     highlightRow->addWidget(new QLabel(tr("Highlight style"), this));
     m_highlightStyle = new AACComboBox(m_aac, this);
     m_highlightStyle->setAccessibleName(tr("Highlight style"));
+    //: A line around the control they are on. Not the sound of a telephone.
     m_highlightStyle->addItem(tr("Ring"), 0);
+    //: A soft light around the control they are on
     m_highlightStyle->addItem(tr("Glow"), 1);
     m_highlightStyle->addItem(tr("High contrast"), 2);
+    //: The control they are on swaps its light and dark colours
     m_highlightStyle->addItem(tr("Invert"), 3);
     highlightRow->addWidget(m_highlightStyle);
 
@@ -808,6 +824,7 @@ if (m_aac->registry()) {
     //
 
 
+    //: A row of keys that suggests words
     m_predictive        = makeToggle(tr("Predictive strip"));
     m_coreSymbolsFirst  = makeToggle(tr("Core symbols first"));
     m_curatedStripDwell = makeToggle(tr("Dwell on core symbols"));
@@ -825,8 +842,10 @@ if (m_aac->registry()) {
     gridRow->addWidget(gridLabel);
     m_gridSize = new AACComboBox(m_aac, this);
     m_gridSize->setAccessibleName(tr("Grid size"));
+    //: How big the squares of the grid are
     m_gridSize->addItem(tr("Large"), 0);
     m_gridSize->addItem(tr("Medium"), 1);
+    //: Many small squares, close together
     m_gridSize->addItem(tr("Dense"), 2);
     gridRow->addWidget(m_gridSize);
 
@@ -840,15 +859,20 @@ if (m_aac->registry()) {
 
 // Transmit mode row
 auto* txRow = settingRow(0);
+//: How their microphone is turned on for other people
 txRow->addWidget(new QLabel(tr("Transmit mode"), this));
 
 m_transmitMode = new AACComboBox(m_aac, this);
 m_transmitMode->setAccessibleName(tr("Transmit mode"));
 
 // Order is AAC‑friendly: simplest → most automatic
+//: Pressing once turns the microphone on, and pressing again turns it off
 m_transmitMode->addItem(tr("Toggle transmit"),      (int)BackendAdapter::AACTransmitMode::TapToToggle);
+//: The microphone is always on
 m_transmitMode->addItem(tr("Continuous"),         (int)BackendAdapter::AACTransmitMode::Continuous);
+//: The microphone turns on when they talk
 m_transmitMode->addItem(tr("Voice activation"),   (int)BackendAdapter::AACTransmitMode::VoiceActivation);
+//: The microphone turns off by itself when it is quiet
 m_transmitMode->addItem(tr("Auto‑silence"),       (int)BackendAdapter::AACTransmitMode::AutoSilence);
 
 txRow->addWidget(m_transmitMode);
@@ -940,9 +964,12 @@ languageRow->addWidget(m_keyboardLanguage);
     //
 
 
+    //: Settings for people who use a touch screen
     m_presetTouch        = new AACKeyButton(tr("Touch"), m_aac, this);
     m_presetEyeGaze      = new AACKeyButton(tr("Eye-gaze"), m_aac, this);
+    //: Settings for people who use a switch, which is a big button that they press to use the app
     m_presetSwitch       = new AACKeyButton(tr("Switch"), m_aac, this);
+    //: Settings that ask less thinking and remembering. Please choose a respectful word.
     m_presetCognitiveLow = new AACKeyButton(tr("Cognitive-low"), m_aac, this);
 m_presetSipPuff = new AACKeyButton(tr("Sip‑and‑Puff"), m_aac, this);
 
@@ -970,7 +997,9 @@ m_presetSipPuff = new AACKeyButton(tr("Sip‑and‑Puff"), m_aac, this);
     m_speechSettingsButton = new AACKeyButton(tr("Speech settings…"), m_aac, this);
     m_backButton           = new AACKeyButton(tr("Back"), m_aac, this);
 
+    //: A key that shows the settings above
     m_upButton   = new AACKeyButton(tr("Up"), m_aac, this);
+    //: A key that shows the settings below
     m_downButton = new AACKeyButton(tr("Down"), m_aac, this);
     m_upButton->setAccessibleDescription(tr("Shows the settings above."));
     m_downButton->setAccessibleDescription(tr("Shows the settings below."));
@@ -1008,6 +1037,7 @@ m_presetSipPuff = new AACKeyButton(tr("Sip‑and‑Puff"), m_aac, this);
                sipAndPuff);
     addSection(tr("Sounds and vibration"), tr("The app's sounds, vibration, and how the control you are on is shown."),
                {m_auditory, m_earconVolume, m_earconPitch, m_haptics, m_scanVibration, m_highlightStyle});
+    //: Word suggestions
     addSection(tr("Prediction"), tr("Word suggestions while you write."),
                {m_predictive, m_coreSymbolsFirst, m_curatedStripDwell});
     if (symbolGridShown())
@@ -1384,6 +1414,7 @@ void AACSettingsScreen::applyPreset(const AACModeFlags& modes, const QString& na
     chosen.coreSymbolsFirst  = modes.coreSymbolsFirst;
     chosen.curatedStripDwell = modes.curatedStripDwell;
     m_resetAsked.reset();
+    //: A preset is a group of settings turned on together. %1 is its name, such as "Touch".
     useTogether(chosen, tr("%1 preset on").arg(name));
 }
 

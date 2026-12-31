@@ -510,6 +510,7 @@ void AACPredictionEngine::loadDefaultSemanticPhrases()
     // Social / conversation
     registerSymbolPhrases("hello", {
         QObject::tr("Hello"),
+        //: A friendly greeting, less formal than "Hello"
         QObject::tr("Hi"),
         QObject::tr("Good to see you")
     });

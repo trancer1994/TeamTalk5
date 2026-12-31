@@ -200,7 +200,8 @@ void AACSetupSummaryScreen::changeSpeed(int step)
     m_aac->tryModes(modes);
     QString text = speedText();
     if (text == before)
-        text = step < 0 ? tr("%1, the slowest").arg(text) : tr("%1, the fastest").arg(text);
+        //: %1 is how fast scanning is, and it cannot be slower
+        text = step < 0 ? tr("%1, the slowest").arg(text) : /*: %1 is how fast scanning is, and it cannot be faster */ tr("%1, the fastest").arg(text);
     else if (m_aac->earcons())
         m_aac->earcons()->adjust();
     if (m_aac->speechEngine())
@@ -240,6 +241,7 @@ void AACSetupSummaryScreen::setConfig(const AACSetupConfig& cfg)
     }
 
     QString vocab;
+    //: Core vocabulary is the few words that people use most. Use the word that AAC users know.
     if (cfg.vocabId == "core")   vocab = tr("Vocabulary: Core");
     if (cfg.vocabId == "topic")  vocab = tr("Vocabulary: Topic");
     if (cfg.vocabId == "custom") vocab = tr("Vocabulary: Custom");

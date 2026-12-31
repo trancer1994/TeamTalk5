@@ -505,6 +505,7 @@ void AACTextField::change(int start, int end, const QString& with, Said said)
         const QString what = with.isEmpty()
             ? (says ? tr("%1 deleted").arg(spelled(before)) : tr("Deleted"))
             : (saysPassword() ? spelled(with) : QString());
+        //: A letter that was typed in a password, and how long the password is now
         sayPassword(what.isEmpty() ? lengthInWords() : tr("%1, %2").arg(what, lengthInWords()));
         return;
     }
@@ -678,7 +679,9 @@ QString AACTextField::undoInWords()
     const QString gone = before.mid(start, before.size() - end - start);
     const QString back = m_text.mid(start, m_text.size() - end - start);
     if (back.isEmpty())
+        //: The last change was taken back
         return gone.isEmpty() ? tr("Undone") : tr("%1 deleted").arg(AACFocusManager::spokenText(gone));
+    //: %1 is the letters or words that were deleted
     return tr("%1 is back").arg(AACFocusManager::spokenText(back));
 }
 
@@ -773,7 +776,8 @@ void AACTextField::moveAndSay(int pos, bool select, bool word)
     if (select) {
         const QString part = m_text.mid(qMin(from, m_cursorPos), qAbs(m_cursorPos - from));
         if (!part.isEmpty())
-            announce((selectedText().size() > selectedBefore ? tr("%1 selected") : tr("%1 not selected"))
+            //: %1 is the letters or words that are marked now
+            announce((selectedText().size() > selectedBefore ? tr("%1 selected") : /*: %1 is the letters or words that are no longer marked */ tr("%1 not selected"))
                          .arg(AACFocusManager::spokenText(part)));
         return;
     }

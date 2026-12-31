@@ -92,6 +92,7 @@ AACSaveScreen::AACSaveScreen(const AACSaveJob& job, AACAccessibilityManager* aac
 
     m_name = new AACTextField(m_aac, this);
     m_name->setText(job.name);
+    //: The name of the file
     m_name->setAccessibleName(tr("Name"));
     connect(m_name, &AACTextField::enterPressed, this, &AACSaveScreen::save);
     column->addWidget(m_name);
@@ -109,6 +110,7 @@ AACSaveScreen::AACSaveScreen(const AACSaveJob& job, AACAccessibilityManager* aac
             auto* key = new AACKeyButton(QString(), m_aac, this);
             connect(key, &AACKeyButton::keyActivated, this, [this, i]() {
                 choose(m_place, i);
+                //: %1 is a place or a kind of file
                 tell(tr("%1, chosen").arg(m_job.kinds.at(i).label));
             });
             m_kindKeys << key;
@@ -160,6 +162,7 @@ QVector<AACSaveScreen::Place> AACSaveScreen::places()
             out << Place{name, folder};
     };
     standard(tr("Documents"), QStandardPaths::DocumentsLocation);
+    //: The Music folder of the computer
     standard(tr("Music"), QStandardPaths::MusicLocation);
 
     const QList<QStorageInfo> disks = removableDisks();
@@ -171,7 +174,9 @@ QVector<AACSaveScreen::Place> AACSaveScreen::places()
         const QString where = QFileInfo(path).fileName();
 #endif
         const QString name = disk.name();
+        //: %1 is where the disk is, such as E:
         out << Place{name.isEmpty() || name == where ? tr("USB disk %1").arg(where)
+                                                     //: %1 is the name of the disk, %2 is where it is, such as E:
                                                      : tr("%1, USB disk %2").arg(name, where),
                      disk.rootPath()};
     }
@@ -211,9 +216,11 @@ void AACSaveScreen::checkPlaces()
     QStringList news;
     for (const Place& place : now)
         if (missingFrom(m_places, place))
+            //: %1 is a disk that was put in
             news << tr("%1 can be used now").arg(place.name);
     for (const Place& place : std::as_const(m_places))
         if (missingFrom(now, place))
+            //: %1 is a disk
             news << tr("%1 was taken out").arg(place.name);
     if (news.isEmpty())
         return;
@@ -266,6 +273,7 @@ void AACSaveScreen::choose(int place, int kind)
         key->setAccessibleName(chosen ? AACSaveScreen::tr("%1, chosen").arg(name) : name);
     };
     for (int i = 0; i < m_placeKeys.size(); ++i)
+        //: %1 is a folder or a disk
         show(m_placeKeys.at(i), tr("Save in %1").arg(m_places.at(i).name), i == place);
     for (int i = 0; i < m_kindKeys.size(); ++i)
         show(m_kindKeys.at(i), m_job.kinds.at(i).label, i == kind);
@@ -359,6 +367,7 @@ void AACSaveScreen::written(bool good)
         m_job.saved();
     const QString name = QFileInfo(path).completeBaseName();
     tell(!transcriptSaved ? tr("Saved in %1 as %2, but its transcript could not be saved.").arg(place.name, name)
+         //: %1 is a folder or a disk, %2 is the name of the file
          : m_job.transcript.isEmpty() ? tr("Saved in %1 as %2").arg(place.name, name)
                                       : tr("Saved in %1 as %2, with its transcript").arg(place.name, name),
          !transcriptSaved);
@@ -374,6 +383,7 @@ void AACSaveScreen::written(bool good)
     for (QWidget* control : std::as_const(over))
         if (control)
             control->hide();
+    //: A key for when the file has been saved
     m_back->setText(tr("Done"));
     m_aac->focusManager()->controlsChanged();
 }

@@ -110,10 +110,12 @@ void AACShareServerScreen::onLoginChanged(bool included)
     const bool old = std::exchange(m_copied, false); // that one is not what they chose now
     const QString words = included ? tr("Your login will be in the link. Anyone with the link can use your account.")
                                    : tr("Your login will not be in the link.");
+    //: %1 is a sentence about what changed in the link
     showStatus(old ? tr("%1 Copy the link again.").arg(words) : words);
     // A screen reader says the state itself
     say(QAccessible::isActive() ? m_status->text()
-                                : tr("%1. %2").arg(included ? tr("On") : tr("Off"), m_status->text()));
+                                //: %1 is On or Off, %2 is a sentence about the link
+                                : tr("%1. %2").arg(included ? /*: Their login goes into the link */ tr("On") : /*: Their login does not go into the link */ tr("Off"), m_status->text()));
 }
 
 void AACShareServerScreen::copy()

@@ -63,6 +63,7 @@ AACMessageHistoryItem::AACMessageHistoryItem(const AACMessageHistoryEvent& ev,
 
     // --- Semantic tag ---
     if (const QString means = AACPredictionEngine::meaningInWords(ev.msg.semanticTag); !means.isEmpty()) {
+        //: %1 is a kind of message, such as "greeting"
         m_semanticLabel = newLabel(tr("Meaning: %1").arg(means));
         wordsLayout->addWidget(m_semanticLabel);
     }

@@ -609,20 +609,25 @@ void AACConversationRecorder::resumeConversationAudio()
 
 QString AACConversationRecorder::describe(const Event& ev)
 {
+    //: Used when it is not known who did something, such as "Somebody talked"
     const QString who = ev.userId.isEmpty() ? tr("Somebody") : ev.userId;
     switch (ev.type) {
     case EventType::AACMessageSent:
-        return ev.isPrivate ? tr("%1, private: %2").arg(who, ev.text) : tr("%1: %2").arg(who, ev.text);
+        //: %1 is the person who wrote it, %2 is their private message
+        return ev.isPrivate ? tr("%1, private: %2").arg(who, ev.text) : /*: %1 is the person who wrote it, %2 is their message */ tr("%1: %2").arg(who, ev.text);
     case EventType::AACMessageSpoken:
+        //: %1 is the person whose device said it aloud, %2 is the message
         return ev.heardInChannel ? tr("%1, spoken: %2").arg(who, ev.text)
+                                 //: %1 is a person, %2 is a message that nobody else heard
                                  : tr("%1, spoken on their own device: %2").arg(who, ev.text);
     case EventType::AudioFromUser:
     case EventType::AudioToUser:
+        //: %1 is a person who used their microphone
         return tr("%1 talked").arg(who);
     case EventType::ChannelJoin:
-        return ev.text.isEmpty() ? tr("Joined the channel") : tr("Joined %1").arg(ev.text);
+        return ev.text.isEmpty() ? tr("Joined the channel") : /*: The person using the app went into a channel. %1 is its name. */ tr("Joined %1").arg(ev.text);
     case EventType::ChannelLeave:
-        return ev.text.isEmpty() ? tr("Left the channel") : tr("Left %1").arg(ev.text);
+        return ev.text.isEmpty() ? tr("Left the channel") : /*: The person using the app went out of a channel. %1 is its name. Not the direction. */ tr("Left %1").arg(ev.text);
     case EventType::TransmitOn:
         return tr("Microphone on");
     case EventType::TransmitOff:
@@ -630,6 +635,7 @@ QString AACConversationRecorder::describe(const Event& ev)
     case EventType::SystemNotification:
         break;
     }
+    //: Something that happened, in the list of a recording, when there are no better words for it
     return ev.text.isEmpty() ? tr("Event") : ev.text;
 }
 

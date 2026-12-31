@@ -338,6 +338,7 @@ void PredictiveStrip::showWord(AACKeyButton* key, const QString& word, const QSt
     const bool isNew = md.label.isEmpty();
     md.label = word;
     m_mgr->registry()->setMetadata(key, md);
+    //: %1 is a word that is suggested
     AAC::setElementHelp(key, tr("Prediction: %1").arg(word));
 
     // Shorter words can be dwelled on for less time

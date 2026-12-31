@@ -40,6 +40,7 @@ void AACSlider::choose()
 // In words, because some voices leave out a minus sign
 void AACSlider::keepValue()
 {
+    //: A number below zero, such as "minus 5"
     setProperty("aacValue", value() < 0 ? tr("minus %1").arg(-value()) : QString::number(value()));
 }
 

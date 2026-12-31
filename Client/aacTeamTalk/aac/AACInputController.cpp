@@ -1315,6 +1315,7 @@ void AACInputController::handleEmergencyStop()
     m_scanStepTimer.stop();
     m_core.setState(Core::ControllerState::Idle);
 
+    //: Speaking, moving and playing have been stopped
     const QString message = tr("Stopped");
     AACSpeechEngine* speech = m_accessibility ? m_accessibility->speechEngine() : nullptr;
     if (speech)
@@ -2641,6 +2642,7 @@ void AACInputController::Core::executeMotorPlan(SemanticGroup group)
 
     // --- Motor‑Plan Confirmation (#20‑F) ---
     if (onMotorPlanConfirm) {
+        //: A motor plan goes to a group of keys in the same way each time. %1 is the group, such as "Emotion".
         QString phrase = AACInputController::tr("Executing motor plan for %1 group")
                          .arg(groupNameFor(group));
         onMotorPlanConfirm(phrase);
@@ -2648,6 +2650,7 @@ void AACInputController::Core::executeMotorPlan(SemanticGroup group)
 
     // --- Motor‑Plan Preview (#17) ---
     if (onMotorPlanPreview) {
+        //: %1 is a group of keys, such as "Emotion"
         QString phrase = AACInputController::tr("Going to %1").arg(groupNameFor(group));
         onMotorPlanPreview(phrase);
     }

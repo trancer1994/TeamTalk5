@@ -63,6 +63,7 @@ AACKeepSettingScreen::AACKeepSettingScreen(const AACModeFlags& before, const QSt
     const bool scans = now.scanning || now.stepScanning;
     QStringList changes;
     if (!preset.isEmpty())
+        //: %1 is a sentence without its full stop, such as "Touch preset on". It says what was changed.
         changes << tr("%1.").arg(preset);
     if (before.dwell != now.dwell)
         changes << (now.dwell ? tr("Dwell is now on.") : tr("Dwell is now off."));
@@ -125,6 +126,7 @@ QString AACKeepSettingScreen::contextualHelp() const
         return tr("You turned off dwell or scanning. "
                   "If you can still use the app without it, press Keep it. "
                   "Press Put it back, or wait, and the old settings come back.");
+    //: %1 is how to keep it, such as "sip twice, or press Keep it". Put it back is a key.
     return tr("You changed how your sip and puff work. "
               "If they still work for you, %1. "
               "Press Put it back, or wait, and the old setting comes back.").arg(howToKeep());
@@ -133,9 +135,12 @@ QString AACKeepSettingScreen::contextualHelp() const
 QString AACKeepSettingScreen::howToKeep() const
 {
     if (m_accessBefore)
+        //: Goes into "To keep it, %1", so it starts with a small letter. Keep it is a key.
         return tr("press Keep it");
+    //: Goes into "To keep it, %1". A sip is breathing in through a tube.
     return m_only == AACStrengths::Only::Sip ? tr("sip twice, or press Keep it")
-         : m_only == AACStrengths::Only::Puff ? tr("puff twice, or press Keep it") : tr("sip then puff, or press Keep it");
+         //: Goes into "To keep it, %1". A puff is breathing out through a tube.
+         : m_only == AACStrengths::Only::Puff ? tr("puff twice, or press Keep it") : /*: Goes into "To keep it, %1". They breathe in and then out through a tube. */ tr("sip then puff, or press Keep it");
 }
 
 void AACKeepSettingScreen::showEvent(QShowEvent* event)
@@ -146,6 +151,7 @@ void AACKeepSettingScreen::showEvent(QShowEvent* event)
         return;
     m_said = true;
     QTimer::singleShot(0, this, [this]() { // after AACFocus has arrived
+        //: %1 is one or more sentences about what changed. %2 is how to keep it, such as "press Keep it".
         say(tr("Keep this setting? %1 To keep it, %2. If not, it goes back in %n seconds.", nullptr, Seconds)
                 .arg(m_change, howToKeep()));
     });
@@ -215,6 +221,7 @@ void AACKeepSettingScreen::tick()
 
 void AACKeepSettingScreen::showTime()
 {
+    //: %1 is how to keep it, such as "press Keep it"
     m_time->setText(tr("To keep it, %1. Seconds left: %2").arg(howToKeep()).arg(m_left));
 }
 

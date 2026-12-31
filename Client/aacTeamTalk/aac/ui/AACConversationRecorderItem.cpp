@@ -50,8 +50,10 @@ void AACConversationRecorderItem::showLabel()
         m_bookmarked ? QStringLiteral("⭐ ") : QString(), what, m_timestamp));
     QString name = what + QStringLiteral(", ") + m_timestamp;
     if (m_event.emergency)
+        //: Said before a message that asks for urgent help. Keep the space at the end.
         name.prepend(tr("Emergency. "));
     if (m_bookmarked)
+        //: Said after an event that has a bookmark. Keep the comma and space at the start.
         name += tr(", bookmarked");
     setAccessibleName(name);
 }

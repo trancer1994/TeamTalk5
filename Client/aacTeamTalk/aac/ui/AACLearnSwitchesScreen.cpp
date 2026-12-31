@@ -158,6 +158,7 @@ bool AACLearnSwitchesScreen::take(QKeyEvent* event)
     if (key == 0 || key == Qt::Key_unknown || (key >= Qt::Key_F1 && key <= Qt::Key_F12)) {
         m_left = Seconds;
         showStep();
+        //: %1 is the question they were asked, which comes again
         say(tr("That key has another job, so it cannot be a switch. %1").arg(question()));
         return true;
     }
@@ -187,6 +188,7 @@ void AACLearnSwitchesScreen::takeSwitch(int key)
         }
         if (m_oneSwitch && key != m_oneSwitch) {
             showStep();
+            //: %1 is the question they were asked, which comes again
             say(tr("That is another switch. %1").arg(question()));
             return;
         }
@@ -232,6 +234,7 @@ void AACLearnSwitchesScreen::takeBreath(int key)
         m_left = Seconds;
         m_sinceAsked.start();
         showStep();
+        //: %1 is the question they were asked, which comes again
         say(tr("That is the one you move with. %1").arg(question()));
         return;
     }
@@ -267,6 +270,7 @@ void AACLearnSwitchesScreen::letGo(int key)
     if (!wasShort && m_aac->earcons())
         m_aac->earcons()->adjust();
     showStep();
+    //: They held their switch for too short a time. %1 is the question they were asked.
     say(wasShort ? tr("That was too short. %1").arg(question()) : question());
 }
 
@@ -310,6 +314,7 @@ void AACLearnSwitchesScreen::tick()
 void AACLearnSwitchesScreen::showStep()
 {
     const int done = m_moveKey || (m_oneSwitch && !(m_down && !m_hold.isActive())) ? 1 : 0;
+    //: How many switches are done, such as "1 of 2"
     const QString words = tr("%1 of %2").arg(done).arg(2);
     m_ask->setText(question());
     m_count->setText(QString(done, QChar(0x25CF)) + QString(2 - done, QChar(0x25CB)) + QLatin1Char(' ') + words);

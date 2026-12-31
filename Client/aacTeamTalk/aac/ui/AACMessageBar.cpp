@@ -112,6 +112,7 @@ void AACMessageBar::showSymbols()
     const QString text = m_tokens.join(" ");
     m_label->setText(text);
     // AACFocus does not go to the symbols themselves, so the key says which ones it adds
+    //: %1 is the words that a key puts into the message
     m_addKey->setAccessibleDescription(text.isEmpty() ? QString() : tr("Adds: %1").arg(text));
     showOrHide();
     emit symbolsChanged();

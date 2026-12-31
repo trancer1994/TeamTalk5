@@ -52,8 +52,9 @@ QString text(const winrt::hstring& s) { return QString::fromWCharArray(s.c_str()
 
 QString genderName(bool female)
 {
+    //: A woman's voice
     return female ? QCoreApplication::translate("AACVoice", "Female")
-                  : QCoreApplication::translate("AACVoice", "Male");
+                  : /*: A man's voice */ QCoreApplication::translate("AACVoice", "Male");
 }
 
 AACVoice newVoice(const Speech::VoiceInformation& voice)

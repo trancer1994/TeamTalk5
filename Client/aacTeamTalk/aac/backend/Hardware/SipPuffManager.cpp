@@ -125,6 +125,7 @@ static QString kindOf(SipPuffTransport t)
 {
     switch (t) {
         case SipPuffTransport::Hid:      return SipPuffManager::tr("USB");
+        //: An old kind of plug on a computer, also called a COM port
         case SipPuffTransport::Serial:   return SipPuffManager::tr("Serial");
         case SipPuffTransport::Ble:      return SipPuffManager::tr("Bluetooth");
         case SipPuffTransport::QtDevice: return SipPuffManager::tr("Game controller");
@@ -149,11 +150,14 @@ void SipPuffManager::sayChoice()
     QString words;
     if (!m_connected) {
         words = missing.isEmpty() ? tr("No sip and puff device connected.") : missing;
+        //: %1 is a sentence about a device that is not connected
         words = tr("%1 The app keeps looking.").arg(words);
         m_late = true; // they want to know when it is there
     } else if (missing.isEmpty()) {
+        //: %1 is a kind of device, such as Bluetooth
         words = tr("Using %1").arg(kindOf(m_active));
     } else {
+        //: %1 is a sentence about a device that is not connected, %2 is a kind of device
         words = tr("%1 Using %2.").arg(missing, kindOf(m_active));
     }
     m_starting = false; // from now on, a change to another device is news

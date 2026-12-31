@@ -85,6 +85,7 @@ QLayout* AACScreenBase::rootLayout() const
 //
 AACKeyButton* AACScreenBase::makeMoreKey()
 {
+    //: A key that shows the controls that are hidden
     m_moreKey = new AACKeyButton(tr("More"), m_manager, this);
     m_moreKey->setObjectName("moreKey");
     m_moreKey->hide();
@@ -132,6 +133,7 @@ void AACScreenBase::setUltraMinimal(bool on)
             changed = true;
         }
     }
+    //: A key that hides the extra controls again
     m_moreKey->setText(m_moreOpen ? tr("Less") : tr("More"));
     m_moreKey->setAccessibleDescription(m_moreOpen ? tr("Hides the extra controls again.")
                                                    : tr("Shows the controls that Ultra-minimal mode hides."));

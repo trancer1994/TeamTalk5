@@ -130,7 +130,7 @@ AACHelpScreen::AACHelpScreen(const QString& about, const QString& help, AACAcces
     : AACScreenBase(aac, parent)
     , m_help(help)
 {
-    setScreenTitle(about.isEmpty() ? tr("Help") : tr("Help: %1").arg(about));
+    setScreenTitle(about.isEmpty() ? tr("Help") : /*: %1 is the name of the screen that the help is about */ tr("Help: %1").arg(about));
 
     auto* outer = new QVBoxLayout(this);
     outer->setContentsMargins(0, 0, 0, 0);

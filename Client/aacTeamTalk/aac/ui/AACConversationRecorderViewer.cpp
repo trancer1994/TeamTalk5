@@ -46,6 +46,7 @@ AACConversationRecorderViewer::AACConversationRecorderViewer(
     m_area->column()->addWidget(m_status);
 
     m_record = new AACToggle(m_aac, this);
+    //: A setting that is on while the conversation is being recorded
     m_record->setText(tr("Recording"));
     m_record->setAsksFirst(true);
     AACElementMetadata md;
@@ -252,9 +253,12 @@ static QString inWords(qint64 seconds)
 void AACConversationRecorderViewer::showStatus()
 {
     const QString length = inWords(m_recorder->recordedSeconds());
+    //: It is recording now. %1 is how long, such as "2 minutes"
     m_status->setText(m_recorder->isRecording() ? tr("Recording, %1").arg(length)
         : !m_recorder->hasRecording() ? tr("Nothing is being recorded.")
+        //: A finished recording. %1 is how long it is, such as "2 minutes"
         : m_recorder->isSaved() ? tr("Recording of %1, saved").arg(length)
+                                //: A finished recording. %1 is how long it is, such as "2 minutes"
                                 : tr("Recording of %1, not saved yet").arg(length));
 }
 
@@ -310,6 +314,7 @@ AACSaveScreen* AACConversationRecorderViewer::saveScreen(AACConversationRecorder
     job.name = recorder->suggestedName();
     const QString ending = AACSmallCopy::suffix();
     if (!ending.isEmpty())
+        //: A kind of sound file. %1 is its short name, such as MP3.
         job.kinds << AACSaveJob::Kind{tr("Smaller file (%1)").arg(ending.toUpper()), ending};
     job.kinds << AACSaveJob::Kind{tr("Best quality (WAV)"), QStringLiteral("wav")};
     const QVector<AACSaveJob::Kind> kinds = job.kinds;

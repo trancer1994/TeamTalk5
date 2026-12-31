@@ -110,7 +110,8 @@ void AACToggle::requestToggle(bool targetState)
 // Only for looking at. Screen readers get the name and the state separately.
 QString AACToggle::shownWords() const
 {
-    return m_checked ? tr("%1: On").arg(text()) : tr("%1: Off").arg(text());
+    //: %1 is the name of a setting
+    return m_checked ? tr("%1: On").arg(text()) : /*: %1 is the name of a setting */ tr("%1: Off").arg(text());
 }
 
 QString AACToggle::longestWords() const
@@ -168,7 +169,8 @@ void AACToggle::speakToggle(bool newState)
                      ? text()
                      : m_speechDescription;
 
-    phrase += newState ? tr(" on") : tr(" off");
+    //: Said after the name of a setting, such as "Dwell on". Keep the space at the start.
+    phrase += newState ? tr(" on") : /*: Said after the name of a setting, such as "Dwell off". Keep the space at the start. */ tr(" off");
     if (QAccessible::isActive())
         speech->speakNotification(phrase);
     else

@@ -411,6 +411,7 @@ QString BackendAdapter::channelName(int channelId) const
 
     // The first channel has no name of its own, so use the server's
     const QString server = serverName();
+    //: The channel that every server has, which all its other channels are in
     return server.isEmpty() ? tr("Main channel") : server;
 }
 
@@ -921,6 +922,7 @@ void BackendAdapter::checkChannelAudio()
 {
     QString why;
     if (m_channelAudio && !mayRecord(&why))
+        //: %1 is a sentence that says why
         endChannelAudio(tr("Recording stopped. %1").arg(why));
 }
 
@@ -1510,6 +1512,7 @@ int BackendAdapter::findUserIndexByName(const QString& name) const
 QString BackendAdapter::nameOf(const User& user) const
 {
     const QString nickname = fromText(user.szNickname);
+    //: Somebody with no nickname. %1 is their number.
     return nickname.isEmpty() ? tr("User %1").arg(user.nUserID) : nickname;
 }
 

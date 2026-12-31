@@ -27,8 +27,10 @@ void AACEventKeysScreen::addEvent(int index, const AACConversationRecorder::Even
     const QString what = AACConversationRecorder::describe(ev);
 
     auto* row = new AACKeyButton(QString(), m_aac, this);
-    row->setText(means.isEmpty() ? tr("%1 — %2").arg(when, what) : tr("%1, %2 — %3").arg(means, when, what));
-    row->setAccessibleName(means.isEmpty() ? tr("%1, %2").arg(what, when) : tr("%1, %2, %3").arg(what, means, when));
+    //: %1 is a time, such as 14:05:09. %2 is what happened then.
+    row->setText(means.isEmpty() ? tr("%1 — %2").arg(when, what) : /*: %1 is a kind of message, such as "greeting". %2 is a time. %3 is what happened then. */ tr("%1, %2 — %3").arg(means, when, what));
+    //: %1 is what happened. %2 is the time.
+    row->setAccessibleName(means.isEmpty() ? tr("%1, %2").arg(what, when) : /*: %1 is what happened. %2 is a kind of message, such as "greeting". %3 is the time. */ tr("%1, %2, %3").arg(what, means, when));
     connect(row, &AACKeyButton::keyActivated, this, [this, index]() {
         emit requestJumpToIndex(index);
     });

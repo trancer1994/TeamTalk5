@@ -57,6 +57,7 @@ public:
             m_volume->addLayout(steps);
             m_quieterBtn = addButton(steps, tr("−"), 60, [this]() { changeVolume(volume() - VolumeStep); });
             m_louderBtn = addButton(steps, tr("+"), 60, [this]() { changeVolume(volume() + VolumeStep); });
+            //: A key that makes a person as loud as they were at first
             m_resetBtn = addButton(m_volume, tr("Normal"), 90, [this]() {
                 // At their own volume, people are heard as loudly as the channel
                 changeVolume(AACAccessibilityManager::NormalVolume);
@@ -83,7 +84,9 @@ public:
         m_nameButton->setText(shownName());
         showState();
         if (m_quieterBtn) {
+            //: %1 is a person who is turned down
             m_quieterBtn->setAccessibleName(tr("Quieter, %1").arg(m_user.name));
+            //: %1 is a person who is turned up
             m_louderBtn->setAccessibleName(tr("Louder, %1").arg(m_user.name));
             m_resetBtn->setAccessibleName(tr("Normal volume, %1").arg(m_user.name));
         }
@@ -133,11 +136,13 @@ private:
 
     QString shownName() const
     {
+        //: %1 is the nickname of the person using the app
         return m_user.isSelf ? tr("%1 (you)").arg(m_user.name) : m_user.name;
     }
 
     void showState()
     {
+        //: %1 is a person who is talking now
         m_nameButton->setAccessibleName(m_speaking ? tr("%1, speaking").arg(shownName()) : shownName());
     }
 
@@ -156,6 +161,7 @@ private:
         m_aac->setUserVolume(m_user.name, percent);
         m_aac->saveProfile();
         m_backend->setUserVolume(m_user.id, percent);
+        //: %1 is a person
         say(tr("%1, volume %n percent", nullptr, percent).arg(m_user.name));
     }
 

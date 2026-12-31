@@ -16,6 +16,7 @@ AACSwitchAccountScreen::AACSwitchAccountScreen(const ServerInfo& now, const QLis
     setScreenTitle(tr("Switch account"));
 
     m_using = now.username.isEmpty() ? tr("You are using no username.")
+                                     //: %1 is a username
                                      : tr("You are using %1.").arg(now.username);
     if (others.isEmpty())
         m_using += QLatin1Char(' ') + tr("No other login is saved for this server.");
@@ -34,6 +35,7 @@ AACSwitchAccountScreen::AACSwitchAccountScreen(const ServerInfo& now, const QLis
 
     for (const ServerInfo& login : others) {
         auto* key = new AACKeyButton(login.username.isEmpty() ? tr("Use no username")
+                                                              //: %1 is a username
                                                               : tr("Use %1").arg(login.username), aac, this);
         connect(key, &AACKeyButton::keyActivated, this, [this, login]() { emit loginChosen(login); });
         column->addWidget(key);

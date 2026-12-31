@@ -11,6 +11,7 @@ AACEventSeekButton::AACEventSeekButton(
     , m_event(ev)
     , m_index(index)
 {
+    //: Plays a recording from one event on. %1 is that event.
     setAccessibleName(tr("Play from here, %1").arg(AACConversationRecorder::describe(ev)));
     setStyleSheet(semanticStyle(ev.semanticTag, ev.emergency, aac->highContrastEnabled()));
 

@@ -40,6 +40,7 @@ InChannelScreen::InChannelScreen(AACAccessibilityManager* aac,
 m_channelLabel->setFocusPolicy(Qt::NoFocus);
 m_channelLabel->setAccessibleName(tr("Channel name"));
     m_eventLabel     = new QLabel(this);
+    //: Nobody is talking in the channel now
     m_speakingLabel  = new QLabel(tr("Channel quiet"), this);
 m_speakingLabel->setFocusPolicy(Qt::NoFocus);
 m_speakingLabel->setAccessibleName(tr("Speaking status"));
@@ -52,6 +53,7 @@ m_transmitModeLabel->setAccessibleDescription(
     tr("Tap to toggle, continuous, voice activation, or auto silence")
 );
 m_transmitModeLabel->setObjectName("transmitModeLabel");
+//: Other people do not hear their microphone
 m_transmitStatusLabel = new QLabel(tr("Not transmitting"), this);
 m_transmitStatusLabel->setAccessibleName(tr("Transmit status"));
 m_transmitStatusLabel->setFocusPolicy(Qt::NoFocus);
@@ -153,6 +155,7 @@ sendToLayout->addWidget(m_closeSendToPanelButton);
 connect(m_closeSendToPanelButton, &AACKeyButton::keyActivated,
         this, [this](const QString&) { closeSendToPanel(); });
     m_menuButton = AACMenuScreen::menuKey(this, m_aac);
+    //: A key to go out of the channel
     m_leaveButton = new AACKeyButton(tr("Leave"), m_aac, this);
 m_leaveButton->setAccessibleName(tr("Leave channel"));
 m_leaveButton->setFocusPolicy(Qt::NoFocus);
@@ -182,11 +185,13 @@ m_leaveButton->setDeepWell(true);
     connect(m_microphone, &AACToggle::changeRequested,
             this, [this]() { toggleTransmit(); });
 
+    //: A key that turns the whole channel down
     m_volDownButton   = new AACKeyButton(tr("Quieter"), m_aac, this);
     m_volDownButton->setAccessibleName(tr("Channel quieter"));
     connect(m_volDownButton, &AACKeyButton::keyActivated,
             this, [this]() { changeListeningVolume(-5); });
 
+    //: A key that turns the whole channel up
     m_volUpButton     = new AACKeyButton(tr("Louder"), m_aac, this);
     m_volUpButton->setAccessibleName(tr("Channel louder"));
     connect(m_volUpButton, &AACKeyButton::keyActivated,
@@ -257,6 +262,7 @@ bool InChannelScreen::speakStatus(int key)
         for (int id : std::as_const(m_activeSpeakers))
             names << m_backend->usernameForId(id);
         status = names.isEmpty() ? tr("No one is speaking")
+                                 //: %1 is the people who are talking now, not loudspeakers
                                  : tr("Active speakers: %1").arg(names.join(", "));
         break;
     }
@@ -287,6 +293,7 @@ if (e->key() == Qt::Key_F2) {
     if (m_aac && m_aac->speechEngine() && m_aac->saysNotices()) {
         QString rec = m_currentUserRecipient.isEmpty()
             ? tr("Sending to channel")
+            //: %1 is a person
             : tr("Sending to %1").arg(m_currentUserRecipient);
         m_aac->speechEngine()->speakNotification(rec);
     }
@@ -447,6 +454,7 @@ void InChannelScreen::setChannelName(const QString& name)
 
 void InChannelScreen::setTransmitStatus(bool enabled)
 {
+    //: Other people hear their microphone
     const QString status = enabled ? tr("Transmit on") : tr("Not transmitting");
 
     // The backend also reports it when nothing changed
@@ -555,6 +563,7 @@ void InChannelScreen::setUsers(const QList<ChannelUser>& users)
     m_usernames.clear();
     QSet<int> stillSpeaking;
     for (const ChannelUser& user : users) {
+        //: %1 is the nickname of the person using the app
         m_usernames.append(user.isSelf ? tr("%1 (you)").arg(user.name) : user.name);
         if (m_activeSpeakers.contains(user.id))
             stillSpeaking.insert(user.id);
@@ -582,11 +591,14 @@ QString InChannelScreen::whoIsHere() const
     if (others.isEmpty())
         return tr("Nobody else is here.");
     if (others.size() == 1)
+        //: %1 is a person in the channel
         return tr("%1 is here.").arg(others.first());
     if (others.size() > few)
+        //: %1 is some of their names
         return tr("%n other people are here, including %1.", nullptr, int(others.size()))
             .arg(others.mid(0, few).join(", "));
     const QString last = others.takeLast();
+    //: %1 is one or more people in the channel, %2 is the last one
     return tr("%1 and %2 are here.").arg(others.join(", "), last);
 }
 
@@ -611,6 +623,7 @@ void InChannelScreen::setTransmitModeLabel(BackendAdapter::AACTransmitMode mode)
     if (m_aac && m_aac->speechEngine() && m_aac->saysNotices()) {
         // This interrupts the transmit status, so say both
         m_aac->speechEngine()->speakEvent(
+            //: %1 is how their microphone is turned on, %2 is whether it is on now
             tr("%1. %2").arg(m_transmitModeLabel->text(), m_transmitStatusLabel->text()));
     }
 }
@@ -645,12 +658,15 @@ void InChannelScreen::onAACMessageReceived(const AACMessage& msg)
     QString prefix;
     QString who;
     if (msg.isPrivate) {
+        //: %1 is the person they wrote to. Keep the space at the end.
         prefix = mine ? tr("You → %1 (private): ").arg(msg.toUsername)
+                      //: %1 is the person who wrote to them. Keep the space at the end.
                       : tr("(Private) %1 → You: ").arg(msg.fromUsername);
         who = mine ? tr("You to %1, private").arg(msg.toUsername)
                    : tr("%1, private").arg(msg.fromUsername);
     } else {
-        prefix = mine ? tr("You → Channel: ") : tr("%1: ").arg(msg.fromUsername);
+        prefix = mine ? tr("You → Channel: ") : /*: %1 is the person who wrote the message. Keep the space at the end. */ tr("%1: ").arg(msg.fromUsername);
+        //: The person using the app, as the one who wrote a message
         who = mine ? tr("You") : msg.fromUsername;
     }
 
@@ -818,6 +834,7 @@ void InChannelScreen::updateSendToButtonLabel()
         m_sendToButton->setText(tr("Send to: Channel"));
     } else {
         m_messageBoxButton->setText(tr("Message to %1, private").arg(m_currentUserRecipient));
+        //: %1 is a person, or the channel
         m_sendToButton->setText(tr("Send to: %1").arg(m_currentUserRecipient));
     }
 }

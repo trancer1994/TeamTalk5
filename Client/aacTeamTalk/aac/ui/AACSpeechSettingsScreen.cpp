@@ -105,9 +105,12 @@ m_notesEdit->setFixedHeight(80);
     m_notesEdit->setHint(tr("Identity notes…"));
 
     form->addRow(tr("Voice:"),   m_voiceNameLabel);
+    //: The language and country of a voice, such as en_GB
     form->addRow(tr("Locale:"),  m_localeLabel);
+    //: The part of the computer that makes the speech, such as SAPI 5
     form->addRow(tr("Engine:"),  m_engineLabel);
     form->addRow(tr("Category:"),m_categoryLabel);
+    //: The languages and countries of the voices
     form->addRow(tr("Regional:"),m_regionalLabel);
     form->setProperty("aacAboveWhenNarrow", true); // see AACPagedArea
     layout->addLayout(form);
@@ -159,6 +162,7 @@ AACSpeechPresetsBlock::AACSpeechPresetsBlock(AACAccessibilityManager *aac, QWidg
     m_presetDescription = new QLabel("-", this);
     m_presetDescription->setWordWrap(true);
 
+    //: A group of speech settings that can be used together
     addNamed(layout, m_aac, tr("Preset"), m_presetCombo);
     layout->addWidget(m_presetDescription);
 
@@ -250,6 +254,7 @@ int AACSpeechVoiceBlock::currentVoiceIndex() const
 void AACSpeechVoiceBlock::setStabilityInfo(int voiceCount, const QString &lastChange)
 {
     m_stabilityLabel->setText(
+        //: %1 is how many voices there are, %2 is a time
         tr("Voices: %1 | Last change: %2").arg(voiceCount).arg(lastChange));
 }
 
@@ -346,6 +351,7 @@ void AACSpeechOutputBlock::showDevices()
         ++chosen;
     const bool missing = chosen == devices.size();
     if (missing)
+        //: %1 is a loudspeaker or headphones
         devices.append({ m_device, tr("%1, not connected").arg(m_deviceName) });
 
     const QSignalBlocker quiet(m_combo); // showing the devices is not choosing one
@@ -382,6 +388,7 @@ AACSpeechShapingBlock::AACSpeechShapingBlock(AACAccessibilityManager *aac, QWidg
     layout->setContentsMargins(0, 0, 0, 0);
     layout->setSpacing(4);
 
+    //: How the voice sounds: its speed, height and loudness
     auto *title = new QLabel(tr("Shaping"), this);
     title->setProperty("aacBlockTitle", true);
     layout->addWidget(title);
@@ -394,10 +401,13 @@ AACSpeechShapingBlock::AACSpeechShapingBlock(AACAccessibilityManager *aac, QWidg
     m_pitchSlider->setRange(-30, 30);
     m_volumeSlider->setRange(0, 100);
 
+    //: How fast the voice speaks
     addNamed(layout, m_aac, tr("Rate"), m_rateSlider);
+    //: How high or deep the voice is
     addNamed(layout, m_aac, tr("Pitch"), m_pitchSlider);
     addNamed(layout, m_aac, tr("Volume"), m_volumeSlider);
 
+    //: A key that says something, to hear how the voice sounds
     m_previewButton       = new AACKeyButton(tr("Preview"), m_aac, this);
     m_previewSlowButton   = new AACKeyButton(tr("Preview slow"), m_aac, this);
     m_previewMediumButton = new AACKeyButton(tr("Preview medium"), m_aac, this);
@@ -462,9 +472,13 @@ AACSpeechTypingBlock::AACSpeechTypingBlock(AACAccessibilityManager *aac, QWidget
     layout->addWidget(title);
 
     m_modeCombo = new AACComboBox(m_aac, this);
+    //: Nothing is said while they type
     m_modeCombo->addItem(tr("Off"), AACSpeechConfig::SpeakNone);
+    //: Each letter is said while they type it
     m_modeCombo->addItem(tr("Letters"), AACSpeechConfig::SpeakLetters);
+    //: Each word is said when they have typed it
     m_modeCombo->addItem(tr("Words"), AACSpeechConfig::SpeakWords);
+    //: Each sentence is said when they have typed it
     m_modeCombo->addItem(tr("Sentences"), AACSpeechConfig::SpeakPhrases);
 
     m_fatigueToggle = new AACToggle(m_aac, this);
@@ -546,7 +560,9 @@ void AACSpeechPronunciationBlock::addEntry(const QString &word, const QString &s
     entry.word = new AACTextField(m_aac, this);
     entry.sound = new AACTextField(m_aac, this);
     const int number = int(m_entries.size()) + 1;
+    //: %1 is a number: the first word in the list, the second word, and so on
     addNamed(m_table, m_aac, tr("Word %1").arg(number), entry.word);
+    //: %1 is a number: the first word in the list, the second word, and so on
     addNamed(m_table, m_aac, tr("How word %1 sounds").arg(number), entry.sound);
     entry.word->setText(word);
     entry.sound->setText(sound);
@@ -669,12 +685,14 @@ AACSpeechHistoryRecoveryBlock::AACSpeechHistoryRecoveryBlock(AACAccessibilityMan
     m_lockToggle->setText(tr("Lock voice identity"));
     nameControl(m_aac, m_lockToggle, m_lockToggle->text());
     m_lockTimerCombo = new AACComboBox(m_aac, this);
+    //: Never. The other choices are a number of minutes.
     m_lockTimerCombo->addItem(tr("No timer"), 0);
     m_lockTimerCombo->addItem(tr("5 minutes"), 5);
     m_lockTimerCombo->addItem(tr("15 minutes"), 15);
     m_lockTimerCombo->addItem(tr("30 minutes"), 30);
     m_lockTimerCombo->addItem(tr("60 minutes"), 60);
 
+    //: Goes back to the voice they used before
     m_recoverButton = new AACKeyButton(tr("Recover voice"), m_aac, this);
 
     m_historyCombo->setWordWrap(true);
@@ -868,6 +886,7 @@ AACSpeechResetBlock::AACSpeechResetBlock(AACAccessibilityManager *aac, QWidget *
     title->setProperty("aacBlockTitle", true);
     layout->addWidget(title);
 
+    //: Speech settings go back to how they began, and people keep the voice they can use
     m_resetButton = new AACKeyButton(tr("AAC-safe reset"), m_aac, this);
     m_resetButton->setAccessibleDescription(
         tr("Puts the speech settings back to normal and clears your pronunciations. Your voice stays the same."));
@@ -996,6 +1015,7 @@ int AACVoiceResolver::findClosestByLocaleHint(QLocale::Language lang,
 namespace {
 // Full volume is normal. Only a preset that is meant to be softer has less.
 static const AACPresetEngine::Preset kPresets[] = {
+    //: A voice with nothing changed: normal speed, height and loudness
     { "identity_neutral", QT_TRANSLATE_NOOP("AACSpeechSettingsScreen", "Neutral identity"), "", 0, 0, 100, "identity",
       QT_TRANSLATE_NOOP("AACSpeechSettingsScreen", "Balanced rate and pitch for everyday use.") },
     { "identity_calm", QT_TRANSLATE_NOOP("AACSpeechSettingsScreen", "Calm / soft"), "", -10, -5, 70, "identity",
@@ -1051,9 +1071,11 @@ QString AACSpeechSafety::statusForState(AACSpeechOutput::State state,
     if (!hasVoices)
         return AACSpeechSettingsScreen::tr("No voices available");
     switch (state) {
+    //: The voice can speak, and is not speaking now
     case AACSpeechOutput::Ready:    return AACSpeechSettingsScreen::tr("Ready");
     case AACSpeechOutput::Synthesizing:
     case AACSpeechOutput::Speaking: return AACSpeechSettingsScreen::tr("Speaking");
+    //: The voice does not work
     case AACSpeechOutput::Error:    return AACSpeechSettingsScreen::tr("Error");
     default:                      return AACSpeechSettingsScreen::tr("Unknown");
     }
@@ -1435,6 +1457,7 @@ void AACSpeechSettingsScreen::restoreVoice()
     m_voiceBlock->setCurrentVoiceIndex(index);
     if (m_hasVoices)
         m_voiceBlock->setSafeMode(!m_voiceName.isEmpty() && chosen < 0,
+                                  //: %1 is the name of a voice
                                   tr("%1 is not on this device, so another voice is used.").arg(m_voiceName));
 }
 

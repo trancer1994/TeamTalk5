@@ -111,10 +111,12 @@ m_audioEngine = new AACAudioEngine(this);
         // A slider or list says what it is set to
         const QString value = control->property("aacValue").toString();
         if (!name.isEmpty() && !value.isEmpty())
+            //: The name of a control and what it is set to, such as "Sound volume, Loud"
             name = tr("%1, %2").arg(name, value);
         // A switch keeps its name, so it also has to say whether it is on
         if (!name.isEmpty() && control->property("aacToggle").toBool())
-            name = control->property("aacOn").toBool() ? tr("%1, on").arg(name) : tr("%1, off").arg(name);
+            //: The name of a setting that is turned on, such as "Dwell, on"
+            name = control->property("aacOn").toBool() ? tr("%1, on").arg(name) : /*: The name of a setting that is turned off, such as "Dwell, off" */ tr("%1, off").arg(name);
         // The keys that write are silent, except for somebody who has asked to hear a password
         const bool password = m_passwordSaid && control->property("aacWrites").toBool();
         if (password) {
@@ -3040,6 +3042,7 @@ void AACSpeechEngine::speakValue(const QString& value, const QString& name)
     // A quick change would cut the name off, and a number alone does not say what it is for
     m_nameSaidLast = m_nameSaidLast && !name.isEmpty()
         && (!m_waiting.isEmpty() || isSpeaking() || m_sinceSpeech.elapsed() < 400);
+    //: The name of a control and what it is set to, such as "Sound volume, Loud"
     sayWhenFree(m_nameSaidLast ? tr("%1, %2").arg(name, value) : value, Waiting::Name);
 }
 

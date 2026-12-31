@@ -73,6 +73,7 @@ root->setContentsMargins(12, 12, 12, 12);
         directionText = tr("Not applicable");
 
     m_labelDirection = new AACKeyButton(QString(), m_aac, this);
+    //: Whether something was sent or received
     m_labelDirection->setText(tr("Direction: %1").arg(directionText));
     root->addWidget(m_labelDirection);
 
