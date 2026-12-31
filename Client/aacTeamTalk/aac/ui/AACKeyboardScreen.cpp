@@ -1431,7 +1431,8 @@ void AACKeyboardScreen::buildGridLayout()
     for (const QString& item : m_gridItems) {
         auto* btn = new AACKeyButton(item, m_accessibility, this);
 btn->setObjectName("item_" + item);
-        btn->setPressEarcon(AACEvent::Action);
+        const bool moves = item == tr("Left") || item == tr("Right") || item == tr("Word Left") || item == tr("Word Right");
+        btn->setPressEarcon(moves ? AACEvent::MoveCursor : AACEvent::Action);
 
     if (item == tr("Clear") || item == tr("Delete word") || item == tr("Clear sentence")) {
         btn->setDeepWell(true);

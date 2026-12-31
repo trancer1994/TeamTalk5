@@ -739,6 +739,15 @@ if (m_aac->registry()) {
 
     m_auditory = makeToggle(tr("Auditory feedback"));
     m_haptics  = makeToggle(tr("Haptic feedback"));
+    m_scanVibration = makeToggle(tr("Vibrate when scanning moves"));
+    const QString scanVibrationHelp = tr("One soft tap for each step of scanning. It needs Haptic feedback, and a device that can vibrate.");
+    m_scanVibration->setAccessibleDescription(scanVibrationHelp);
+    m_scanVibration->setToolTip(scanVibrationHelp);
+    if (m_aac->registry()) {
+        AACElementMetadata md = m_aac->registry()->metadata(m_scanVibration);
+        md.helpText = scanVibrationHelp;
+        m_aac->registry()->setMetadata(m_scanVibration, md);
+    }
 
     // How loud and how high the earcons are
     auto addEarconList = [&](const QString& name, const QString& help, const QStringList& choices) {
@@ -980,7 +989,7 @@ m_presetSipPuff = new AACKeyButton(tr("Sip‑and‑Puff"), m_aac, this);
     addSection(tr("Sip and puff"), tr("How strong a sip and a puff must be, what holding one does, and your device."),
                sipAndPuff);
     addSection(tr("Sounds and vibration"), tr("The app's sounds, vibration, and how the control you are on is shown."),
-               {m_auditory, m_earconVolume, m_earconPitch, m_haptics, m_highlightStyle});
+               {m_auditory, m_earconVolume, m_earconPitch, m_haptics, m_scanVibration, m_highlightStyle});
     addSection(tr("Prediction"), tr("Word suggestions while you write."),
                {m_predictive, m_coreSymbolsFirst, m_curatedStripDwell});
     if (symbolGridShown())
@@ -1056,6 +1065,7 @@ connect(m_reduceScanSound, &AACToggle::toggled,
         });
     }
     connect(m_haptics,        &AACToggle::toggled, this, &AACSettingsScreen::applyToManager);
+    connect(m_scanVibration,  &AACToggle::toggled, this, &AACSettingsScreen::applyToManager);
     connect(m_ultraMinimal,   &AACToggle::toggled, this, &AACSettingsScreen::applyToManager);
     connect(m_oneHand,        &AACToggle::toggled, this, &AACSettingsScreen::applyToManager);
     connect(m_predictive,     &AACToggle::toggled, this, &AACSettingsScreen::applyToManager);
@@ -1237,6 +1247,7 @@ void AACSettingsScreen::onModesChanged(const AACModeFlags& modes)
     m_earconVolume->setCurrentIndex(modes.earconVolume);
     m_earconPitch->setCurrentIndex(modes.earconPitch);
     m_haptics->setChecked(modes.hapticFeedback);
+    m_scanVibration->setChecked(modes.vibrateOnScanStep);
     m_ultraMinimal->setChecked(modes.ultraMinimal);
     m_oneHand->setChecked(modes.oneHandLayout);
     m_oneHandSide->setCurrentIndex(modes.oneHandSide);
@@ -1287,6 +1298,7 @@ modes.reduceScanningSoundIntensity = m_reduceScanSound->isChecked();
     modes.earconVolume      = m_earconVolume->currentIndex();
     modes.earconPitch       = m_earconPitch->currentIndex();
     modes.hapticFeedback    = m_haptics->isChecked();
+    modes.vibrateOnScanStep = m_scanVibration->isChecked();
     modes.ultraMinimal      = m_ultraMinimal->isChecked();
     modes.oneHandLayout     = m_oneHand->isChecked();
     modes.oneHandSide       = m_oneHandSide->currentIndex();
@@ -1468,6 +1480,7 @@ void AACSettingsScreen::resetToDefaults()
     // Nor make scanning too fast for them to follow
     chosen.autoScanSpeed = now.autoScanSpeed;
     chosen.stepScanSpeed = now.stepScanSpeed;
+    chosen.vibrateOnScanStep = now.vibrateOnScanStep;
     chosen.repeatWhileHeld = now.repeatWhileHeld;
     chosen.holdToChoose = now.holdToChoose;
     chosen.holdToChooseMs = now.holdToChooseMs;

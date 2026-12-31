@@ -17,6 +17,7 @@
 #include <QGridLayout>
 #include <QHBoxLayout>
 #include <QPointer>
+#include <QScopeGuard>
 #include <QDebug>
 
 // Simple map between AACNode and AACKeyButton (Qt side)
@@ -996,6 +997,8 @@ void AACInputController::onScanStepTimeout()
     if (!focus() || focus()->isHolding() || m_learningScreen || QGuiApplication::applicationState() != Qt::ApplicationActive)
         return;
 
+    const QPointer<QWidget> from = focus()->current();
+    const auto afterwards = qScopeGuard([this, from]() { feelScanStep(from); });
     m_dwellTimer.stop();
     if (!readFocus()) {
         moveFocus(&AACFocusManager::next); // a control outside this layout
@@ -1233,7 +1236,17 @@ void AACInputController::handleNext()
         return;
     stopDwell();
     resumeScanning();
+    const QPointer<QWidget> from = focus() ? focus()->current() : nullptr;
     handleIntent(InputIntent::MoveNext);
+    if (modes().stepScanning)
+        feelScanStep(from);
+}
+
+// Vibrates if scanning has moved on from there
+void AACInputController::feelScanStep(const QWidget* from)
+{
+    if (focus() && focus()->current() && focus()->current() != from && m_accessibility && m_accessibility->feedbackEngine())
+        m_accessibility->feedbackEngine()->scanStep();
 }
 
 void AACInputController::handleActivate()

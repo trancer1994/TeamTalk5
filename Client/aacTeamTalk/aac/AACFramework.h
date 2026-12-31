@@ -40,7 +40,8 @@ class AACEarconRouter;
 struct AACEarconRules;
 
 enum class HapticSemantic {
-    Background,   // scan ticks, low-importance pulses
+    Background,   // moving around, which a screen reader has its own vibration for
+    Typing,       // typing, and small things that are done or happen
     Confirm,      // focus, dwell complete
     Error         // errors, disconnects
 };
@@ -174,6 +175,7 @@ struct AACModeFlags
     bool reduceScanningSoundIntensity = false;
     bool auditoryFeedback  = true;   // on from the start, or a blind person may never find it
     bool hapticFeedback    = false;
+    bool vibrateOnScanStep = true;   // only with hapticFeedback
     bool deepWells         = false;
     bool oneHandLayout     = false;
     static constexpr int OneHandLeft = 0, OneHandRight = 1;
@@ -547,7 +549,9 @@ public:
     AACFeedbackEngine(AACAccessibilityManager* mgr, QObject* parent = nullptr);
 
     // Sounds are private: ask AACEarconRouter for them, through earcons()
-    void hapticSoft();   // moving around, and typing
+    void hapticSoft();   // typing, and small things that are done or happen
+    void hapticMove();   // moving around. Just as soft, but not with a screen reader.
+    void scanStep();     // scanning has moved
     void hapticMedium(); // choosing something, such as a symbol, or sending a message
     void hapticStrong(); // errors, and anything that cannot be done
     void hapticError();  // the same strength
@@ -587,17 +591,23 @@ void playServerError();
 void playBackspace();
 void playEnter();
 void playAction();
+void playMoveCursor();
 
     void initSounds();
     void playEffectWithFatigue(const AACTone& tone,
                                float normalVol = 0.9f,
                                float fatigueVol = 0.55f);
-    void doHaptic(int strength, HapticSemantic semantic);
-    void doHaptic(int strength);
+    // These say whether anything vibrated
+    bool doHaptic(int strength, HapticSemantic semantic);
+    bool doHaptic(int strength);
+    bool deliver(int strength);
+    bool screenReaderVibrates() const;
     bool isScanningSound(const AACTone& tone) const;
     AACAccessibilityManager* m_mgr = nullptr;
     AACTonePlayer m_tonePlayer;
     QElapsedTimer m_sinceSound;
+    QElapsedTimer m_sinceVibration;
+    QTimer m_secondTap; // Backspace has two
     int m_pitch = -1; // the pitch the tones were made for
 
     AACTone m_clickSound;

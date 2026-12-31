@@ -34,7 +34,12 @@ bool perform(int strength, int slot)
     if (XInputSetState(DWORD(slot), &vib) != ERROR_SUCCESS)
         return false;
 
-    QTimer::singleShot(40, [slot](){
+    // The end of this one must not cut a newer one short
+    static int newest[XUSER_MAX_COUNT] = {};
+    const int mine = slot >= 0 && slot < int(XUSER_MAX_COUNT) ? ++newest[slot] : 0;
+    QTimer::singleShot(40, [slot, mine](){
+        if (mine && newest[slot] != mine)
+            return;
         XINPUT_VIBRATION stop = {0, 0};
         XInputSetState(DWORD(slot), &stop);
     });

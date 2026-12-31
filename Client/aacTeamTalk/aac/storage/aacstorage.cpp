@@ -220,6 +220,7 @@ void AACStorage::hydrate(AACAccessibilityManager& mgr)
         m.scanning        = o["scanning"].toBool();
         m.auditoryFeedback= o["auditoryFeedback"].toBool(m.auditoryFeedback);
         m.hapticFeedback  = o["hapticFeedback"].toBool();
+        m.vibrateOnScanStep = o["vibrateOnScanStep"].toBool(m.vibrateOnScanStep);
         m.earconVolume    = o["earconVolume"].toInt(m.earconVolume);
         m.earconPitch     = o["earconPitch"].toInt(m.earconPitch);
         m.deepWells       = o["deepWells"].toBool();
@@ -286,6 +287,7 @@ void AACStorage::persist(const AACAccessibilityManager& mgr)
         o["earconVolume"] = m.earconVolume;
         o["earconPitch"] = m.earconPitch;
         o["hapticFeedback"]   = m.hapticFeedback;
+        o["vibrateOnScanStep"] = m.vibrateOnScanStep;
         o["deepWells"]        = m.deepWells;
         o["oneHandLayout"]    = m.oneHandLayout;
         o["oneHandSide"]      = m.oneHandSide;

@@ -37,8 +37,7 @@ bool perform(int strength)
         strength
     );
 
-    // If TalkBack is active, we still return true because
-    // the Java helper already softened the amplitude.
+    // With TalkBack the Java helper makes it stronger
     return delivered;
 }
 

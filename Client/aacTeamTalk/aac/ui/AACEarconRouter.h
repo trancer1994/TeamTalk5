@@ -17,6 +17,7 @@ enum class AACEvent {
     Backspace,
     Enter,
     Action,
+    MoveCursor,
     Activate,
     Confirm,
     Adjust,

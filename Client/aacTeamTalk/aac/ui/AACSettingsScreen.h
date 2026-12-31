@@ -156,6 +156,7 @@ private:
     AACComboBox* m_earconVolume = nullptr;
     AACComboBox* m_earconPitch  = nullptr;
     AACToggle* m_haptics        = nullptr;
+    AACToggle* m_scanVibration  = nullptr;
     AACComboBox* m_highlightStyle = nullptr;
 
     //

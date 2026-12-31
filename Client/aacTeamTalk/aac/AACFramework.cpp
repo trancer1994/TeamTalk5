@@ -185,6 +185,7 @@ void AACAccessibilityManager::loadProfile()
     m_modes.scanning          = s.value("aac/modes/scanning", false).toBool();
     m_modes.auditoryFeedback  = s.value("aac/modes/auditoryFeedback", true).toBool();
     m_modes.hapticFeedback    = s.value("aac/modes/hapticFeedback", false).toBool();
+    m_modes.vibrateOnScanStep = s.value("aac/modes/vibrateOnScanStep", true).toBool();
     m_modes.deepWells         = s.value("aac/modes/deepWells", false).toBool();
     m_modes.oneHandLayout     = s.value("aac/modes/oneHandLayout", false).toBool();
     m_modes.oneHandSide       = qBound(0, s.value("aac/modes/oneHandSide", AACModeFlags::OneHandLeft).toInt(),
@@ -347,6 +348,7 @@ void AACAccessibilityManager::saveProfile()
     s.setValue("aac/modes/scanning",          access.scanning);
     s.setValue("aac/modes/auditoryFeedback",  access.auditoryFeedback);
     s.setValue("aac/modes/hapticFeedback",    access.hapticFeedback);
+    s.setValue("aac/modes/vibrateOnScanStep", access.vibrateOnScanStep);
     s.setValue("aac/modes/deepWells",         access.deepWells);
     s.setValue("aac/modes/oneHandLayout",     access.oneHandLayout);
     s.setValue("aac/modes/oneHandSide",       access.oneHandSide);
@@ -765,6 +767,7 @@ void AACAccessibilityManager::setModes(const AACModeFlags& modes)
         old.scanning          == corrected.scanning          &&
         old.auditoryFeedback  == corrected.auditoryFeedback  &&
         old.hapticFeedback    == corrected.hapticFeedback    &&
+        old.vibrateOnScanStep == corrected.vibrateOnScanStep &&
         old.deepWells         == corrected.deepWells         &&
         old.oneHandLayout     == corrected.oneHandLayout     &&
         old.oneHandSide       == corrected.oneHandSide       &&
@@ -1283,6 +1286,10 @@ AACFeedbackEngine::AACFeedbackEngine(AACAccessibilityManager* mgr, QObject* pare
     : QObject(parent)
     , m_mgr(mgr)
 {
+    m_secondTap.setSingleShot(true);
+    m_secondTap.setTimerType(Qt::PreciseTimer);
+    connect(&m_secondTap, &QTimer::timeout, this, [this]() { deliver(1); });
+
     initSounds();
 
     connect(this, &AACFeedbackEngine::visualPulseRequested,
@@ -1932,37 +1939,40 @@ bool AACFeedbackEngine::isScanningSound(const AACTone& tone) const
 // Haptics
 // -----------------------------
 
-void AACFeedbackEngine::doHaptic(int strength, HapticSemantic semantic)
+bool AACFeedbackEngine::screenReaderVibrates() const
+{
+    const AACModeFlags& m = m_mgr->modes();
+    return m.talkBackMode || m.voiceOverMode || m.switchControlScanning;
+}
+
+bool AACFeedbackEngine::doHaptic(int strength, HapticSemantic semantic)
 {
     const auto& m = m_mgr->modes();
 
-    // --- Platform screenreader suppression ---
-    // If ANY screenreader is active, suppress ALL haptics EXCEPT Confirm/Error.
-    if (m.talkBackMode || m.voiceOverMode || m.switchControlScanning) {
-        if (semantic == HapticSemantic::Background)
-            return;    // suppress scan ticks
-    }
+    // A screen reader has its own vibration for moving, so nothing vibrates twice
+    if (semantic == HapticSemantic::Background && screenReaderVibrates())
+        return false;
 
-    // --- AAC fatigue mode: suppress background haptics ---
-    if (m.fatigueMode && semantic == HapticSemantic::Background)
-        return;
+    // --- AAC fatigue mode: only what matters most ---
+    if (m.fatigueMode && (semantic == HapticSemantic::Background || semantic == HapticSemantic::Typing))
+        return false;
 
     // --- Global feedback mode: suppress all haptics ---
     if (m.globalFeedback)
-        return;
+        return false;
 
-    // --- Platform-specific dispatch ---
-    // Fatigue mode and TalkBack change the strength there, and only once
-    doHaptic(strength);
+    // Fatigue mode changes the strength there, and only once
+    return doHaptic(strength);
 }
-void AACFeedbackEngine::doHaptic(int strength)
+
+bool AACFeedbackEngine::doHaptic(int strength)
 {
     if (!m_mgr)
-        return;
+        return false;
 
     // Subtoggle: user disabled haptics
     if (!m_mgr->modes().hapticFeedback)
-        return;
+        return false;
 
     // --- Fatigue shaping ---
     // If fatigue mode is on (and not TalkBack), soften strong haptics
@@ -1971,15 +1981,27 @@ void AACFeedbackEngine::doHaptic(int strength)
             strength -= 1;
     }
 
-    // --- TalkBack/VoiceOver boosting ---
-    // If TalkBack is active, boost haptics one level
-    if (m_mgr->modes().talkBackMode) {
-        strength = qMin(strength + 1, 3);
-    }
-
-    // Clamp
+    // With TalkBack, HapticHelper makes all three stronger. They are not moved up one here, or
+    // choosing something would feel like an error.
     strength = qBound(1, strength, 3);
+    if (deliver(strength))
+        return true;
 
+    // --- Fallback: visual pulse + click ---
+    // Most things that vibrate have an earcon too, which may be asked for just after.
+    // The click is only for those that would otherwise be silent.
+    QTimer::singleShot(0, this, [this]() {
+        if (!m_sinceSound.isValid() || m_sinceSound.elapsed() > 200)
+            playEffectWithFatigue(m_clickSound);
+    });
+    emit visualPulseRequested(strength);
+    return false;
+}
+
+// Vibrates, if there is anything to vibrate with
+bool AACFeedbackEngine::deliver(int strength)
+{
+    m_secondTap.stop(); // something newer is felt instead
     bool delivered = false;
 
 #if defined(Q_OS_WIN)
@@ -2010,21 +2032,37 @@ void AACFeedbackEngine::doHaptic(int strength)
     Q_UNUSED(strength);
 #endif
 
-    // --- Fallback: visual pulse + click ---
-    if (!delivered) {
-        // Most things that vibrate have an earcon too, which may be asked for just after.
-        // The click is only for those that would otherwise be silent.
-        QTimer::singleShot(0, this, [this]() {
-            if (!m_sinceSound.isValid() || m_sinceSound.elapsed() > 200)
-                playEffectWithFatigue(m_clickSound);
-        });
-        emit visualPulseRequested(strength);
-    }
+    if (delivered)
+        m_sinceVibration.start();
+    return delivered;
+}
+
+// One soft tap each time scanning moves. Without anything to vibrate with there is no click or
+// dimming instead, because on every step that would never stop.
+void AACFeedbackEngine::scanStep()
+{
+    const AACModeFlags& m = m_mgr->modes();
+    if (!m.hapticFeedback || !m.vibrateOnScanStep || m.fatigueMode || m.globalFeedback)
+        return;
+    // In step scanning they have just pressed their switch, and the screen reader says where they are
+    if (m.stepScanning && screenReaderVibrates())
+        return;
+    // What they have just chosen matters more, and going back to the start is felt already
+    if (m_secondTap.isActive() || (m_sinceVibration.isValid() && m_sinceVibration.elapsed() < 150))
+        return;
+#if !defined(Q_OS_MACOS) // nobody can tell whether a finger is there to feel it
+    deliver(1);
+#endif
+}
+
+void AACFeedbackEngine::hapticMove()
+{
+    doHaptic(1, HapticSemantic::Background);
 }
 
 void AACFeedbackEngine::hapticSoft()
 {
-    doHaptic(1, HapticSemantic::Background);
+    doHaptic(1, HapticSemantic::Typing);
 }
 
 void AACFeedbackEngine::hapticMedium()
@@ -2080,7 +2118,7 @@ void AACFeedbackEngine::playFocus()
         playEffectWithFatigue(m_focusSound);
 
     if (m_mgr->modes().hapticFeedback)
-        hapticSoft();
+        hapticMove();
 }
 
 void AACFeedbackEngine::playError()
@@ -2106,7 +2144,7 @@ void AACFeedbackEngine::playStepAdvance()
         playEffectWithFatigue(m_focusSound);
 
     if (m_mgr->modes().hapticFeedback)
-        hapticSoft();
+        hapticMove();
 }
 
 // -----------------------------
@@ -2183,7 +2221,7 @@ void AACFeedbackEngine::playScreenChange()
         playEffectWithFatigue(m_screenChangeSound);
 
     if (m_mgr->modes().hapticFeedback)
-        hapticSoft();
+        hapticMove();
 }
 
 void AACFeedbackEngine::playMessageSent()
@@ -2254,8 +2292,9 @@ void AACFeedbackEngine::playBackspace()
     if (m_mgr->modes().auditoryFeedback)
         playEffectWithFatigue(m_backspaceSound);
 
-    if (m_mgr->modes().hapticFeedback)
-        hapticSoft();
+    // Two soft taps, so that deleting does not feel like typing
+    if (doHaptic(1, HapticSemantic::Typing))
+        m_secondTap.start(120);
 }
 
 void AACFeedbackEngine::playEnter()
@@ -2274,6 +2313,16 @@ void AACFeedbackEngine::playAction()
 
     if (m_mgr->modes().hapticFeedback)
         hapticMedium();
+}
+
+// The same sound, but moving is soft
+void AACFeedbackEngine::playMoveCursor()
+{
+    if (m_mgr->modes().auditoryFeedback)
+        playEffectWithFatigue(m_actionSound);
+
+    if (m_mgr->modes().hapticFeedback)
+        hapticSoft();
 }
 
 void AACFeedbackEngine::playConnectionLost()

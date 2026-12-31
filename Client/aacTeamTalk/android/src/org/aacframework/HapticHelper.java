@@ -122,15 +122,15 @@ public final class HapticHelper {
             switch (strength) {
                 case 1:
                     duration = 30;
-                    amplitude = 64;
+                    amplitude = tb ? 96 : 64; // stronger with TalkBack, but still three strengths
                     break;
                 case 2:
                     duration = 40;
-                    amplitude = 128;
+                    amplitude = tb ? 170 : 128;
                     break;
                 default:
                     duration = 50;
-                    amplitude = 196;
+                    amplitude = tb ? 255 : 196;
                     break;
             }
 

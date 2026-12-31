@@ -2638,7 +2638,7 @@ void AACMainWindow::keyPressEvent(QKeyEvent* e)
     //
     auto hapticNav = [&]() {
         if (m_aac && m_aac->feedbackEngine())
-            m_aac->feedbackEngine()->hapticSoft();
+            m_aac->feedbackEngine()->hapticMove();
     };
 
     //

@@ -35,6 +35,7 @@ struct AACEarconRules
         case AACEvent::Backspace:              return {P::Tick,      0, false, true,  &F::playBackspace};
         case AACEvent::Enter:                  return {P::Tick,      0, false, true,  &F::playEnter};
         case AACEvent::Action:                 return {P::Tick,      0, false, true,  &F::playAction};
+        case AACEvent::MoveCursor:             return {P::Tick,      0, false, true,  &F::playMoveCursor};
         case AACEvent::Activate:               return {P::Low,      60, false, false, &F::playActivate};
         case AACEvent::Confirm:                return {P::Medium,  120, false, false, &F::playDwellComplete};
         case AACEvent::Adjust:                 return {P::Low,      60, false, false, &F::playAdjust};

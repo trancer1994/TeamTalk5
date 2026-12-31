@@ -808,6 +808,7 @@ private:
 private slots:
     void onDwellTimeout();
     void onScanStepTimeout();
+    void feelScanStep(const QWidget* from);
 };
 
 inline AACInputController::Core& AACInputController::core() { return m_core; }
