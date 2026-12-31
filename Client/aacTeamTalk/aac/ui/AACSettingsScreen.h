@@ -96,7 +96,7 @@ private:
     };
     QBoxLayout* settingRow(int indent);
     void placeMovers();
-    void arrange();
+    void arrange(bool again = true);
     int partOf(QWidget* control) const;
     QWidget* firstShown() const;
     void showPart(int part);

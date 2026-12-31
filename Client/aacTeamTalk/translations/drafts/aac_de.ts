@@ -1575,6 +1575,10 @@ The accent on ç</extracomment>
             <translation type="unfinished">Saugen und Blasen sind jetzt nicht mehr vertauscht.</translation>
         </message>
         <message>
+            <source>Touch hold delay is now %1. It was %2.</source>
+            <translation type="unfinished">Verzögerung beim Berühren ist jetzt %1. Vorher war es %2.</translation>
+        </message>
+        <message>
             <source>%1.</source>
             <extracomment>%1 is a sentence without its full stop, such as "Touch preset on". It says what was changed.</extracomment>
             <translation type="unfinished">%1.</translation>
@@ -1620,6 +1624,10 @@ The accent on ç</extracomment>
             <translation type="unfinished">Sie haben Verweilen oder Scanning ausgeschaltet. Wenn Sie die App auch ohne bedienen können, drücken Sie Behalten. Drücken Sie Wiederherstellen oder warten Sie, dann kommen die alten Einstellungen zurück.</translation>
         </message>
         <message>
+            <source>You changed how long to hold your finger on a key. If you can hold it that long, touch and hold Keep it. Press Put it back, or wait, and the old setting comes back.</source>
+            <translation type="unfinished">Sie haben geändert, wie lange Sie den Finger auf einer Taste halten. Wenn Sie ihn so lange halten können, halten Sie den Finger auf Behalten. Drücken Sie Wiederherstellen oder warten Sie, dann kommt die alte Einstellung zurück.</translation>
+        </message>
+        <message>
             <source>You changed how your sip and puff work. If they still work for you, %1. Press Put it back, or wait, and the old setting comes back.</source>
             <extracomment>%1 is how to keep it, such as "sip twice, or press Keep it". Put it back is a key.</extracomment>
             <translation type="unfinished">Sie haben geändert, wie Saugen und Blasen funktionieren. Wenn beides für Sie noch funktioniert: %1. Drücken Sie Wiederherstellen oder warten Sie, dann kommt die alte Einstellung zurück.</translation>
@@ -1628,6 +1636,11 @@ The accent on ç</extracomment>
             <source>press Keep it</source>
             <extracomment>Goes into "To keep it, %1", so it starts with a small letter. Keep it is a key.</extracomment>
             <translation type="unfinished">Behalten drücken</translation>
+        </message>
+        <message>
+            <source>touch and hold Keep it</source>
+            <extracomment>Goes into "To keep it, %1", so it starts with a small letter. Keep it is a key.</extracomment>
+            <translation type="unfinished">Finger auf Behalten halten</translation>
         </message>
         <message>
             <source>sip twice, or press Keep it</source>
@@ -3585,6 +3598,15 @@ The accent on ç</extracomment>
             <translation type="unfinished">Schritt-Scanning an</translation>
         </message>
         <message>
+            <source>Hold the key a little longer</source>
+            <translation type="unfinished">Halten Sie die Taste etwas länger</translation>
+        </message>
+        <message>
+            <source>Hold longer</source>
+            <extracomment>Short for "Hold the key a little longer"</extracomment>
+            <translation type="unfinished">Länger halten</translation>
+        </message>
+        <message>
             <source>Check your voice</source>
             <translation type="unfinished">Stimme prüfen</translation>
         </message>
@@ -4903,6 +4925,10 @@ Drücken Sie Escape, um zurückzugehen.</translation>
         <message>
             <source>Touch hold delay</source>
             <translation type="unfinished">Verzögerung beim Berühren</translation>
+        </message>
+        <message>
+            <source>How long to hold your finger on a key before it counts. 1000 is one second. 0 means straight away.</source>
+            <translation type="unfinished">Wie lange Sie den Finger auf einer Taste halten, bis es zählt. 1000 ist eine Sekunde. 0 bedeutet sofort.</translation>
         </message>
         <message>
             <source>One-hand mode</source>

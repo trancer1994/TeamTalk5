@@ -772,7 +772,7 @@ bool AACFocusManager::eventFilter(QObject* object, QEvent* event)
                 windowOpened(window);
         }
     }
-    if (clickHandler && object->isWindowType() && clickHandler(event)) // it goes to the window first
+    if (clickHandler && object->isWindowType() && clickHandler(object, event)) // it goes to the window first
         return true;
     if (m_passing) {
         // A key the control does not use must not travel on to the screen and window.

@@ -220,7 +220,7 @@ bool helpMode = false;
     // Timing
     int dwellTimeMs        = 800;
     int scanningSpeedMs    = 1100; // follows autoScanSpeed
-    int touchHoldDelayMs   = 0;
+    int touchHoldDelayMs   = 0;    // 0–2000
 
     // How loud and how high the earcons are, for people with hearing loss
     static constexpr int EarconSteps  = 5; // very quiet or low, up to very loud or high

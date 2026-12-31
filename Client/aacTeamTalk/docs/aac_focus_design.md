@@ -483,6 +483,12 @@ What the app does now:
   - "Repeat while held" turns it off, because with two switches there is no way back after going too far. It is on by default. Presets and Reset keep it, and the speed.
   - It works with learned keys and clicks, game controllers and joysticks. Bluetooth, USB and serial devices do not say when a breath ends, so they move once for each breath.
   - If "Sip/Puff hold behaviour" gives that hold something to do, it does that and does not repeat.
+- **Touch hold delay** (project owner, 31 December 2026): a finger has to rest on a control for this long before it counts. It is 0 at first, which means straight away. Not tried yet.
+  - `AACInputController::takeTouch` holds the touch back before any control sees it, so it is the same for keys, toggles, sliders, lists, text boxes and the message log. After the wait the key looks pressed and clicks as usual, and lifting the finger chooses it. A long press starts after the wait.
+  - Sliding off stops the wait, and coming back starts it again. Controls on the way are not pressed.
+  - It is only for fingers. The mouse, real keyboards, switches, sip and puff, dwell and screen readers do not wait, because a screen reader and many eye gaze devices send very quick clicks.
+  - After three touches in a row that are too short, the app says "Hold the key a little longer".
+  - If a finger made the delay longer, `AACKeepSettingScreen` asks "Keep this setting?", so nobody sets a time that they cannot hold. With no answer the old delay comes back.
 - **Step scanning with one switch** (project owner, 30 December 2026): a short press moves when it is let go, and holding it chooses.
   - It chooses as soon as it has been held for "Hold time" (half a second to 3 seconds, 1 second at first), and only once. A hold does nothing if another program comes to the front, or AAC focus goes somewhere else.
   - "Hold to choose" in AAC Settings, and "One switch, hold to choose" in setup, first open `AACLearnSwitchesScreen`: one short press, then a hold. It is only turned on when the hold works, because some switch boxes only send a quick press. After three short ones it stops and says so.

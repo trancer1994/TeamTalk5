@@ -1924,6 +1924,12 @@ m_strengthGuard->canAsk = [this]() {
         && !qobject_cast<AACLearnSwitchesScreen*>(m_stack->currentWidget());
 };
 connect(m_strengthGuard, &AACStrengthGuard::ask, this, &AACMainWindow::openOnTop);
+connect(m_aac->inputController(), &AACInputController::touchTooShort, this, [this]() {
+    const QString words = tr("Hold the key a little longer");
+    m_titleBar->showNotice(QStringLiteral("!"), words, /*: Short for "Hold the key a little longer" */ tr("Hold longer"), true);
+    if (m_aac->speechEngine())
+        m_aac->speechEngine()->speakNotification(words);
+});
 
 // Nor may anybody be left without a way to press keys. Queued, so that a toggle has said that it
 // is off before the question is asked.

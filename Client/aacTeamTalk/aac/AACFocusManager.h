@@ -98,7 +98,7 @@ public:
     std::function<bool(QKeyEvent*)> switchHandler;
     // Some send mouse clicks instead. This sees everything the mouse does, before any control does,
     // and also when a key is let go.
-    std::function<bool(QEvent*)> clickHandler;
+    std::function<bool(QObject* window, QEvent*)> clickHandler;
 
     // Lets the current screen take what is typed on a real keyboard, before it is used for moving.
     // It gets shortcuts such as Control+V too, and leaves those that it does not use.

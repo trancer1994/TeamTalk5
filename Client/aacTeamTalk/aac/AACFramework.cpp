@@ -242,7 +242,7 @@ void AACAccessibilityManager::loadProfile()
     // Timing
     m_modes.dwellTimeMs       = s.value("aac/modes/dwellTimeMs", 800).toInt();
     m_modes.scanningSpeedMs   = AACModeFlags::scanStepMs(m_modes.autoScanSpeed);
-    m_modes.touchHoldDelayMs  = s.value("aac/modes/touchHoldDelayMs", 0).toInt();
+    m_modes.touchHoldDelayMs  = qBound(0, s.value("aac/modes/touchHoldDelayMs", 0).toInt(), 2000);
 
     // How loud and how high the earcons are
     m_modes.earconVolume = qBound(0, s.value("aac/modes/earconVolume", AACModeFlags::EarconNormal).toInt(),

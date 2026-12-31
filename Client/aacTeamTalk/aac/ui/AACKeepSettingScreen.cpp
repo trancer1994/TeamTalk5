@@ -14,7 +14,7 @@
 
 AACStrengths AACStrengths::of(const AACModeFlags& modes)
 {
-    return {modes.sipThreshold, modes.puffThreshold, modes.sipPuffSensitivity, modes.breaths};
+    return {modes.sipThreshold, modes.puffThreshold, modes.sipPuffSensitivity, modes.breaths, modes.touchHoldDelayMs};
 }
 
 void AACStrengths::giveTo(AACAccessibilityManager* aac) const
@@ -23,6 +23,7 @@ void AACStrengths::giveTo(AACAccessibilityManager* aac) const
     modes.sipThreshold = sip;
     modes.puffThreshold = puff;
     modes.sipPuffSensitivity = sensitivity;
+    modes.touchHoldDelayMs = touchHold;
     modes.useBreaths(breaths, aac->inputController()->breathDevice());
     aac->setModes(modes);
 }
@@ -48,9 +49,13 @@ AACKeepSettingScreen::AACKeepSettingScreen(const AACStrengths& before, AACStreng
         changes << tr("The app has learned your sip and puff.");
     else if (now.breaths.swapped != before.breaths.swapped)
         changes << (now.breaths.swapped ? tr("Sip and puff are now swapped.") : tr("Sip and puff are not swapped now."));
+    if (now.touchHold != before.touchHold)
+        changes << tr("Touch hold delay is now %1. It was %2.").arg(now.touchHold).arg(before.touchHold);
+    m_touchOnly = now.sameBreaths(before);
     m_change = changes.join(QLatin1Char(' '));
     build();
-    aac->inputController()->letTakeSipAndPuff(this, [this](bool puff) { return takeSipOrPuff(puff); });
+    if (!m_touchOnly)
+        aac->inputController()->letTakeSipAndPuff(this, [this](bool puff) { return takeSipOrPuff(puff); });
 }
 
 AACKeepSettingScreen::AACKeepSettingScreen(const AACModeFlags& before, const QString& preset, AACAccessibilityManager* aac, QWidget* parent)
@@ -126,6 +131,10 @@ QString AACKeepSettingScreen::contextualHelp() const
         return tr("You turned off dwell or scanning. "
                   "If you can still use the app without it, press Keep it. "
                   "Press Put it back, or wait, and the old settings come back.");
+    if (m_touchOnly)
+        return tr("You changed how long to hold your finger on a key. "
+                  "If you can hold it that long, touch and hold Keep it. "
+                  "Press Put it back, or wait, and the old setting comes back.");
     //: %1 is how to keep it, such as "sip twice, or press Keep it". Put it back is a key.
     return tr("You changed how your sip and puff work. "
               "If they still work for you, %1. "
@@ -137,6 +146,9 @@ QString AACKeepSettingScreen::howToKeep() const
     if (m_accessBefore)
         //: Goes into "To keep it, %1", so it starts with a small letter. Keep it is a key.
         return tr("press Keep it");
+    if (m_touchOnly)
+        //: Goes into "To keep it, %1", so it starts with a small letter. Keep it is a key.
+        return tr("touch and hold Keep it");
     //: Goes into "To keep it, %1". A sip is breathing in through a tube.
     return m_only == AACStrengths::Only::Sip ? tr("sip twice, or press Keep it")
          //: Goes into "To keep it, %1". A puff is breathing out through a tube.
@@ -254,7 +266,10 @@ void AACStrengthGuard::onModesChanged(const AACModeFlags& modes)
     const AACStrengths now = AACStrengths::of(modes);
     if (now == m_last)
         return; // something else changed
+    const bool byFinger = now.touchHold == m_last.touchHold || m_aac->inputController()->touchedJustNow();
     m_last = now;
+    if (!byFinger)
+        m_keptStrengths.touchHold = now.touchHold;
 
     if (!inSettings || !inSettings()) {
         // The question puts the old ones back from its own screen, and that changes nothing here
@@ -274,13 +289,23 @@ void AACStrengthGuard::askNow()
         m_pause.start();
         return;
     }
+    keepShorterTouch();
+    if (m_last == m_keptStrengths)
+        return;
     m_screen = new AACKeepSettingScreen(m_keptStrengths, m_last.only, m_aac);
     connect(m_screen, &AACKeepSettingScreen::kept, this, [this]() { m_keptStrengths = m_last; });
     emit ask(m_screen);
 }
 
-bool AACStrengthGuard::tryOut(const AACStrengths& strengths)
+void AACStrengthGuard::keepShorterTouch()
 {
+    m_keptStrengths.touchHold = qMin(m_keptStrengths.touchHold, m_last.touchHold);
+}
+
+bool AACStrengthGuard::tryOut(const AACStrengths& tried)
+{
+    AACStrengths strengths = tried; // these are only sip and puff
+    strengths.touchHold = m_aac->modes().touchHoldDelayMs;
     m_last = strengths; // so they are asked about, wherever the person is
     strengths.giveTo(m_aac);
     if (strengths == m_keptStrengths) {
@@ -294,6 +319,7 @@ bool AACStrengthGuard::tryOut(const AACStrengths& strengths)
 void AACStrengthGuard::putBack()
 {
     m_pause.stop();
+    keepShorterTouch();
     if (!(AACStrengths::of(m_aac->modes()) == m_keptStrengths))
         AACStrengths(m_keptStrengths).giveTo(m_aac);
 }

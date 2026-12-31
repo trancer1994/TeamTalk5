@@ -362,7 +362,9 @@ void AACKeyButton::handleChosen()
         m_doubleTimer->stop();
         emit doubleActivated();
     } else {
-        m_doubleTimer->start(QApplication::doubleClickInterval());
+        // With Touch hold delay, a finger needs that much longer for the second press
+        const bool touched = m_aac && m_aac->inputController() && m_aac->inputController()->touchedJustNow();
+        m_doubleTimer->start(QApplication::doubleClickInterval() + (touched ? m_aac->modes().touchHoldDelayMs : 0));
     }
 }
 

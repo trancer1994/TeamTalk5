@@ -159,7 +159,7 @@ static int heightOf(const QWidget* cell, int width)
 
 // Puts the open section in one or two columns, and splits it into parts that fit the display.
 // A setting is always in the same place in the same part, so people can learn where it is.
-void AACSettingsScreen::arrange()
+void AACSettingsScreen::arrange(bool again)
 {
     const int width = m_frame->width();
     const int height = m_frame->height();
@@ -254,6 +254,13 @@ void AACSettingsScreen::arrange()
     if (!control || !m_page->isAncestorOf(control) || !control->isVisibleTo(m_page))
         control = wasShowing;
     showPart(control ? partOf(control) : 0);
+
+    // Up and Down can change the room, such as when a tablet is turned. Then the parts are for
+    // the old room, and a setting would be cut off.
+    if (again && m_frame->size() != QSize(width, height)) {
+        m_arranging = false;
+        arrange(false);
+    }
 }
 
 int AACSettingsScreen::partOf(QWidget* control) const
@@ -741,6 +748,15 @@ if (m_aac->registry()) {
     m_touchHoldDelay->setRange(0, 2000);
     m_touchHoldDelay->setSingleStep(50); // the same as dwell time
     m_touchHoldDelay->setPageStep(50);
+    const QString touchHoldHelp = tr("How long to hold your finger on a key before it counts. 1000 is one second. 0 means straight away.");
+    m_touchHoldDelay->setAccessibleDescription(touchHoldHelp);
+    m_touchHoldDelay->setToolTip(touchHoldHelp);
+    if (m_aac->registry()) {
+        AACElementMetadata md;
+        md.label = tr("Touch hold delay");
+        md.helpText = touchHoldHelp;
+        m_aac->registry()->setMetadata(m_touchHoldDelay, md);
+    }
     holdRow->addWidget(m_touchHoldDelay);
 
     m_oneHand = makeToggle(tr("One-hand mode"));
@@ -1313,6 +1329,7 @@ void AACSettingsScreen::onModesChanged(const AACModeFlags& modes)
     m_curatedStripDwell->setChecked(modes.curatedStripDwell);
 
     m_dwellTime->setValue(modes.dwellTimeMs);
+    m_touchHoldDelay->setValue(modes.touchHoldDelayMs);
 
     // ⭐ Sip‑and‑Puff transport selector sync. One that is not in the list is Automatic.
     m_sipPuffTransport->setCurrentIndex(qMax(0, m_sipPuffTransport->findData((int)modes.sipPuffTransport)));
@@ -1367,6 +1384,7 @@ modes.sipPuffTransport =
 modes.autoScanSpeed      = m_scanningSpeed->value();
 modes.repeatWhileHeld = m_repeatWhileHeld->isChecked();
 modes.holdToChooseMs = m_holdTime->value();
+modes.touchHoldDelayMs = m_touchHoldDelay->value();
 modes.stepScanSpeed  = m_stepScanSpeed->value();
 
 modes.sipThreshold       = m_sipThreshold->value();

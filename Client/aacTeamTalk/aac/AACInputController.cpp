@@ -13,6 +13,7 @@
 #include <QContextMenuEvent>
 #include <QKeyEvent>
 #include <QMouseEvent>
+#include <QPointingDevice>
 #include <QThread>
 #include <QGridLayout>
 #include <QHBoxLayout>
@@ -38,6 +39,8 @@ AACInputController::AACInputController(AACAccessibilityManager* accessibility,
     connect(&m_repeatTimer, &QTimer::timeout, this, &AACInputController::repeatMove);
     m_holdTimer.setSingleShot(true);
     connect(&m_holdTimer, &QTimer::timeout, this, &AACInputController::chooseByHolding);
+    m_touchTimer.setSingleShot(true);
+    connect(&m_touchTimer, &QTimer::timeout, this, &AACInputController::touchHeld);
 
     //
     // Wire core callbacks to Qt signals
@@ -51,13 +54,15 @@ AACInputController::AACInputController(AACAccessibilityManager* accessibility,
     // If something else moves AACFocus, a dwell that was running must not press the new control
     if (focus()) {
         focus()->switchHandler = [this](QKeyEvent* event) { return takeSwitchKey(event); };
-        focus()->clickHandler = [this](QEvent* event) { return takeMouse(event); };
+        focus()->clickHandler = [this](QObject* window, QEvent* event) { return takeMouse(window, event); };
         m_pointerAt = QCursor::pos();
         connect(qApp, &QGuiApplication::applicationStateChanged, this, [this](Qt::ApplicationState state) {
             if (state == Qt::ApplicationActive)
                 QTimer::singleShot(0, this, &AACInputController::keepPointerInside);
-            else
+            else {
                 stopRepeating(); // letting go would be told to the other program
+                forgetTouch();
+            }
         });
         connect(focus(), &AACFocusManager::focusChanged, this, [this](QWidget* control) {
             if (control != m_typingByHand)
@@ -1587,9 +1592,130 @@ bool AACInputController::clicksAreSwitches() const
     return (m.scanning || m.stepScanning) && ((m.moveSwitchKey | m.chooseSwitchKey) & ClickSwitch);
 }
 
-// True when it goes no further
-bool AACInputController::takeMouse(QEvent* event)
+//
+// TOUCH HOLD DELAY
+//
+// For people who brush the display by accident. A finger has to rest on a control before it
+// counts, and then everything goes on as if it had just come down. Only for fingers: a screen
+// reader and many eye gaze devices send very quick clicks.
+//
+
+// The control a finger is on. Null for anything else, such as the choices of an open list.
+QWidget* AACInputController::controlAt(const QPoint& place)
 {
+    for (QWidget* w = QApplication::widgetAt(place); w; w = w->parentWidget()) {
+        if (w->metaObject()->indexOfMethod("choose()") >= 0 || qobject_cast<AACTextField*>(w))
+            return w;
+        if (w->isWindow())
+            break;
+    }
+    return nullptr;
+}
+
+bool AACInputController::touchedJustNow() const
+{
+    return m_touchDown || (m_sinceTouch.isValid() && m_sinceTouch.elapsed() < 1000);
+}
+
+void AACInputController::forgetTouch()
+{
+    m_touchTimer.stop();
+    m_touchDown = false;
+    m_touchWaits = false;
+}
+
+// True when it goes no further
+bool AACInputController::takeTouch(QObject* window, QEvent* event)
+{
+    if (event->type() == QEvent::TouchCancel) { // the system has taken the finger over
+        forgetTouch();
+        return false;
+    }
+    if (m_sendingTouch || (event->type() != QEvent::MouseButtonPress && event->type() != QEvent::MouseButtonDblClick
+                           && event->type() != QEvent::MouseMove && event->type() != QEvent::MouseButtonRelease))
+        return false;
+    const auto* touch = static_cast<QMouseEvent*>(event);
+    if (touch->deviceType() != QInputDevice::DeviceType::TouchScreen)
+        return false;
+
+    switch (event->type()) {
+    case QEvent::MouseButtonPress:
+        forgetTouch();
+        m_touchDown = true;
+        if (modes().touchHoldDelayMs <= 0)
+            return false;
+        m_touchWaits = true;
+        m_touchTwice = false;
+        m_touchWindow = window;
+        m_touchDevice = touch->pointingDevice();
+        m_touchInWindow = touch->position();
+        m_touchAt = touch->globalPosition();
+        m_touchRestsAt = m_touchAt.toPoint();
+        m_touchedControl = controlAt(m_touchRestsAt);
+        m_touchTimer.start(modes().touchHoldDelayMs);
+        return true;
+    case QEvent::MouseButtonDblClick: // comes as well as the second press
+        m_touchTwice = m_touchWaits;
+        return m_touchWaits;
+    case QEvent::MouseMove:
+        if (m_touchWaits)
+            followTouch(touch);
+        return m_touchWaits;
+    default: {
+        const bool waited = m_touchWaits;
+        const bool tooShort = m_touchTimer.isActive() && m_touchedControl && m_touchedControl->isEnabled();
+        forgetTouch();
+        m_sinceTouch.start();
+        if (waited && tooShort && ++m_shortTouches >= ShortTouches) {
+            m_shortTouches = 0;
+            emit touchTooShort();
+        }
+        return waited;
+    }
+    }
+}
+
+// Sliding off stops the wait, and coming back starts it again. Other controls on the way are
+// not pressed.
+void AACInputController::followTouch(const QMouseEvent* event)
+{
+    m_touchInWindow = event->position();
+    m_touchAt = event->globalPosition();
+    const QPoint place = m_touchAt.toPoint();
+    QWidget* control = controlAt(place);
+    const bool moved = !control && (place - m_touchRestsAt).manhattanLength() > TouchShakePx;
+    if (moved)
+        m_touchRestsAt = place;
+    if (control != m_touchedControl)
+        m_touchTimer.stop();
+    else if (moved || !m_touchTimer.isActive())
+        m_touchTimer.start(modes().touchHoldDelayMs);
+}
+
+// The finger has rested long enough, so now it comes down
+void AACInputController::touchHeld()
+{
+    // Another screen may have opened under it. Then lifting it does nothing.
+    if (!m_touchWaits || !m_touchWindow || !m_touchDevice || controlAt(m_touchAt.toPoint()) != m_touchedControl)
+        return;
+    m_touchWaits = false;
+    m_shortTouches = 0;
+    m_sendingTouch = true;
+    const auto done = qScopeGuard([this]() { m_sendingTouch = false; });
+    for (const QEvent::Type type : {QEvent::MouseButtonPress, QEvent::MouseButtonDblClick}) {
+        if (!m_touchWindow || (type == QEvent::MouseButtonDblClick && !m_touchTwice))
+            break;
+        QMouseEvent press(type, m_touchInWindow, m_touchInWindow, m_touchAt, Qt::LeftButton, Qt::LeftButton,
+                          QGuiApplication::keyboardModifiers(), m_touchDevice);
+        QCoreApplication::sendEvent(m_touchWindow, &press);
+    }
+}
+
+// True when it goes no further
+bool AACInputController::takeMouse(QObject* window, QEvent* event)
+{
+    if (takeTouch(window, event))
+        return true;
     switch (event->type()) {
     case QEvent::MouseMove:
         pointerIsAt(static_cast<QMouseEvent*>(event)->globalPosition().toPoint());

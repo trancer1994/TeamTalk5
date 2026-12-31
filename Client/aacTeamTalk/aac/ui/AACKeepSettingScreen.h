@@ -11,23 +11,25 @@
 class AACKeyButton;
 class QLabel;
 
-// How hard a sip or puff has to be, and which buttons they are. Someone who uses the app with these could shut
-// themselves out by setting them wrong.
+// How hard a sip or puff has to be, which buttons they are, and how long a finger has to be held.
+// Someone who uses the app with these could shut themselves out by setting them wrong.
 struct AACStrengths
 {
     int sip = 0;
     int puff = 0;
     int sensitivity = 0;
     AACBreathSettings breaths;
+    int touchHold = 0;
     // Set when somebody has only shown a sip, or only a puff, because they may not have the other
     enum class Only { Both, Sip, Puff } only = Only::Both;
 
     static AACStrengths of(const AACModeFlags& modes);
     void giveTo(AACAccessibilityManager* aac) const;
-    bool operator==(const AACStrengths& other) const
+    bool sameBreaths(const AACStrengths& other) const
     {
         return sip == other.sip && puff == other.puff && sensitivity == other.sensitivity && breaths == other.breaths;
     }
+    bool operator==(const AACStrengths& other) const { return sameBreaths(other) && touchHold == other.touchHold; }
 };
 
 // "Keep this setting?" With no answer, the old setting comes back.
@@ -72,6 +74,7 @@ private:
     AACStrengths m_before;
     const std::optional<AACModeFlags> m_accessBefore;
     const AACStrengths::Only m_only;
+    bool m_touchOnly = false; // only Touch hold delay has changed
     QString m_change; // such as "Sip is now 80. It was 50."
     AACKeyButton* m_keepKey = nullptr;
     QLabel* m_time = nullptr;
@@ -81,7 +84,8 @@ private:
     bool m_said = false;
 };
 
-// Watches the strengths, and asks about them once the person has stopped changing them
+// Watches the strengths, and asks about them once the person has stopped changing them. It only
+// asks about Touch hold delay when a finger made it longer.
 class AACStrengthGuard : public QObject
 {
     Q_OBJECT
@@ -108,6 +112,7 @@ signals:
 private:
     void onModesChanged(const AACModeFlags& modes);
     void askNow();
+    void keepShorterTouch(); // anybody who could hold for longer can still press keys
 
     AACAccessibilityManager* m_aac = nullptr;
     AACStrengths m_keptStrengths;

@@ -20,6 +20,7 @@ class AACSLPOverlay;
 class QEvent;
 class QKeyEvent;
 class QMouseEvent;
+class QPointingDevice;
 class QWidget;
 class QGridLayout;
 class QHBoxLayout;
@@ -188,7 +189,11 @@ public:
     void handleSipHold();
     void handlePuffHold();
 
+    // Is a finger on the display, or was it a moment ago?
+    bool touchedJustNow() const;
+
 signals:
+    void touchTooShort(); // several times in a row, with Touch hold delay on
     void switchUsed(); // a sip, a puff or a switch, whatever it does
     void highlightChanged(QWidget* current);
     void activationRequested(AACKeyButton* btn);
@@ -232,7 +237,30 @@ private:
     static constexpr int ClickSwitch = 0x40000000; // no Qt::Key has this
     static constexpr int PointerStillMs = 3000;
     static constexpr int PointerShakePx = 4; // a mouse that lies still can still report this
-    bool takeMouse(QEvent* event);
+    bool takeMouse(QObject* window, QEvent* event);
+
+    // Touch hold delay: a finger that has only just come down is held back here, so nothing in
+    // the app sees it until it has rested long enough
+    static constexpr int ShortTouches = 3;
+    static constexpr int TouchShakePx = 24; // where there is no control to stay on
+    bool takeTouch(QObject* window, QEvent* event);
+    void followTouch(const QMouseEvent* event);
+    void touchHeld();
+    void forgetTouch();
+    static QWidget* controlAt(const QPoint& place);
+    QTimer m_touchTimer;
+    QElapsedTimer m_sinceTouch;
+    QPointer<QObject> m_touchWindow;
+    QPointer<QWidget> m_touchedControl; // null on an open list or an empty place
+    QPointer<const QPointingDevice> m_touchDevice;
+    QPointF m_touchInWindow;
+    QPointF m_touchAt;
+    QPoint m_touchRestsAt;
+    bool m_touchDown = false;
+    bool m_touchWaits = false;  // it has not counted yet
+    bool m_touchTwice = false;  // the second of two quick touches
+    bool m_sendingTouch = false;
+    int m_shortTouches = 0;
     bool takeClick(const QMouseEvent* click);
     bool clicksAreSwitches() const;
     void keepPointerInside();
