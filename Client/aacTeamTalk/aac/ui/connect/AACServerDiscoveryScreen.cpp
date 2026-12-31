@@ -172,52 +172,42 @@ QString AACServerDiscoveryScreen::contextualHelp() const
                   "Press Escape to go back to the list.");
 
     const QString share = m_shareBtn->isVisibleTo(this)
-        ? tr("Share a server lets you choose one to copy a link to. ") : QString();
+        ? tr("Share a server copies a link to one. ") : QString();
     if (m_showingList && m_list == ServerListKind::File)
         return tr("These are the servers in the file you opened. Choose one to connect to. "
-                  "Use Up and Down to move through the list. "
                   "%1"
-                  "Press Escape to go back.").arg(share);
-
-    if (m_showingList && m_removeBtn->isVisibleTo(this))
-        return tr("Choose a server. "
-                  "Use Up and Down to move through the list. "
-                  "Remove a server lets you choose one to take out of the list. "
-                  "%1"
-                  "Look again gets a new list. "
-                  "Press Escape to go back. "
-                  "Press F1 for AAC Settings. "
-                  "Press F2 for Speech Settings. "
-                  "Press F3 for App Settings. "
-                  "Choose Menu for help and settings without a keyboard.").arg(share);
+                  "Menu has help and settings.").arg(share);
 
     if (m_showingList)
-        return tr("Choose a server. "
-                  "Use Up and Down to move through the list. "
-                  "%1"
-                  "Look again gets a new list. "
-                  "Press Escape to go back. "
-                  "Press F1 for AAC Settings. "
-                  "Press F2 for Speech Settings. "
-                  "Press F3 for App Settings. "
-                  "Choose Menu for help and settings without a keyboard.").arg(share);
+        return tr("Choose a server to connect to. ")
+            + (m_removeBtn->isVisibleTo(this) ? tr("Remove a server takes one out of the list. ") : QString())
+            + share
+            + tr("Look again gets a new list. "
+                 "Menu has help and settings.");
 
     return tr("Server discovery. ")
         + (m_reconnectBtn->isVisibleTo(this)
-               ? tr("Press Reconnect to last server to go back to the server you were on. ") : QString())
-        + tr("Press LAN Servers to find servers on your network. "
-              "Press Public Servers to browse public servers. "
-              "Press Recent Servers to view your history. "
-              "Press Join Code to enter a code. "
-              "Press Scan QR Code to scan a TeamTalk QR code. "
-              "Press Deep Link to enter a TeamTalk link. "
-              "Press Connect manually to type in a server address. "
-              "Press Escape to go back. "
-              "Press F1 for AAC Settings. "
-              "Press F2 for Speech Settings. "
-              "Press F3 for App Settings. "
-              "Press Shift F12 for help. "
-              "Choose Menu for help and settings without a keyboard.");
+               ? tr("Reconnect to last server goes back to the server you were on. ") : QString())
+        + tr("LAN Servers finds servers on your network. "
+              "Public Servers lists servers anybody can use. "
+              "Recent Servers lists servers you have used. "
+              "Join Code lets you enter a code. "
+              "Scan QR Code uses your camera. "
+              "Deep Link lets you enter a TeamTalk link. "
+              "Connect manually lets you type in an address. "
+              "Menu has help and settings.");
+}
+
+QString AACServerDiscoveryScreen::keyboardHelp() const
+{
+    if (m_showingList && (m_removing || m_sharing))
+        return QString(); // only what they are doing now
+    return (m_showingList ? tr("Up and Down go through the list. ") : QString())
+        + tr("F1 opens AAC Settings. "
+             "F2 opens Speech Settings. "
+             "F3 opens App Settings. "
+             "Shift+F12 says all the help. "
+             "Escape goes back.");
 }
 
 // What is not in use is hidden, so AACFocus and scanning never stop on it

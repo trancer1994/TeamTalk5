@@ -55,6 +55,7 @@ public:
             m_tryAgain.start();
         else
             m_tryAgain.stop();
+        chooseSpeaker();
         return !m_interrupted;
     }
 
@@ -86,7 +87,34 @@ public:
         [[UIApplication sharedApplication] endBackgroundTask:time];
     }
 
+    void useEarpiece(bool on) override
+    {
+        if (on == m_earpiece)
+            return;
+        m_earpiece = on;
+        if (on && m_started && !m_interrupted)
+            [[AVAudioSession sharedInstance] overrideOutputAudioPort:AVAudioSessionPortOverrideNone error:nil];
+        chooseSpeaker();
+    }
+
 private:
+    // Apple also has an option for this that lasts, DefaultToSpeaker, but its pages do not agree on
+    // whether headphones are still used with it. This ends by itself when something is plugged in,
+    // and is only asked for when the sound is going to the earpiece. A call, unplugged headphones
+    // and a new category all change where it goes, so it is looked at again after each.
+    void chooseSpeaker()
+    {
+        if (m_earpiece || !m_started || m_interrupted)
+            return;
+        AVAudioSession* const session = [AVAudioSession sharedInstance];
+        for (AVAudioSessionPortDescription* port in session.currentRoute.outputs) {
+            if ([port.portType isEqualToString:AVAudioSessionPortBuiltInReceiver]) {
+                [session overrideOutputAudioPort:AVAudioSessionPortOverrideSpeaker error:nil];
+                return;
+            }
+        }
+    }
+
     void watch(NSNotificationName name, void (^then)(NSNotification*))
     {
         m_observers.append([[NSNotificationCenter defaultCenter] addObserverForName:name
@@ -139,6 +167,7 @@ private:
             emit deviceLost();
         else if (reason == AVAudioSessionRouteChangeReasonCategoryChange)
             takeCategory(); // Qt may choose another one when it plays something
+        chooseSpeaker();
     }
 
     QList<id> m_observers;
@@ -146,6 +175,7 @@ private:
     UIBackgroundTaskIdentifier m_time = UIBackgroundTaskInvalid;
     bool m_started = false;
     bool m_interrupted = false;
+    bool m_earpiece = false; // the person wants it
 };
 
 } // namespace
@@ -153,4 +183,9 @@ private:
 AACSoundSession* makeAppleSoundSession(QObject* parent)
 {
     return new AppleSoundSession(parent);
+}
+
+bool deviceHasEarpiece()
+{
+    return [UIDevice currentDevice].userInterfaceIdiom == UIUserInterfaceIdiomPhone;
 }

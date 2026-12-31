@@ -92,12 +92,26 @@ the app. The one it has without this, `com.example.teamtalk.aac`, is only for tr
   on for both.
 - Closing the app by swiping it away disconnects.
 
+## Loudspeaker, earpiece and echo
+
+- An iPhone would play the channel and the app's voice through its quiet earpiece. `AACSoundSession`
+  asks for the loudspeaker whenever the sound is going to the earpiece, so also after a call, and
+  never while headphones or Bluetooth are used. iPads have no earpiece.
+- "Use the earpiece", in AAC Settings under Communication, is only shown on iPhones and off at first.
+  Presets and Reset leave it as it is.
+- When headphones are unplugged, a private message that is being read out stops, and those that wait
+  only say who wrote.
+- `AACSoundDevices` uses Apple's own echo removal (`TT_SOUNDDEVICE_ID_VOICEPREPROCESSINGIO`), as
+  TeamTalk's own app does. If it can't be opened, the app goes on without echo removal.
+
 ## Not done yet
 
 - Trying sound in the background on a real iPad and iPhone: another app in front, a locked display, a
   phone call answered and refused, Siri, an alarm, headphones unplugged, music playing, losing the
   network, being removed from the channel, and closing the cover of an iPad.
-- Choosing between the loudspeaker and the earpiece of an iPhone. The TeamTalk library does not ask for
-  the loudspeaker, so the channel and the app's voice may come out of the earpiece.
+- Trying the loudspeaker, "Use the earpiece", headphones and Bluetooth on a real iPhone: plugging in,
+  unplugging, and after a call.
+- Trying echo removal on a real iPad and iPhone: whether others still hear themselves, whether music,
+  VoiceOver or the app's own voice get quieter, and how music in a channel sounds.
 - The same for Android.
 - Trying it with VoiceOver and Switch Control on a real iPad.

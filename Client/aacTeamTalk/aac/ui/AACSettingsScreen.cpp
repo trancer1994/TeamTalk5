@@ -2,6 +2,7 @@
 #include <algorithm>
 #include "AACInputController.h"
 #include "AACFramework.h"
+#include "backend/AACSoundSession.h"
 #include "AACElementRegistry.h"
 #include "AACKeepSettingScreen.h"
 #include "AACKeyButton.h"
@@ -85,14 +86,40 @@ void AACSettingsScreen::showEvent(QShowEvent* event)
     arrange();
 }
 
+void AACSettingsScreen::changeEvent(QEvent* event)
+{
+    AACScreenBase::changeEvent(event);
+    if (event->type() != QEvent::StyleChange || !isVisible())
+        return;
+    // High contrast was turned on or off here. Waits until every control has its new size.
+    QMetaObject::invokeMethod(this, [this]() {
+        placeMovers();
+        arrange();
+    }, Qt::QueuedConnection);
+}
+
 // Up, Down and Back are below the settings on an upright display. A wide one is short, so there
 // they go at the side, one above the other, or with Up beside Down if even that is too tall.
 void AACSettingsScreen::placeMovers()
 {
     m_wide = width() > height() && width() >= 560;
+    const bool highContrast = m_aac && m_aac->highContrastEnabled();
+    const std::initializer_list<const AACKeyButton*> keys = {m_upButton, m_downButton, m_backButton};
+    const auto wordOf = [](const AACKeyButton* key) {
+        return key->fontMetrics().horizontalAdvance(key->text()) + 10; // and the border
+    };
+    int words = 0;
+    for (const AACKeyButton* key : keys)
+        words += wordOf(key);
+    // On a small phone long words need some of the space around the keys
+    const bool tight = !m_wide && words > width() - 4 * 12;
+    const int side = tight ? 4 : 12;
+    m_moversLayout->setContentsMargins(side, highContrast ? 8 - KeySpaceInHighContrast : 8,
+                                       side, highContrast ? 8 - KeySpaceInHighContrast : 12);
+    m_moversLayout->setSpacing(tight ? 8 : 12);
+    m_upDown->setSpacing(tight ? 8 : 12);
     const QMargins margins = m_moversLayout->contentsMargins();
     int stacked = margins.top() + margins.bottom() + 2 * m_moversLayout->spacing();
-    const std::initializer_list<const AACKeyButton*> keys = {m_upButton, m_downButton, m_backButton};
     for (const AACKeyButton* key : keys)
         stacked += qMax(key->minimumHeight(), key->sizeHint().height());
 
@@ -101,10 +128,9 @@ void AACSettingsScreen::placeMovers()
             layout->setDirection(direction);
     };
     // Below the settings they are equally wide, unless one needs some of the others' room for its word
-    const auto wordOf = [](const AACKeyButton* key) {
-        return key->fontMetrics().horizontalAdvance(key->text()) + 8;
-    };
-    const int each = (width() - margins.left() - margins.right() - 2 * m_moversLayout->spacing()) / 3;
+    // Up and Down share two thirds, less the space between them
+    const int room = width() - margins.left() - margins.right() - m_moversLayout->spacing();
+    const int each = (room * 2 / 3 - m_upDown->spacing()) / 2;
     const bool equal = m_wide || std::all_of(keys.begin(), keys.end(), [&](const AACKeyButton* key) {
         return wordOf(key) <= each;
     });
@@ -114,10 +140,11 @@ void AACSettingsScreen::placeMovers()
     // At the side the space goes above them, so Back is always at the bottom
     const int up = equal ? 1 : wordOf(m_upButton);
     const int down = equal ? 1 : wordOf(m_downButton);
-    if (!equal) {
-        for (AACKeyButton* key : {m_upButton, m_downButton, m_backButton})
-            key->setMinimumWidth(AAC_MIN_TARGET); // or each would ask for more than there is
-    }
+    // Each has room for its word if there is enough for all three. Without a minimum here, each
+    // would ask for more than there is.
+    const bool wordsFit = !equal && words <= room - m_upDown->spacing();
+    for (AACKeyButton* key : {m_upButton, m_downButton, m_backButton})
+        key->setMinimumWidth(wordsFit ? qMax(AAC_MIN_TARGET, wordOf(key)) : AAC_MIN_TARGET);
     m_upDown->setStretch(0, up);
     m_upDown->setStretch(1, down);
     m_moversLayout->setStretch(1, m_wide ? 0 : up + down);
@@ -149,6 +176,13 @@ bool AACSettingsScreen::eventFilter(QObject* watched, QEvent* event)
         return true;
     }
     return AACScreenBase::eventFilter(watched, event);
+}
+
+// How much of the space above and below a setting is already part of it
+int AACSettingsScreen::ownSpace(const QWidget* cell) const
+{
+    const bool highContrast = m_aac && m_aac->highContrastEnabled();
+    return highContrast && qobject_cast<const AACKeyButton*>(cell) ? KeySpaceInHighContrast : 0;
 }
 
 static int heightOf(const QWidget* cell, int width)
@@ -227,23 +261,32 @@ void AACSettingsScreen::arrange(bool again)
         }
     }
 
+    // The space that is seen between two settings is always the gap, also in high contrast
+    const bool highContrast = m_aac && m_aac->highContrastEnabled();
     m_partTops = {0};
-    int top = margin;
+    int top = 0;
+    int spaceBelow = 0; // that the row above already has
     for (int i = 0; i < cells.size(); i += columns) {
         int rowHeight = 0;
-        for (int j = i; j < qMin(i + columns, int(cells.size())); ++j)
+        int space = gap;
+        for (int j = i; j < qMin(i + columns, int(cells.size())); ++j) {
             rowHeight = qMax(rowHeight, heightOf(cells.at(j), cellWidth));
+            space = qMin(space, ownSpace(cells.at(j)));
+        }
+        const int above = i > 0 ? gap - spaceBelow - space : highContrast ? gap - space : margin;
+        top += above;
         if (i > 0 && top + rowHeight > m_partTops.last() + height)
-            m_partTops << top - gap;
+            m_partTops << top - above;
         while (top + rowHeight > m_partTops.last() + height) // taller than the display
             m_partTops << m_partTops.last() + height;
         for (int j = i; j < qMin(i + columns, int(cells.size())); ++j) {
             const QRect place(margin + (j - i) * (cellWidth + margin), top, cellWidth, rowHeight);
             cells.at(j)->setGeometry(QStyle::visualRect(layoutDirection(), QRect(0, 0, width, 0), place));
         }
-        top += rowHeight + gap;
+        top += rowHeight;
+        spaceBelow = space;
     }
-    m_page->resize(width, top - gap + margin);
+    m_page->resize(width, top + margin);
 
     // Up and Down are only there when something does not fit
     for (AACKeyButton* key : {m_upButton, m_downButton})
@@ -925,6 +968,14 @@ if (m_aac->registry()) {
     m_aac->registry()->setMetadata(m_swapSipPuff, md);
 }
 
+    if (deviceHasEarpiece()) {
+        //: The small speaker at the top of a phone, which is held to the ear
+        m_useEarpiece = makeToggle(tr("Use the earpiece"));
+        m_useEarpiece->setAccessibleDescription(
+            tr("Hold the phone to your ear to hear the channel and the app's voice. When this is off, "
+               "they come out of the loudspeaker. Headphones are used when they are connected."));
+    }
+
 m_autoReconnect = makeToggle(tr("Reconnect automatically"));
 m_speakIncoming = makeToggle(tr("Speak incoming messages"));
 m_speakIncoming->setAccessibleDescription(tr("Reads out who wrote, and the whole message. While your microphone is on, "
@@ -1057,16 +1108,18 @@ m_presetSipPuff = new AACKeyButton(tr("Sip‑and‑Puff"), m_aac, this);
                sipAndPuff);
     addSection(tr("Sounds and vibration"), tr("The app's sounds, vibration, and how the control you are on is shown."),
                {m_auditory, m_earconVolume, m_earconPitch, m_haptics, m_scanVibration, m_highlightStyle});
-    //: Word suggestions
-    addSection(tr("Prediction"), tr("Word suggestions while you write."),
-               {m_predictive, m_coreSymbolsFirst, m_curatedStripDwell});
+    //: The settings for writing: the keyboard and word suggestions
+    addSection(tr("Writing"), tr("Your keyboard, and word suggestions while you write."),
+               {m_keyboardLanguage, m_alwaysAACKeyboard, m_predictive, m_coreSymbolsFirst, m_curatedStripDwell});
     if (symbolGridShown())
         addSection(tr("Layout"), tr("How big the symbols are."), {m_gridSize});
     else
         m_gridSize->parentWidget()->hide();
-    addSection(tr("Communication"), tr("Your microphone, reconnecting, what is spoken, and your keyboard."),
-               {m_transmitMode, m_autoReconnect, m_speakIncoming, m_speakIntoChannel, m_alwaysAACKeyboard,
-                m_keyboardLanguage});
+    QList<QWidget*> communication{m_transmitMode, m_autoReconnect, m_speakIncoming, m_speakIntoChannel};
+    if (m_useEarpiece)
+        communication.insert(1, m_useEarpiece);
+    addSection(tr("Communication"), tr("Your microphone, reconnecting, and what is spoken."),
+               communication);
     addSection(tr("Test area"), tr("Three keys to practise on. They change nothing."),
                {m_testButtons.at(0), m_testButtons.at(1), m_testButtons.at(2)});
     addSection(tr("Presets and Reset"), tr("Change several settings at once, or put them back."),
@@ -1144,6 +1197,8 @@ connect(m_autoReconnect, &AACToggle::toggled, this, &AACSettingsScreen::applyToM
 connect(m_speakIncoming, &AACToggle::toggled, this, &AACSettingsScreen::applyToManager);
 connect(m_speakIntoChannel, &AACToggle::toggled, this, &AACSettingsScreen::applyToManager);
 connect(m_alwaysAACKeyboard, &AACToggle::toggled, this, &AACSettingsScreen::applyToManager);
+    if (m_useEarpiece)
+        connect(m_useEarpiece, &AACToggle::toggled, this, &AACSettingsScreen::applyToManager);
     // Going through the list with the arrow keys changes it each time, so this waits until they stop
     m_voiceTimer.setSingleShot(true);
     m_voiceTimer.setInterval(1500);
@@ -1326,6 +1381,8 @@ void AACSettingsScreen::onModesChanged(const AACModeFlags& modes)
     m_speakIncoming->setChecked(modes.speakIncomingMessages);
     m_speakIntoChannel->setChecked(modes.speakIntoChannel);
     m_alwaysAACKeyboard->setChecked(modes.alwaysAACKeyboard);
+    if (m_useEarpiece)
+        m_useEarpiece->setChecked(modes.useEarpiece);
     m_keyboardLanguage->setCurrentIndex(qMax(0, m_keyboardLanguage->findData(modes.keyboardLanguage)));
     m_transmitMode->setCurrentIndex(modes.transmitMode);
     m_curatedStripDwell->setChecked(modes.curatedStripDwell);
@@ -1378,6 +1435,8 @@ modes.autoReconnect = m_autoReconnect->isChecked();
 modes.speakIncomingMessages = m_speakIncoming->isChecked();
 modes.speakIntoChannel = m_speakIntoChannel->isChecked();
 modes.alwaysAACKeyboard = m_alwaysAACKeyboard->isChecked();
+    if (m_useEarpiece)
+        modes.useEarpiece = m_useEarpiece->isChecked();
 modes.keyboardLanguage = m_keyboardLanguage->currentData().toString();
     modes.curatedStripDwell = m_curatedStripDwell->isChecked();
 modes.sipPuffTransport =
@@ -1536,6 +1595,7 @@ void AACSettingsScreen::resetToDefaults()
     chosen.earconPitch = now.earconPitch;
     // Nor decide who hears them
     chosen.speakIntoChannel = now.speakIntoChannel;
+    chosen.useEarpiece = now.useEarpiece;
     chosen.transmitMode = now.transmitMode;
     // Nor which keyboard they write with
     chosen.alwaysAACKeyboard = now.alwaysAACKeyboard;

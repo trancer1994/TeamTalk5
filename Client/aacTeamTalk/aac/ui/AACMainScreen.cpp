@@ -294,43 +294,37 @@ QString AACMainScreen::contextualHelp() const
         return m_historyViewer->contextualHelp();
 
     const TypingMethod tm = m_aac->setup().typingMethod;
+    QStringList help{tr("Write your message here.")};
+    if (tm != TypingMethod::SymbolGrid)
+        help << tr("Keyboard opens the AAC keyboard.");
+    if (tm != TypingMethod::KeyboardOnly)
+        help << tr("Symbols opens the symbols.");
+    help << tr("Word suggestions are below your message. "
+               "Send to Channel sends it to everybody. "
+               "Send Privately sends it to one person. "
+               "Speak says it aloud. "
+               "History has earlier messages. "
+               "Recorder opens your recordings. "
+               "Menu has help and settings. "
+               "Back goes to the channel and keeps your message.");
+    return help.join(QLatin1Char(' '));
+}
 
-    switch (tm) {
+QString AACMainScreen::keyboardHelp() const
+{
+    if (m_tabs->currentIndex() == 1)
+        return QString(); // the help of the history has them
 
-    case TypingMethod::KeyboardOnly:
-        return tr(
-            "Type your message. Enter sends it, and Shift and Enter starts a new line. "
-            "Press F4 to open the AAC keyboard. "
-            "Use the prediction bar for word suggestions. "
-            "Press F6 to speak your message. "
-            "Press F7 to clear your message. "
-            "Choose Menu for help and settings. "
-            "Choose Back, or press Escape, to go back to the channel."
-        );
-
-    case TypingMethod::SymbolGrid:
-        return tr(
-            "Compose your AAC message using the symbol grid. "
-            "Press F5 to open the symbol grid. "
-            "Press F6 to speak your message. "
-            "Press F7 to clear your message. "
-            "Choose Menu for help and settings. "
-            "Choose Back, or press Escape, to go back to the channel."
-        );
-
-    case TypingMethod::Both:
-        return tr(
-            "Compose your AAC message using the keyboard or the symbol grid. "
-            "Press F4 for keyboard, F5 for symbols. "
-            "Use the prediction bar for word suggestions. "
-            "Press F6 to speak your message. "
-            "Press F7 to clear your message. "
-            "Choose Menu for help and settings. "
-            "Choose Back, or press Escape, to go back to the channel."
-        );
-    }
-
-    return tr("Compose your AAC message.");
+    const TypingMethod tm = m_aac->setup().typingMethod;
+    QStringList help{tr("Enter sends your message. Shift+Enter starts a new line.")};
+    if (tm != TypingMethod::SymbolGrid)
+        help << tr("F4 opens the AAC keyboard.");
+    if (tm != TypingMethod::KeyboardOnly)
+        help << tr("F5 opens the symbols.");
+    help << tr("F6 speaks your message. "
+               "F7 clears your message. "
+               "Escape goes back to the channel.");
+    return help.join(QLatin1Char(' '));
 }
 
 // ------------------------------------------------------------

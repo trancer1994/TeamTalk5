@@ -58,6 +58,7 @@ private:
     void requestToggle(bool targetState);
     void confirmToggle(bool targetState);
     void applyVisualState();
+    void restyle();
     void playFeedbackOnConfirm(bool newState);
     void speakToggle(bool newState);
 

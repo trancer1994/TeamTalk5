@@ -446,15 +446,28 @@ QString AACKeyboardScreen::contextualHelp() const
                   "Press F6 to hear it. "
                   "Press F7 to clear it. "
                   "Choose Done or Enter, or press Escape, to go back.");
+    return messageHelp() + QLatin1Char(' ') + keyboardHelp();
+}
+
+QString AACKeyboardScreen::keyboardHelp()
+{
+    return tr("You can type on a real keyboard too. "
+              "Just after typing, Space and Enter are for your message, and Enter sends it. "
+              "After Tab or an arrow key, they press the key you are on. "
+              "Control+Left and Control+Right go through your message by word. "
+              "F6 speaks your message. "
+              "F7 clears your message. "
+              "Escape goes back.");
+}
+
+QString AACKeyboardScreen::messageHelp()
+{
     return tr("Keyboard. "
-               "Choose letters here, or type on a real keyboard. "
-               "Just after typing, Space and Enter are for your message, and Enter sends it. "
-               "After Tab or an arrow key, they press the key you are on. "
-               "For letters such as é, choose Accents, then the letter. "
-               "Control and Left or Right go through your message by word. "
-               "Press F6 to speak your message. "
-               "Press F7 to clear your message. "
-               "Press Escape to go back.")
+              "Choose letters to write. "
+              "For letters such as é, choose Accents, then the letter. "
+              "Enter sends your message. "
+              "New line starts another line. "
+              "Done closes the keyboard.")
         + (AACKeyboardLanguages::chosen().ownAlphabet()
                ? QStringLiteral(" ") + tr("Next to Letters is a key for English letters, and for going back to yours.")
                : QString());

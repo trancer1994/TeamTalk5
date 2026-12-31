@@ -12,6 +12,7 @@ Nobody needs a function key. Everything here can also be done with controls on t
 F1 — AAC Settings
     Always opens at the list of sections.
 F2 — Speech Settings
+    Always opens at the list of sections.
 F3 — App Settings
 F12 — Find Servers
 Shift + F12 — Help
@@ -20,7 +21,7 @@ Shift + F12 — Help
 
 These work on every screen. If a screen that has to be finished first is open, such as saving a recording, the new one is there when it closes.
 
-Without a keyboard, the Menu key opens the same places. Its "Help with this screen" also shows the help as text.
+Without a keyboard, the Menu key opens the same places. Its "Help with this screen" also shows the help as text. Where there are many function keys, they are on a page of their own, opened with "Keyboard keys".
 
 ------------------------------------------------------------
 2. AAC COMMUNICATION CLUSTER (F4–F7)

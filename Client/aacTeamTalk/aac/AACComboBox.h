@@ -28,6 +28,7 @@ signals:
     void hovered(AACComboBox* self);
 
 protected:
+    bool event(QEvent* e) override;
     void enterEvent(QEnterEvent* event) override;
     void paintEvent(QPaintEvent* event) override;
 

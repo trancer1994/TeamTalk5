@@ -35,16 +35,14 @@ void AACToggle::setDangerLevel(DangerLevel level)
     m_danger = level;
     setDeepWell(level == DangerLevel::Dangerous);
     setProperty("aacDangerLevel", static_cast<int>(level));
-    style()->unpolish(this);
-    style()->polish(this);
+    restyle();
 }
 
 void AACToggle::setRole(AACRoleHelper::AACRole role)
 {
     m_role = role;
     setProperty("aacRole", static_cast<int>(role));
-    style()->unpolish(this);
-    style()->polish(this);
+    restyle();
 }
 
 void AACToggle::setSpeechDescription(const QString& desc)
@@ -121,11 +119,20 @@ QString AACToggle::longestWords() const
     return fontMetrics().horizontalAdvance(on) > fontMetrics().horizontalAdvance(off) ? on : off;
 }
 
+// The stylesheet looks at the properties. Before the toggle is shown there is nothing to do yet,
+// and it would lose the size its screen gives it.
+void AACToggle::restyle()
+{
+    if (!testAttribute(Qt::WA_WState_Polished))
+        return;
+    style()->unpolish(this);
+    style()->polish(this);
+}
+
 void AACToggle::applyVisualState()
 {
     setProperty("aacOn", m_checked);
-    style()->unpolish(this);
-    style()->polish(this);
+    restyle();
     update();
 }
 

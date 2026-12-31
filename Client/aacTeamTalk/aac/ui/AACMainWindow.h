@@ -16,6 +16,7 @@ class AACTitleBar;
 class AACEarconRouter;
 class AACConversationRecorderViewer;
 class AACScreenBase;
+struct AACHelpPage;
 class AACScreenAdapter;
 class AACStrengthGuard;
 class AACFramework;
@@ -260,6 +261,9 @@ void speakContextualHelp(const QString& name = QString(), bool arrived = false);
     // What a screen is for: all of its help if they asked, or something short in fatigue mode
     // and when they have just arrived
     QString helpForScreen(QWidget* screen, bool arrived) const;
+    // The help in the menu, with its other pages
+    AACHelpPage helpPageFor(QWidget* screen) const;
+    void openHelp(const AACHelpPage& page);
     void giveControlsToFocus(QWidget* screen);
 bool m_skipNextContextualHelp = false;
 

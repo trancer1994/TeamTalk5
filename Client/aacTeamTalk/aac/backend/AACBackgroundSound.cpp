@@ -22,7 +22,15 @@ AACBackgroundSound::AACBackgroundSound(AACSoundSession* session, BackendAdapter*
     connect(m_session, &AACSoundSession::interrupted, this, &AACBackgroundSound::onInterrupted);
     connect(m_session, &AACSoundSession::canContinue, this, &AACBackgroundSound::onCanContinue);
     connect(m_session, &AACSoundSession::timeUp, this, &AACBackgroundSound::onTimeUp);
-    connect(m_session, &AACSoundSession::deviceLost, m_backend, &BackendAdapter::openSoundAgain);
+    connect(m_session, &AACSoundSession::deviceLost, this, [this]() {
+        // Without headphones, people near them would hear private messages
+        m_aac->speechEngine()->hidePrivateMessages();
+        m_backend->openSoundAgain();
+    });
+    m_session->useEarpiece(m_aac->modes().useEarpiece);
+    connect(m_aac, &AACAccessibilityManager::modesChanged, m_session, [this](const AACModeFlags& modes) {
+        m_session->useEarpiece(modes.useEarpiece);
+    });
 
     // A moment later, when the state machine knows about it too
     m_check.setSingleShot(true);

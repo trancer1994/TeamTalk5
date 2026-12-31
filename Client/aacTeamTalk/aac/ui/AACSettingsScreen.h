@@ -32,6 +32,7 @@ protected:
     bool eventFilter(QObject* watched, QEvent* event) override;
     void resizeEvent(QResizeEvent* event) override;
     void showEvent(QShowEvent* event) override;
+    void changeEvent(QEvent* event) override;
     void hideEvent(QHideEvent* event) override;
 
 signals:
@@ -96,6 +97,8 @@ private:
     };
     QBoxLayout* settingRow(int indent);
     void placeMovers();
+    static constexpr int KeySpaceInHighContrast = 4; // the margin of a key in aac-highcontrast.qss
+    int ownSpace(const QWidget* cell) const;
     void arrange(bool again = true);
     int partOf(QWidget* control) const;
     QWidget* firstShown() const;
@@ -179,6 +182,7 @@ AACToggle* m_autoReconnect = nullptr;
 AACToggle* m_speakIncoming = nullptr;
 AACToggle* m_speakIntoChannel = nullptr;
 AACToggle* m_alwaysAACKeyboard = nullptr;
+    AACToggle* m_useEarpiece = nullptr; // only on iPhones
     AACComboBox* m_keyboardLanguage = nullptr;
     QTimer m_voiceTimer;
 AACComboBox* m_transmitMode = nullptr;

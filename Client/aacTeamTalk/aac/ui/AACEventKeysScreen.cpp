@@ -85,6 +85,14 @@ void AACEventKeysScreen::showEvent(QShowEvent* event)
     arrangeRows(); // now that Large targets has made them as big as they will be
 }
 
+void AACEventKeysScreen::changeEvent(QEvent* event)
+{
+    AACScreenBase::changeEvent(event);
+    // High contrast was turned on or off here. Waits until every key has its new size.
+    if (event->type() == QEvent::StyleChange && isVisible())
+        QMetaObject::invokeMethod(this, &AACEventKeysScreen::arrangeRows, Qt::QueuedConnection);
+}
+
 void AACEventKeysScreen::resizeEvent(QResizeEvent* event)
 {
     AACScreenBase::resizeEvent(event);

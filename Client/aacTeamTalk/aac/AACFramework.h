@@ -214,6 +214,7 @@ bool speakIncomingMessages = true;
     // Choosing who to write to opens the AAC keyboard, even with Enter on a real keyboard. Some
     // switch boxes type Tab and Enter, and the app can't tell them from one.
     bool alwaysAACKeyboard = false;
+    bool useEarpiece = false; // only iPhones have one
     QString keyboardLanguage; // see AACKeyboardLanguages. Empty is the same as the computer.
     static constexpr int TransmitModes = 4; // see BackendAdapter::AACTransmitMode
     int transmitMode       = 0;     // Toggle transmit, so the microphone starts off
@@ -511,6 +512,10 @@ AACScreenAdapter* currentScreen() const { return m_currentScreen; }
 
     // Large targets for one control. The keyboard uses this for its own keys.
     void scaleInteractiveWidget(QWidget* w, bool enabled);
+    // Before the high contrast stylesheet changes how small a control may be, so that it gets its
+    // own size back when high contrast is turned off
+    static void keepOwnSize(QWidget* control);
+    static void keepOwnSizes(); // of every control there is
 
 private:
     void scaleLayout(QLayout* lay, bool enabled);
@@ -725,7 +730,8 @@ bool shouldSpeakScanning() const;
     // words, or something they ask to hear, take the place of one. withoutWords is for a private
     // message, see hidePrivateMessages.
     void speakMessage(const QString& text, const QString& withoutWords = QString());
-    // The microphone goes on, so the channel would hear them too. Only says who wrote.
+    // The microphone goes on, or headphones are unplugged, so others would hear them too. Only
+    // says who wrote.
     void hidePrivateMessages();
     // Also those that are waiting. stop() goes on with the next one.
     void stopMessages();

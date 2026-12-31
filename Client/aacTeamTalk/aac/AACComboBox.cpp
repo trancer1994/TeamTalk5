@@ -7,6 +7,7 @@
 #include "AACFramework.h"
 
 #include <QAbstractItemView>
+#include <QApplication>
 #include <QEnterEvent>
 #include <QListView>
 #include <QStyleOptionComboBox>
@@ -44,6 +45,13 @@ void AACComboBox::sayValue(const QString& value)
 {
     if (m_aac && m_aac->speechEngine() && m_aac->registry() && AACFocusManager::hasFocus(this))
         m_aac->speechEngine()->speakValue(value, m_aac->registry()->nameOf(this));
+}
+
+bool AACComboBox::event(QEvent* e)
+{
+    if (e->type() == QEvent::Polish && !qApp->styleSheet().isEmpty())
+        AACLayoutEngine::keepOwnSize(this);
+    return QComboBox::event(e);
 }
 
 void AACComboBox::enterEvent(QEnterEvent* event)

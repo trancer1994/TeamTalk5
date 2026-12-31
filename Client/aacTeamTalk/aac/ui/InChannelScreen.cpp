@@ -366,29 +366,39 @@ QString InChannelScreen::contextualHelp() const
     if (isHistoryOpen())
         return m_historyViewer->contextualHelp();
 
-    // Only keys that work here. AACMainWindow gets every key press, so not keyPressEvent above.
     return tr(
         "Channel. "
         "Choose a person to write them a private message. "
         "Choose the message box to write to the channel. "
-        "If you choose with Enter on a real keyboard, you can type straight away. "
+        "Microphone turns your microphone on or off. "
+        "Recording records the conversation until you turn it off. "
+        "History has earlier messages. "
+        "Switch account uses another of your logins on this server. "
+        "Share server copies a link to this server. "
+        "Menu has help, settings and Stop speaking. "
+        "Leave leaves the channel."
+    );
+}
+
+// Only keys that work here. AACMainWindow gets every key press, so not keyPressEvent above.
+QString InChannelScreen::keyboardHelp() const
+{
+    if (isHistoryOpen())
+        return QString(); // its help has them
+    return tr(
+        "If you choose with Enter, you can type straight away. "
         "%1 "
-        "Press F6 to speak your message. "
-        "Press F7 to clear your message. "
-        "Press F8, or choose Microphone, to turn your microphone on or off. "
-        "Press Shift+F3 to speak who is here. "
-        "Press Shift+F4 to speak active speakers. "
-        "Press Shift+F6 to speak unread message count. "
-        "Press Shift+F10 to speak transmit status. "
-        "Press Shift+F11 to speak the channel name. "
-        "Turn Recording on to record the conversation. Turn it off to stop and save it. "
-        "Choose History to read earlier messages. "
-        "Press Shift+F9, or choose Switch account, to use another of your logins on this server. "
-        "Choose Share server to copy a link to it for somebody else. "
-        "Choose Menu for help and settings, or to stop a message being read out. "
-        "Choose Leave to leave the channel."
-    ).arg(symbolGridShown() ? tr("Press F4 to write with the keyboard, or F5 with symbols.")
-                            : tr("Press F4 to write with the keyboard."));
+        "F6 speaks your message. "
+        "F7 clears your message. "
+        "F8 turns your microphone on or off. "
+        "Shift+F3 says who is here. "
+        "Shift+F4 says who is talking. "
+        "Shift+F6 says how many messages are unread. "
+        "Shift+F9 switches account. "
+        "Shift+F10 says if you are transmitting. "
+        "Shift+F11 says the channel name."
+    ).arg(symbolGridShown() ? tr("F4 opens the AAC keyboard, and F5 opens the symbols.")
+                            : tr("F4 opens the AAC keyboard."));
 }
 QList<QWidget*> InChannelScreen::interactiveWidgets() const
 {

@@ -336,6 +336,9 @@ void AACKeyButton::changeEvent(QEvent* e)
 
 bool AACKeyButton::event(QEvent* e)
 {
+    if (e->type() == QEvent::Polish && !qApp->styleSheet().isEmpty())
+        AACLayoutEngine::keepOwnSize(this);
+
     // A button that is turned off keeps its presses, so nothing behind it gets them
     if (!isEnabled()) {
         switch (e->type()) {
@@ -419,6 +422,12 @@ void AACKeyButton::mouseReleaseEvent(QMouseEvent* e)
         cancelHold();
 }
 
+// Too little room above and below the words for the usual highlight
+static bool isShort(const QRect& control)
+{
+    return control.height() < 40;
+}
+
 void AACKeyButton::paintWords(QPainter& p, const QStyleOptionButton& look)
 {
     QStyleOptionButton words = look;
@@ -426,7 +435,15 @@ void AACKeyButton::paintWords(QPainter& p, const QStyleOptionButton& look)
 
     // A word that is still too wide on a line of its own is drawn a little smaller, never cut off
     const int needed = fontMetrics().size(Qt::TextShowMnemonic, look.text).width();
-    const int room = look.rect.width() - 8;
+    // Clear of the highlight on both sides, which is wider beside the red
+    int room = look.rect.width() - 2 * (isShort(look.rect) ? 4 : m_deepWell ? 9 : 7);
+    if (m_aac && m_aac->highContrastEnabled() && needed > words.rect.width()) {
+        // The stylesheet cuts off what is in the empty space beside the words, so a long word
+        // gets that space too, up to the border. That is 5 pixels wide with AACFocus.
+        words.rect.setLeft(look.rect.left() + 5);
+        words.rect.setRight(look.rect.right() - 5);
+        room = words.rect.width();
+    }
     p.save();
     if (needed > room && room > 0) {
         const QPointF middle = QRectF(words.rect).center();
@@ -434,14 +451,13 @@ void AACKeyButton::paintWords(QPainter& p, const QStyleOptionButton& look)
         p.scale(qreal(room) / needed, qreal(room) / needed);
         p.translate(-middle);
     }
+    // The style cuts off what is outside this, and the Windows 11 one takes 6 pixels off each side
+    // of it first. So it is always wider than the words, which stay in the middle.
+    const int more = (needed - words.rect.width()) / 2 + 12;
+    if (more > 0)
+        words.rect.adjust(-more, 0, more, 0);
     style()->drawControl(QStyle::CE_PushButtonLabel, &words, &p, this);
     p.restore();
-}
-
-// Too little room above and below the words for the usual highlight
-static bool isShort(const QRect& control)
-{
-    return control.height() < 40;
 }
 
 void AACKeyButton::drawHighlight(QPainter& p, const QRect& control, int amber)

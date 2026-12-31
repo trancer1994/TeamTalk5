@@ -211,6 +211,7 @@ void AACAccessibilityManager::loadProfile()
     m_modes.speakIncomingMessages = s.value("aac/modes/speakIncomingMessages", m_modes.speakIncomingMessages).toBool();
     m_modes.speakIntoChannel = s.value("aac/modes/speakIntoChannel", m_modes.speakIntoChannel).toBool();
     m_modes.alwaysAACKeyboard = s.value("aac/modes/alwaysAACKeyboard", m_modes.alwaysAACKeyboard).toBool();
+    m_modes.useEarpiece = s.value("aac/modes/useEarpiece", m_modes.useEarpiece).toBool();
     m_modes.keyboardLanguage = s.value("aac/modes/keyboardLanguage").toString();
     AACKeyboardLanguages::choose(m_modes.keyboardLanguage);
     if (m_speechEngine)
@@ -374,6 +375,7 @@ void AACAccessibilityManager::saveProfile()
     s.setValue("aac/modes/speakIncomingMessages", access.speakIncomingMessages);
     s.setValue("aac/modes/speakIntoChannel", access.speakIntoChannel);
     s.setValue("aac/modes/alwaysAACKeyboard", access.alwaysAACKeyboard);
+    s.setValue("aac/modes/useEarpiece", access.useEarpiece);
     s.setValue("aac/modes/keyboardLanguage", access.keyboardLanguage);
     s.setValue("aac/modes/transmitMode", access.transmitMode);
     s.setValue("aac/modes/autoScanSpeed", access.autoScanSpeed);
@@ -793,6 +795,7 @@ void AACAccessibilityManager::setModes(const AACModeFlags& modes)
         old.speakIncomingMessages == corrected.speakIncomingMessages &&
         old.speakIntoChannel == corrected.speakIntoChannel &&
         old.alwaysAACKeyboard == corrected.alwaysAACKeyboard &&
+        old.useEarpiece == corrected.useEarpiece &&
         old.keyboardLanguage == corrected.keyboardLanguage &&
         old.transmitMode == corrected.transmitMode &&
         old.voiceOverMode == corrected.voiceOverMode &&
@@ -1228,6 +1231,23 @@ void AACLayoutEngine::applyProfile(const AACProfileConfig& cfg)
     m_gridId = cfg.gridId;
 }
 
+static const char* const ownMinimum = "aacOwnMinimumSize";
+
+void AACLayoutEngine::keepOwnSize(QWidget* control)
+{
+    if (!control->property(ownMinimum).isValid())
+        control->setProperty(ownMinimum, control->minimumSize());
+}
+
+void AACLayoutEngine::keepOwnSizes()
+{
+    const QWidgetList widgets = QApplication::allWidgets();
+    for (QWidget* widget : widgets) {
+        if (qobject_cast<AACKeyButton*>(widget) || qobject_cast<AACComboBox*>(widget))
+            keepOwnSize(widget);
+    }
+}
+
 void AACLayoutEngine::scaleInteractiveWidget(QWidget* w, bool enabled)
 {
     if (!w)
@@ -1246,13 +1266,14 @@ void AACLayoutEngine::scaleInteractiveWidget(QWidget* w, bool enabled)
 
     // Layout runs every time a screen opens, so always work from the control's own size.
     // In high contrast the stylesheet sizes everything except sliders.
-    static const char* const ownMinimum = "aacOwnMinimumSize";
     const bool highContrast = m_mgr->highContrastEnabled();
     if (!highContrast || slider) {
         if (!w->property(ownMinimum).isValid())
             w->setProperty(ownMinimum, w->minimumSize());
         const QSize own = w->property(ownMinimum).toSize();
         w->setMinimumSize(enabled ? own.expandedTo(QSize(AAC_MIN_TARGET, AAC_MIN_TARGET)) : own);
+    } else {
+        keepOwnSize(w); // scaleFont can be the first to use the stylesheet
     }
     scaleFont(w, enabled, highContrast);
 }

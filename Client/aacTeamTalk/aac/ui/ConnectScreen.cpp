@@ -16,15 +16,20 @@
 
 #include <algorithm>
 
+// As big as in aac-highcontrast.qss: 20 pixels
+static QFont wordsFont()
+{
+    QFont words;
+    words.setPointSizeF(15);
+    return words;
+}
+
 ConnectScreen::ConnectScreen(AACAccessibilityManager* aac, QWidget* parent)
     : AACScreenBase(aac, parent)
 {
     setScreenTitle(tr("Connect to Server"));
 
-    // As big as in aac-highcontrast.qss: 20 pixels. Everything on this screen follows it.
-    QFont words = font();
-    words.setPointSizeF(15);
-    setFont(words);
+    setFont(wordsFont()); // everything on this screen follows it
 
     auto* outer = new QVBoxLayout(this);
     outer->setContentsMargins(0, 0, 0, 0);
@@ -117,6 +122,12 @@ ConnectScreen::ConnectScreen(AACAccessibilityManager* aac, QWidget* parent)
     column->addStretch();
 
     // Reconnect overlay
+    // Each gets the size itself too. One that only follows the screen goes back to small words
+    // when high contrast is turned off.
+    const QList<QWidget*> followers = m_area->findChildren<QWidget*>();
+    for (QWidget* follower : followers)
+        follower->setFont(wordsFont());
+
     m_reconnectOverlay = new QWidget(this);
     m_reconnectOverlay->setStyleSheet("background: rgba(0, 0, 0, 128);");
     m_reconnectOverlay->setVisible(false);
@@ -619,6 +630,7 @@ void ConnectScreen::showLogins()
     if (choosing) {
         for (int i = 0; i < m_logins.size(); ++i) {
             auto* key = new AACKeyButton(keyText(i), m_aac, m_loginChoices);
+            key->setFont(wordsFont());
             connect(key, &AACKeyButton::keyActivated, this, [this, i]() {
                 chooseLogin(i);
                 tell(m_loginLabel->text());

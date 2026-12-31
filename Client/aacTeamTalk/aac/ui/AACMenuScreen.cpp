@@ -67,6 +67,14 @@ void AACMenuScreen::showEvent(QShowEvent* event)
     arrangeKeys(); // now that Large targets has made them as big as they will be
 }
 
+void AACMenuScreen::changeEvent(QEvent* event)
+{
+    AACScreenBase::changeEvent(event);
+    // High contrast was turned on or off here. Waits until every key has its new size.
+    if (event->type() == QEvent::StyleChange && isVisible())
+        QMetaObject::invokeMethod(this, &AACMenuScreen::arrangeKeys, Qt::QueuedConnection);
+}
+
 void AACMenuScreen::resizeEvent(QResizeEvent* event)
 {
     AACScreenBase::resizeEvent(event);
@@ -133,12 +141,11 @@ QString AACMenuScreen::contextualHelp() const
         + tr("Choose Back, or press Escape, to go back.");
 }
 
-AACHelpScreen::AACHelpScreen(const QString& about, const QString& help, AACAccessibilityManager* aac,
-                             QWidget* parent)
+AACHelpScreen::AACHelpScreen(const AACHelpPage& page, AACAccessibilityManager* aac, QWidget* parent)
     : AACScreenBase(aac, parent)
-    , m_help(help)
+    , m_help(page.help)
 {
-    setScreenTitle(about.isEmpty() ? tr("Help") : /*: %1 is the name of the screen that the help is about */ tr("Help: %1").arg(about));
+    setScreenTitle(page.about.isEmpty() ? tr("Help") : /*: %1 is the name of the screen that the help is about */ tr("Help: %1").arg(page.about));
 
     auto* outer = new QVBoxLayout(this);
     outer->setContentsMargins(0, 0, 0, 0);
@@ -147,7 +154,7 @@ AACHelpScreen::AACHelpScreen(const QString& about, const QString& help, AACAcces
 
     // One sentence each, so that none is cut in two where a screenful ends
     static const QRegularExpression betweenSentences(QStringLiteral("(?<=[.!?])\\s+"));
-    const QStringList sentences = help.split(betweenSentences, Qt::SkipEmptyParts);
+    const QStringList sentences = m_help.split(betweenSentences, Qt::SkipEmptyParts);
     for (const QString& sentence : sentences) {
         auto* label = new QLabel(this);
         label->setTextFormat(Qt::PlainText);
@@ -157,6 +164,13 @@ AACHelpScreen::AACHelpScreen(const QString& about, const QString& help, AACAcces
         label->setFont(font);
         label->setText(sentence);
         m_area->column()->addWidget(label);
+    }
+
+    for (const AACHelpPage& other : page.more) {
+        auto* key = new AACKeyButton(other.key, aac, this);
+        connect(key, &AACKeyButton::keyActivated, this, [this, other]() { emit pageChosen(other); });
+        registerInteractive(key, true);
+        m_area->column()->addWidget(key);
     }
 
     auto* back = new AACKeyButton(tr("Back"), aac, this);

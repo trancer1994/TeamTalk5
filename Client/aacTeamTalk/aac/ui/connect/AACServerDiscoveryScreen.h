@@ -46,6 +46,7 @@ public:
                                       QWidget* parent = nullptr);
 
     QString contextualHelp() const override;
+    QString keyboardHelp() const override;
     QString shortHelp() const override;
 
     // From a list, back to the ways of finding a server. Then back to the screen before.

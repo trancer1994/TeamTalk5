@@ -28,6 +28,9 @@ public:
     // Help system (override in derived screens)
     QString screenLevelHelp() const override { return QString(); }
     virtual QString contextualHelp() const { return QString(); } // empty: it has none
+    // What the keys of a real keyboard do here. Shift+F12 says it after contextualHelp(), and the
+    // help in the menu has it on a page of its own.
+    virtual QString keyboardHelp() const { return QString(); }
     // For fatigue mode. Empty: the main window has its short help, and it is right for all it shows.
     virtual QString shortHelp() const { return QString(); }
     QString contextualHelpForElement(const QString& id) const override {

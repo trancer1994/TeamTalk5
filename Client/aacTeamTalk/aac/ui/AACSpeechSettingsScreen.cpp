@@ -6,6 +6,7 @@
 #include "AACComboBox.h"
 #include "AACSlider.h"
 #include "AACToggle.h"
+#include "AACEarconRouter.h"
 #include "AACElementRegistry.h"
 #include "AACFocusManager.h"
 #include "AACPagedArea.h"
@@ -89,6 +90,12 @@ AACSpeechIdentityBlock::AACSpeechIdentityBlock(AACAccessibilityManager *aac, QWi
     title->setProperty("aacBlockTitle", true);
     layout->addWidget(title);
 
+    // AACFocus does not stop on what is only shown, so this says it
+    auto *say = new AACKeyButton(tr("Say voice details"), m_aac, this);
+    say->setAccessibleDescription(tr("Says your voice, its language, and the presets and voices you use most."));
+    layout->addWidget(say);
+    connect(say, &AACKeyButton::keyActivated, this, &AACSpeechIdentityBlock::sayDetailsRequested);
+
     auto *form = new QFormLayout();
     form->setContentsMargins(0, 0, 0, 0);
     form->setSpacing(4);
@@ -97,7 +104,6 @@ AACSpeechIdentityBlock::AACSpeechIdentityBlock(AACAccessibilityManager *aac, QWi
     m_localeLabel    = new QLabel("-", this);
     m_engineLabel    = new QLabel("-", this);
     m_categoryLabel  = new QLabel("-", this);
-    m_regionalLabel  = new QLabel("-", this);
 
     m_notesEdit = new AACTextField(aac, this);
     m_notesEdit->setSeveralLines(true);
@@ -106,13 +112,11 @@ m_notesEdit->setFixedHeight(80);
     m_notesEdit->setHint(tr("Identity notes…"));
 
     form->addRow(tr("Voice:"),   m_voiceNameLabel);
-    //: The language and country of a voice, such as en_GB
-    form->addRow(tr("Locale:"),  m_localeLabel);
+    //: The language and country of a voice, such as English (United Kingdom)
+    form->addRow(tr("Language:"), m_localeLabel);
     //: The part of the computer that makes the speech, such as SAPI 5
     form->addRow(tr("Engine:"),  m_engineLabel);
     form->addRow(tr("Category:"),m_categoryLabel);
-    //: The languages and countries of the voices
-    form->addRow(tr("Regional:"),m_regionalLabel);
     form->setProperty("aacAboveWhenNarrow", true); // see AACPagedArea
     layout->addLayout(form);
     addNamed(layout, m_aac, tr("Notes"), m_notesEdit);
@@ -130,9 +134,23 @@ void AACSpeechIdentityBlock::setCurrentVoiceInfo(const QString &name,
     m_categoryLabel->setText(category);
 }
 
-void AACSpeechIdentityBlock::setRegionalInfo(const QStringList &locales)
+// What a form shows, such as "Voice: Hazel". Something that is not known is left out.
+static QStringList shownIn(const QWidget *block)
 {
-    m_regionalLabel->setText(locales.join(", "));
+    QStringList out;
+    const auto *form = block->findChild<QFormLayout*>();
+    for (int i = 0; form && i < form->rowCount(); ++i) {
+        const auto *name = qobject_cast<QLabel*>(form->itemAt(i, QFormLayout::LabelRole)->widget());
+        const auto *value = qobject_cast<QLabel*>(form->itemAt(i, QFormLayout::FieldRole)->widget());
+        if (name && value && !value->text().isEmpty() && value->text() != QLatin1String("-"))
+            out << name->text() + QLatin1Char(' ') + value->text();
+    }
+    return out;
+}
+
+QStringList AACSpeechIdentityBlock::details() const
+{
+    return shownIn(this);
 }
 
 void AACSpeechIdentityBlock::setIdentityNotes(const QString &notes)
@@ -848,9 +866,14 @@ AACSpeechAnalyticsBlock::AACSpeechAnalyticsBlock(AACAccessibilityManager *aac, Q
     layout->addLayout(form);
 }
 
-void AACSpeechAnalyticsBlock::setMostUsedPreset(const QString &id)
+QStringList AACSpeechAnalyticsBlock::details() const
 {
-    m_presetLabel->setText(id.isEmpty() ? "-" : id);
+    return shownIn(this);
+}
+
+void AACSpeechAnalyticsBlock::setMostUsedPreset(const QString &name)
+{
+    m_presetLabel->setText(name.isEmpty() ? "-" : name);
 }
 
 void AACSpeechAnalyticsBlock::setMostUsedVoice(const QString &name)
@@ -936,6 +959,15 @@ AACSpeechStatusBlock::AACSpeechStatusBlock(AACAccessibilityManager *aac, QWidget
 
     layout->addWidget(m_statusLabel);
     layout->addWidget(m_detailLabel);
+}
+
+QStringList AACSpeechStatusBlock::details() const
+{
+    QStringList out;
+    for (const QLabel *label : {m_statusLabel, m_detailLabel})
+        if (!label->text().isEmpty() && label->text() != QLatin1String("-"))
+            out << label->text();
+    return out;
 }
 
 void AACSpeechStatusBlock::setStatusText(const QString &text)
@@ -1102,8 +1134,12 @@ AACSpeechSettingsScreen::AACSpeechSettingsScreen(AACAccessibilityManager *aac, Q
 {
     setScreenTitle(tr("Speech settings"));
 
-    // Moves by screenfuls, because this never fits a display in one go
-    m_rootLayout = AACPagedArea::fill(this, m_aac);
+    // Moves by screenfuls when a section does not fit the display
+    m_area = new AACPagedArea(m_aac, this);
+    auto *outer = new QVBoxLayout(this);
+    outer->setContentsMargins(0, 0, 0, 0);
+    outer->addWidget(m_area);
+    m_rootLayout = m_area->column();
 
     // Saved as soon as something changes, so that nobody loses their voice when a battery runs
     // out. Several changes in a row, like moving a slider, are written together.
@@ -1151,8 +1187,18 @@ bool AACSpeechSettingsScreen::fatigueMode() const
 
 QList<QWidget*> AACSpeechSettingsScreen::interactiveWidgets() const
 {
-    // Asked for each time, because the pronunciation table grows
-    return AACFocusManager::controlsIn(m_rootLayout->parentWidget());
+    // Only the open section, so nothing in the others is scaled, scanned or reached.
+    // Asked for each time, because the pronunciation table grows.
+    QList<QWidget*> out;
+    if (m_section == 0) {
+        for (const Section &section : m_sections)
+            if (section.opener)
+                out << section.opener;
+    } else {
+        for (QWidget *block : m_sections.at(m_section).blocks)
+            out += AACFocusManager::controlsIn(block);
+    }
+    return out << m_back;
 }
 
 QList<QWidget*> AACSpeechSettingsScreen::primaryWidgets() const
@@ -1181,44 +1227,141 @@ void AACSpeechSettingsScreen::setupUi()
     m_resetBlock         = new AACSpeechResetBlock(m_aac, this);
     m_statusBlock        = new AACSpeechStatusBlock(m_aac, this);
 
-    m_rootLayout->addWidget(m_identityBlock);
-    m_rootLayout->addWidget(m_presetsBlock);
-    m_rootLayout->addWidget(m_voiceBlock);
-    m_rootLayout->addWidget(m_outputBlock);
-    m_rootLayout->addWidget(m_shapingBlock);
-    m_rootLayout->addWidget(m_typingBlock);
-    m_rootLayout->addWidget(m_pronunciationBlock);
-    m_rootLayout->addWidget(m_phrasesBlock);
-    m_rootLayout->addWidget(m_historyBlock);
-    m_rootLayout->addWidget(m_exportBlock);
-    m_rootLayout->addWidget(m_analyticsBlock);
-    m_rootLayout->addWidget(m_resetBlock);
-    m_rootLayout->addWidget(m_statusBlock);
+    // The first is the list itself
+    m_sections.append({tr("Speech settings"), tr("Choose what to change."), {}, nullptr});
+    addSection(tr("Voice and output"), tr("Your voice, and where you hear it."),
+               {m_voiceBlock, m_outputBlock});
+    addSection(tr("Speed, pitch and volume"), tr("How your voice sounds. Press Preview to hear it."),
+               {m_presetsBlock, m_shapingBlock});
+    addSection(tr("Typing"), tr("What is said while you type, and Fatigue mode."), {m_typingBlock});
+    addSection(tr("Pronunciation"), tr("Write how words should sound."), {m_pronunciationBlock});
+    addSection(tr("Quick phrases"), tr("Each key says its phrase aloud."), {m_phrasesBlock});
+    addSection(tr("About your voice"), tr("Details of your voice, and your notes about it."),
+               {m_identityBlock, m_analyticsBlock, m_statusBlock});
+    addSection(tr("Earlier voices"), tr("Go back to a voice you used before, or lock the one you have."),
+               {m_historyBlock});
+    addSection(tr("Save and reset"), tr("Save your speech settings in a file, get them back, or put them back to normal."),
+               {m_exportBlock, m_resetBlock});
+    // Two keys beside each other where there is room
+    for (int i = 1; i + 1 < m_sections.size(); i += 2)
+        m_area->addRow({m_sections.at(i).opener, m_sections.at(i + 1).opener}, -1, AACPagedArea::LongestWord);
+    for (const Section &section : std::as_const(m_sections)) {
+        for (QWidget *block : section.blocks) {
+            m_rootLayout->addWidget(block);
+            block->hide();
+        }
+    }
 
     m_presetsBlock->populatePresets(m_presetEngine);
 
     // Last, so leaving is always in the same place
     m_back = new AACKeyButton(tr("Back"), m_aac, this);
     m_rootLayout->addWidget(m_back);
-    connect(m_back, &AACKeyButton::keyActivated, this, &AACSpeechSettingsScreen::backRequested);
+    connect(m_back, &AACKeyButton::keyActivated, this, [this]() {
+        if (m_section != 0 && m_aac->earcons())
+            m_aac->earcons()->navBack(); // leaving the screen has its own
+        goBack();
+    });
 
     // Headings go onto more lines on a narrow display
     for (QLabel *label : findChildren<QLabel*>())
         label->setWordWrap(true);
 
-    for (QWidget *control : interactiveWidgets())
+    for (QWidget *control : AACFocusManager::controlsIn(m_rootLayout->parentWidget()))
         if (auto *key = qobject_cast<AACKeyButton*>(control))
             nameControl(m_aac, key, key->text());
 }
 
+void AACSpeechSettingsScreen::addSection(const QString &name, const QString &help, const QList<QWidget*> &blocks)
+{
+    const int number = int(m_sections.size());
+    auto *opener = new AACKeyButton(name, m_aac, this);
+    opener->setObjectName(QStringLiteral("speechSection%1").arg(number));
+    opener->setAccessibleDescription(help);
+    connect(opener, &AACKeyButton::keyActivated, this, [this, number]() {
+        if (m_aac->earcons())
+            m_aac->earcons()->navForward();
+        openSection(number);
+    });
+    m_sections.append({name, help, blocks, opener});
+}
+
+void AACSpeechSettingsScreen::showList()
+{
+    if (m_section != 0)
+        openSection(0);
+}
+
+bool AACSpeechSettingsScreen::goBack()
+{
+    if (m_section != 0)
+        openSection(0);
+    else
+        emit backRequested();
+    return true;
+}
+
+void AACSpeechSettingsScreen::openSection(int section)
+{
+    const int from = m_section;
+    m_section = section;
+    for (int i = 0; i < m_sections.size(); ++i) {
+        if (m_sections.at(i).opener)
+            m_sections.at(i).opener->setVisible(section == 0);
+        for (QWidget *block : std::as_const(m_sections.at(i).blocks))
+            block->setVisible(i == section);
+    }
+    setScreenTitle(m_sections.at(section).name);
+
+    AACFocusManager *focus = m_aac->focusManager();
+    if (!isVisible()) {
+        focus->forgetScreen(this);
+        return;
+    }
+    const QList<QWidget*> controls = interactiveWidgets();
+    for (QWidget *control : controls)
+        control->installEventFilter(this); // for dwell
+    m_aac->layoutEngine()->applyLayout(this);
+    m_area->arrange();
+    m_area->showPart(0);
+    emitInitialTitle();
+    if (section != 0) // on the way back, the key they are on again is enough
+        m_aac->speechEngine()->speakNotification(m_title, SpeechPriority::System);
+    focus->focusOn(section != 0 ? controls.first() : m_sections.at(from).opener);
+}
+
+// The answer to something they asked, so a message does not hold it up
+void AACSpeechSettingsScreen::sayVoiceDetails()
+{
+    const QStringList details = m_identityBlock->details() + m_statusBlock->details() + m_analyticsBlock->details();
+    m_aac->speechEngine()->speakAsked(details.join(QStringLiteral(". ")));
+}
+
+QString AACSpeechSettingsScreen::screenLevelHelp() const
+{
+    const Section &open = m_sections.at(m_section);
+    //: %1 is a group of settings, %2 is a sentence about it
+    return tr("%1. %2").arg(open.name, open.help);
+}
+
+QString AACSpeechSettingsScreen::contextualHelpForElement(const QString &id) const
+{
+    for (const Section &section : m_sections)
+        if (section.opener && section.opener->objectName() == id)
+            return section.help;
+    return QString();
+}
+
 QString AACSpeechSettingsScreen::contextualHelp() const
 {
+    const Section &open = m_sections.at(m_section);
+    if (m_section != 0)
+        //: %1 is a group of settings, %2 is a sentence about it
+        return tr("%1. %2 Changes are kept straight away. "
+                  "Press Escape to go back to Speech Settings.").arg(open.name, open.help);
     return tr("Speech Settings. "
-               "Choose a voice, where speech plays, and its rate, pitch and volume. "
-               "Press Preview to hear it. "
-               "Choose Speak as you type, turn Fatigue mode on or off, "
-               "write how words should sound, and keep notes. "
-               "Changes to these are kept straight away. "
+               "Each key opens its own settings. "
+               "Changes are kept straight away. "
                "Press F1 for AAC Settings. "
                "Press F3 for App Settings. "
                "Press Escape to go back.");
@@ -1229,6 +1372,8 @@ void AACSpeechSettingsScreen::connectSignals()
             this, &AACSpeechSettingsScreen::onTtsStateChanged);
     connect(m_identityBlock, &AACSpeechIdentityBlock::notesEdited,
             this, &AACSpeechSettingsScreen::saveSoon);
+    connect(m_identityBlock, &AACSpeechIdentityBlock::sayDetailsRequested,
+            this, &AACSpeechSettingsScreen::sayVoiceDetails);
     connect(m_presetsBlock, &AACSpeechPresetsBlock::presetChanged,
             this, &AACSpeechSettingsScreen::onPresetChanged);
     connect(m_voiceBlock, &AACSpeechVoiceBlock::voiceChanged,
@@ -1289,7 +1434,7 @@ void AACSpeechSettingsScreen::reloadVoices()
     m_voiceBlock->setHasVoices(m_hasVoices);
     m_voiceBlock->setStabilityInfo(voices.size(),
                                    m_lastVoiceChange.isValid()
-                                       ? m_lastVoiceChange.toString(Qt::ISODate)
+                                       ? QLocale().toString(m_lastVoiceChange, QLocale::ShortFormat)
                                        : tr("Unknown"));
 }
 
@@ -1300,14 +1445,12 @@ void AACSpeechSettingsScreen::updateIdentityBlock()
         return;
 
     const auto &info = m_voiceResolver.voiceInfos().at(m_lastVoiceIndex);
-    const QLocale loc = info.voice.locale;
+    const QString language = AACTranslations::voiceLanguage(info.voice.locale);
 
     m_identityBlock->setCurrentVoiceInfo(info.voice.name,
-                                         loc.name(),
+                                         language.isEmpty() ? QStringLiteral("-") : language,
                                          info.voice.system,
                                          QStringLiteral("-"));
-
-    m_identityBlock->setRegionalInfo(currentRegionalLocales());
 }
 
 void AACSpeechSettingsScreen::updateVoiceBlock()
@@ -1353,7 +1496,8 @@ void AACSpeechSettingsScreen::updateAnalyticsBlock()
     int avgPitch  = (m_shapingSamples > 0) ? m_pitchSum  / m_shapingSamples : 0;
     int avgVolume = (m_shapingSamples > 0) ? m_volumeSum / m_shapingSamples : 0;
 
-    m_analyticsBlock->setMostUsedPreset(bestPreset);
+    const int preset = m_presetEngine.indexForId(bestPreset);
+    m_analyticsBlock->setMostUsedPreset(preset < 0 ? QString() : tr(m_presetEngine.presetAt(preset).label));
     m_analyticsBlock->setMostUsedVoice(bestVoice);
     m_analyticsBlock->setAverageRate(avgRate);
     m_analyticsBlock->setAveragePitch(avgPitch);
@@ -1607,17 +1751,6 @@ void AACSpeechSettingsScreen::recordShapingSample(int rate, int pitch, int volum
     m_pitchSum  += pitch;
     m_volumeSum += volume;
     m_shapingSamples += 1;
-}
-
-QStringList AACSpeechSettingsScreen::currentRegionalLocales() const
-{
-    QStringList out;
-    if (m_lastVoiceIndex < 0 || m_lastVoiceIndex >= m_voiceResolver.voiceInfos().size())
-        return out;
-
-    const QLocale loc = m_voiceResolver.voiceInfos().at(m_lastVoiceIndex).voice.locale;
-    out << loc.name();
-    return out;
 }
 
 // ------------------------------------------------------------

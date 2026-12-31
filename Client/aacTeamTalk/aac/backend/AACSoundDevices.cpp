@@ -31,6 +31,15 @@ bool canWorkAsPair(const SoundDevice& microphone, const SoundDevice& speakers)
                      speakers.nDefaultSampleRate) != std::end(microphone.inputSampleRates);
 }
 
+#if defined(Q_OS_IOS)
+// Apple's own echo removal. The library needs it to be shared, and lists it without that.
+bool removesEcho(const SoundDevice& device)
+{
+    return (device.nDeviceID & TT_SOUNDDEVICE_ID_MASK) ==
+           (TT_SOUNDDEVICE_ID_VOICEPREPROCESSINGIO & TT_SOUNDDEVICE_ID_MASK);
+}
+#endif
+
 } // namespace
 
 AACSoundDevices::AACSoundDevices(TTInstance* tt)
@@ -142,6 +151,20 @@ void AACSoundDevices::open()
     const QList<SoundDevice> microphones = inOrderOfPreference(devices, true);
     const QList<SoundDevice> speakers = inOrderOfPreference(devices, false);
 
+#if defined(Q_OS_IOS)
+    if (m_echoRemovalWorks) {
+        const auto device = std::find_if(devices.begin(), devices.end(), removesEcho);
+        if (device != devices.end() &&
+            TT_InitSoundInputDevice(m_tt, TT_SOUNDDEVICE_ID_VOICEPREPROCESSINGIO) &&
+            TT_InitSoundOutputDevice(m_tt, TT_SOUNDDEVICE_ID_VOICEPREPROCESSINGIO)) {
+            m_microphone = m_speakers = *device;
+            removeEchoAndNoise();
+            return;
+        }
+        close();
+    }
+#endif
+
     if (m_echoRemovalWorks && !microphones.isEmpty() && !speakers.isEmpty() &&
         canWorkAsPair(microphones.first(), speakers.first()) &&
         TT_InitSoundDuplexDevices(m_tt, microphones.first().nDeviceID, speakers.first().nDeviceID)) {
@@ -248,7 +271,12 @@ void AACSoundDevices::removeEchoAndNoise()
 
 bool AACSoundDevices::giveUpEchoRemoval()
 {
-    if (!m_tt || !(TT_GetFlags(m_tt) & CLIENT_SNDINOUTPUT_DUPLEX))
+#if defined(Q_OS_IOS)
+    const bool inUse = m_echoRemovalWorks && microphoneOpen() && removesEcho(m_microphone);
+#else
+    const bool inUse = m_tt && (TT_GetFlags(m_tt) & CLIENT_SNDINOUTPUT_DUPLEX);
+#endif
+    if (!inUse)
         return false;
 
     m_echoRemovalWorks = false;

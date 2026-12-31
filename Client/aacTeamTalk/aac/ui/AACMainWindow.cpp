@@ -178,6 +178,8 @@ void AACMainWindow::applyHighContrast(bool on)
 {
     QString styles;
     if (on) {
+        if (qApp->styleSheet().isEmpty())
+            AACLayoutEngine::keepOwnSizes();
         QFile file(":/aac/ui/aac-highcontrast.qss");
         if (file.open(QFile::ReadOnly))
             styles = QString::fromUtf8(file.readAll());
@@ -809,7 +811,7 @@ m_helpRegistry[Screen_AACKeyboard].elementHelp["key_a"] =
 
     // Speech Settings
     m_helpRegistry[Screen_SpeechSettings].screenHelp =
-        tr("Speech settings. Adjust voice, rate, and volume.");
+        tr("Speech settings. Choose what to change.");
 
     // App Settings
     m_helpRegistry[Screen_AppSettings].screenHelp =
@@ -1963,6 +1965,7 @@ connect(m_settingsScreen, &AACSettingsScreen::backRequested,
         this, &AACMainWindow::backFromSettings);
 connect(m_settingsScreen, &AACSettingsScreen::speechSettingsRequested,
         this, [this]() {
+    m_speechSettingsScreen->showList();
     showScreen(Screen_SpeechSettings);
 });
 
@@ -2456,7 +2459,7 @@ void AACMainWindow::openMenu()
     auto* menu = new AACMenuScreen(!finding, m_aac, this);
     connect(menu, &AACMenuScreen::helpRequested, this, [this, from]() {
         if (m_earcons) m_earcons->help();
-        openOnTop(new AACHelpScreen(from->accessibleName(), helpForScreen(from, false), m_aac, this));
+        openHelp(helpPageFor(from));
     });
     connect(menu, &AACMenuScreen::placeChosen, this, [this](AACMenuScreen::Place place) {
         switch (place) {
@@ -2469,10 +2472,36 @@ void AACMainWindow::openMenu()
     openOnTop(menu);
 }
 
+AACHelpPage AACMainWindow::helpPageFor(QWidget* screen) const
+{
+    const auto keysPage = [](const QString& help) {
+        //: A key that opens help about the function keys and other keys of a real keyboard
+        const QString name = tr("Keyboard keys");
+        return AACHelpPage{name, help, name};
+    };
+    AACHelpPage page{screen->accessibleName(), helpForScreen(screen, false)};
+    if (const auto* base = qobject_cast<AACScreenBase*>(screen); base && !base->keyboardHelp().isEmpty())
+        page.more << keysPage(base->keyboardHelp());
+    // The AAC keyboard has no Menu key, so its help is with the screens that open it
+    if (screen == m_inChannelScreen || screen == m_aacMainScreen)
+        page.more << AACHelpPage{tr("AAC keyboard"), AACKeyboardScreen::messageHelp(), tr("Help with the AAC keyboard"),
+                                 {keysPage(AACKeyboardScreen::keyboardHelp())}};
+    return page;
+}
+
+void AACMainWindow::openHelp(const AACHelpPage& page)
+{
+    auto* help = new AACHelpScreen(page, m_aac, this);
+    connect(help, &AACHelpScreen::pageChosen, this, &AACMainWindow::openHelp);
+    openOnTop(help);
+}
+
 void AACMainWindow::leaveMenuFor(ScreenId id)
 {
     if (id == Screen_Settings)
         m_settingsScreen->showList();
+    if (id == Screen_SpeechSettings)
+        m_speechSettingsScreen->showList();
     if (id == Screen_AACServerDiscovery) {
         m_AACServerDiscoveryScreen->showMethods();
         m_backFromConnect = id;
@@ -2831,6 +2860,7 @@ if (auto* scr = qobject_cast<InChannelScreen*>(m_stack->currentWidget())) {
     if (e->key() == Qt::Key_F2) {
         if (m_earcons) m_earcons->navForward();
         hapticNav();
+        m_speechSettingsScreen->showList();
         showScreen(Screen_SpeechSettings);
         speakNav(tr("Speech settings"));
         return;
@@ -3073,6 +3103,9 @@ void AACMainWindow::speakContextualHelp(const QString& name, bool arrived)
     // The screen: all of its help if they asked, or something short when they have just arrived,
     // because in Help Mode it is heard at every control
     QString about = helpForScreen(m_stack->currentWidget(), arrived);
+    if (const auto* base = qobject_cast<AACScreenBase*>(m_stack->currentWidget());
+        base && !arrived && !brief && !base->keyboardHelp().isEmpty())
+        about += QLatin1Char(' ') + base->keyboardHelp();
     if (brief && !text.isEmpty())
         about.clear();
 

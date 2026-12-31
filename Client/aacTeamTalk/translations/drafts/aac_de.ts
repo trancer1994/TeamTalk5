@@ -2786,8 +2786,12 @@ The accent on ç</extracomment>
             <translation type="unfinished">Tastatur. Es wird nur geschrieben, was Sie wählen oder tippen. Drücken Sie F6, um es zu hören. Drücken Sie F7, um es zu löschen. Wählen Sie Fertig oder Eingabe oder drücken Sie Escape, um zurückzugehen.</translation>
         </message>
         <message>
-            <source>Keyboard. Choose letters here, or type on a real keyboard. Just after typing, Space and Enter are for your message, and Enter sends it. After Tab or an arrow key, they press the key you are on. For letters such as é, choose Accents, then the letter. Control and Left or Right go through your message by word. Press F6 to speak your message. Press F7 to clear your message. Press Escape to go back.</source>
-            <translation type="unfinished">Tastatur. Wählen Sie hier Buchstaben oder tippen Sie auf einer echten Tastatur. Direkt nach dem Tippen gehören Leertaste und Eingabe zu Ihrer Nachricht, und Eingabe sendet sie. Nach Tab oder einer Pfeiltaste drücken sie die Taste, auf der Sie sind. Für Buchstaben wie é wählen Sie Akzente und dann den Buchstaben. Strg und Links oder Rechts gehen wortweise durch Ihre Nachricht. Drücken Sie F6, um Ihre Nachricht zu sprechen. Drücken Sie F7, um Ihre Nachricht zu löschen. Drücken Sie Escape, um zurückzugehen.</translation>
+            <source>You can type on a real keyboard too. Just after typing, Space and Enter are for your message, and Enter sends it. After Tab or an arrow key, they press the key you are on. Control+Left and Control+Right go through your message by word. F6 speaks your message. F7 clears your message. Escape goes back.</source>
+            <translation type="unfinished">Sie können auch auf einer echten Tastatur tippen. Direkt nach dem Tippen sind Leertaste und Eingabe für Ihre Nachricht, und Eingabe sendet sie. Nach Tab oder einer Pfeiltaste drücken sie die Taste, auf der Sie sind. Strg+Links und Strg+Rechts gehen wortweise durch Ihre Nachricht. F6 spricht Ihre Nachricht. F7 löscht Ihre Nachricht. Escape geht zurück.</translation>
+        </message>
+        <message>
+            <source>Keyboard. Choose letters to write. For letters such as é, choose Accents, then the letter. Enter sends your message. New line starts another line. Done closes the keyboard.</source>
+            <translation type="unfinished">Tastatur. Wählen Sie Buchstaben, um zu schreiben. Für Buchstaben wie é wählen Sie Akzente und dann den Buchstaben. Eingabe sendet Ihre Nachricht. Neue Zeile beginnt eine weitere Zeile. Fertig schließt die Tastatur.</translation>
         </message>
         <message>
             <source>Next to Letters is a key for English letters, and for going back to yours.</source>
@@ -3174,20 +3178,36 @@ The accent on ç</extracomment>
             <translation type="unfinished">Geht zurück zu Ihrer Nachricht.</translation>
         </message>
         <message>
-            <source>Type your message. Enter sends it, and Shift and Enter starts a new line. Press F4 to open the AAC keyboard. Use the prediction bar for word suggestions. Press F6 to speak your message. Press F7 to clear your message. Choose Menu for help and settings. Choose Back, or press Escape, to go back to the channel.</source>
-            <translation type="unfinished">Schreiben Sie Ihre Nachricht. Eingabe sendet sie, Umschalt und Eingabe beginnt eine neue Zeile. Drücken Sie F4, um die UK-Tastatur zu öffnen. In der Vorhersageleiste finden Sie Wortvorschläge. Drücken Sie F6, um Ihre Nachricht zu sprechen. Drücken Sie F7, um Ihre Nachricht zu löschen. Wählen Sie Menü für Hilfe und Einstellungen. Wählen Sie Zurück oder drücken Sie Escape, um zum Kanal zurückzugehen.</translation>
+            <source>Write your message here.</source>
+            <translation type="unfinished">Schreiben Sie hier Ihre Nachricht.</translation>
         </message>
         <message>
-            <source>Compose your AAC message using the symbol grid. Press F5 to open the symbol grid. Press F6 to speak your message. Press F7 to clear your message. Choose Menu for help and settings. Choose Back, or press Escape, to go back to the channel.</source>
-            <translation type="unfinished">Schreiben Sie Ihre UK-Nachricht mit dem Symbolraster. Drücken Sie F5, um das Symbolraster zu öffnen. Drücken Sie F6, um Ihre Nachricht zu sprechen. Drücken Sie F7, um Ihre Nachricht zu löschen. Wählen Sie Menü für Hilfe und Einstellungen. Wählen Sie Zurück oder drücken Sie Escape, um zum Kanal zurückzugehen.</translation>
+            <source>Keyboard opens the AAC keyboard.</source>
+            <translation type="unfinished">Tastatur öffnet die UK-Tastatur.</translation>
         </message>
         <message>
-            <source>Compose your AAC message using the keyboard or the symbol grid. Press F4 for keyboard, F5 for symbols. Use the prediction bar for word suggestions. Press F6 to speak your message. Press F7 to clear your message. Choose Menu for help and settings. Choose Back, or press Escape, to go back to the channel.</source>
-            <translation type="unfinished">Schreiben Sie Ihre UK-Nachricht mit der Tastatur oder dem Symbolraster. Drücken Sie F4 für die Tastatur, F5 für Symbole. In der Vorhersageleiste finden Sie Wortvorschläge. Drücken Sie F6, um Ihre Nachricht zu sprechen. Drücken Sie F7, um Ihre Nachricht zu löschen. Wählen Sie Menü für Hilfe und Einstellungen. Wählen Sie Zurück oder drücken Sie Escape, um zum Kanal zurückzugehen.</translation>
+            <source>Symbols opens the symbols.</source>
+            <translation type="unfinished">Symbole öffnet die Symbole.</translation>
         </message>
         <message>
-            <source>Compose your AAC message.</source>
-            <translation type="unfinished">Schreiben Sie Ihre UK-Nachricht.</translation>
+            <source>Word suggestions are below your message. Send to Channel sends it to everybody. Send Privately sends it to one person. Speak says it aloud. History has earlier messages. Recorder opens your recordings. Menu has help and settings. Back goes to the channel and keeps your message.</source>
+            <translation type="unfinished">Wortvorschläge stehen unter Ihrer Nachricht. An Kanal senden sendet sie an alle. Privat senden sendet sie an eine Person. Sprechen sagt sie laut. Verlauf zeigt frühere Nachrichten. Gespräch aufnehmen öffnet Ihre Aufnahmen. Menü hat Hilfe und Einstellungen. Zurück geht zum Kanal und behält Ihre Nachricht.</translation>
+        </message>
+        <message>
+            <source>Enter sends your message. Shift+Enter starts a new line.</source>
+            <translation type="unfinished">Eingabe sendet Ihre Nachricht. Umschalt+Eingabe beginnt eine neue Zeile.</translation>
+        </message>
+        <message>
+            <source>F4 opens the AAC keyboard.</source>
+            <translation type="unfinished">F4 öffnet die UK-Tastatur.</translation>
+        </message>
+        <message>
+            <source>F5 opens the symbols.</source>
+            <translation type="unfinished">F5 öffnet die Symbole.</translation>
+        </message>
+        <message>
+            <source>F6 speaks your message. F7 clears your message. Escape goes back to the channel.</source>
+            <translation type="unfinished">F6 spricht Ihre Nachricht. F7 löscht Ihre Nachricht. Escape geht zurück zum Kanal.</translation>
         </message>
         <message>
             <source>The message is empty</source>
@@ -3500,8 +3520,8 @@ The accent on ç</extracomment>
             <translation type="unfinished">UK-Einstellungen. Wählen Sie, was Sie ändern möchten.</translation>
         </message>
         <message>
-            <source>Speech settings. Adjust voice, rate, and volume.</source>
-            <translation type="unfinished">Sprachausgabe. Stimme, Tempo und Lautstärke anpassen.</translation>
+            <source>Speech settings. Choose what to change.</source>
+            <translation type="unfinished">Sprachausgabe. Wählen Sie, was Sie ändern möchten.</translation>
         </message>
         <message>
             <source>Application settings.</source>
@@ -3746,6 +3766,19 @@ The accent on ç</extracomment>
         <message>
             <source>File not opened</source>
             <translation type="unfinished">Datei nicht geöffnet</translation>
+        </message>
+        <message>
+            <source>Keyboard keys</source>
+            <extracomment>A key that opens help about the function keys and other keys of a real keyboard</extracomment>
+            <translation type="unfinished">Tasten der Tastatur</translation>
+        </message>
+        <message>
+            <source>AAC keyboard</source>
+            <translation type="unfinished">UK-Tastatur</translation>
+        </message>
+        <message>
+            <source>Help with the AAC keyboard</source>
+            <translation type="unfinished">Hilfe zur UK-Tastatur</translation>
         </message>
         <message>
             <source>You are not in a channel.</source>
@@ -4530,32 +4563,44 @@ Drücken Sie Escape, um zurückzugehen.</translation>
             <translation type="unfinished">Wählen Sie den Server, den Sie teilen möchten. Danach können Sie einen Link zu ihm kopieren. Drücken Sie Escape, um zur Liste zurückzugehen.</translation>
         </message>
         <message>
-            <source>Share a server lets you choose one to copy a link to. </source>
-            <translation type="unfinished">Mit Server teilen können Sie einen Server wählen und einen Link zu ihm kopieren. </translation>
-        </message>
-        <message>
-            <source>These are the servers in the file you opened. Choose one to connect to. Use Up and Down to move through the list. %1Press Escape to go back.</source>
-            <translation type="unfinished">Das sind die Server in der Datei, die Sie geöffnet haben. Wählen Sie einen zum Verbinden. Mit Hoch und Runter gehen Sie durch die Liste. %1Drücken Sie Escape, um zurückzugehen.</translation>
-        </message>
-        <message>
-            <source>Choose a server. Use Up and Down to move through the list. Remove a server lets you choose one to take out of the list. %1Look again gets a new list. Press Escape to go back. Press F1 for AAC Settings. Press F2 for Speech Settings. Press F3 for App Settings. Choose Menu for help and settings without a keyboard.</source>
-            <translation type="unfinished">Wählen Sie einen Server. Mit Hoch und Runter gehen Sie durch die Liste. Mit Server entfernen können Sie einen aus der Liste nehmen. %1Erneut suchen holt eine neue Liste. Drücken Sie Escape, um zurückzugehen. Drücken Sie F1 für UK-Einstellungen. Drücken Sie F2 für Sprachausgabe. Drücken Sie F3 für App-Einstellungen. Wählen Sie Menü für Hilfe und Einstellungen ohne Tastatur.</translation>
-        </message>
-        <message>
-            <source>Choose a server. Use Up and Down to move through the list. %1Look again gets a new list. Press Escape to go back. Press F1 for AAC Settings. Press F2 for Speech Settings. Press F3 for App Settings. Choose Menu for help and settings without a keyboard.</source>
-            <translation type="unfinished">Wählen Sie einen Server. Mit Hoch und Runter gehen Sie durch die Liste. %1Erneut suchen holt eine neue Liste. Drücken Sie Escape, um zurückzugehen. Drücken Sie F1 für UK-Einstellungen. Drücken Sie F2 für Sprachausgabe. Drücken Sie F3 für App-Einstellungen. Wählen Sie Menü für Hilfe und Einstellungen ohne Tastatur.</translation>
-        </message>
-        <message>
             <source>Server discovery. </source>
             <translation type="unfinished">Serversuche. </translation>
         </message>
         <message>
-            <source>Press Reconnect to last server to go back to the server you were on. </source>
-            <translation type="unfinished">Drücken Sie Zum letzten Server, um zu dem Server zurückzugehen, auf dem Sie waren. </translation>
+            <source>Share a server copies a link to one. </source>
+            <translation type="unfinished">Server teilen kopiert einen Link zu einem Server. </translation>
         </message>
         <message>
-            <source>Press LAN Servers to find servers on your network. Press Public Servers to browse public servers. Press Recent Servers to view your history. Press Join Code to enter a code. Press Scan QR Code to scan a TeamTalk QR code. Press Deep Link to enter a TeamTalk link. Press Connect manually to type in a server address. Press Escape to go back. Press F1 for AAC Settings. Press F2 for Speech Settings. Press F3 for App Settings. Press Shift F12 for help. Choose Menu for help and settings without a keyboard.</source>
-            <translation type="unfinished">Drücken Sie LAN-Server, um Server in Ihrem Netzwerk zu finden. Drücken Sie Öffentliche Server, um öffentliche Server anzusehen. Drücken Sie Letzte Server, um Ihre bisherigen Server zu sehen. Drücken Sie Beitrittscode, um einen Code einzugeben. Drücken Sie QR-Code scannen, um einen TeamTalk-QR-Code zu scannen. Drücken Sie TeamTalk-Link, um einen TeamTalk-Link einzugeben. Drücken Sie Manuell verbinden, um eine Serveradresse einzutippen. Drücken Sie Escape, um zurückzugehen. Drücken Sie F1 für UK-Einstellungen. Drücken Sie F2 für Sprachausgabe. Drücken Sie F3 für App-Einstellungen. Drücken Sie Umschalt F12 für Hilfe. Wählen Sie Menü für Hilfe und Einstellungen ohne Tastatur.</translation>
+            <source>These are the servers in the file you opened. Choose one to connect to. %1Menu has help and settings.</source>
+            <translation type="unfinished">Dies sind die Server in der Datei, die Sie geöffnet haben. Wählen Sie einen, um sich zu verbinden. %1Menü hat Hilfe und Einstellungen.</translation>
+        </message>
+        <message>
+            <source>Choose a server to connect to. </source>
+            <translation type="unfinished">Wählen Sie einen Server, um sich zu verbinden. </translation>
+        </message>
+        <message>
+            <source>Remove a server takes one out of the list. </source>
+            <translation type="unfinished">Server entfernen nimmt einen Server aus der Liste. </translation>
+        </message>
+        <message>
+            <source>Look again gets a new list. Menu has help and settings.</source>
+            <translation type="unfinished">Erneut suchen holt eine neue Liste. Menü hat Hilfe und Einstellungen.</translation>
+        </message>
+        <message>
+            <source>Reconnect to last server goes back to the server you were on. </source>
+            <translation type="unfinished">Zum letzten Server bringt Sie zu dem Server zurück, auf dem Sie waren. </translation>
+        </message>
+        <message>
+            <source>LAN Servers finds servers on your network. Public Servers lists servers anybody can use. Recent Servers lists servers you have used. Join Code lets you enter a code. Scan QR Code uses your camera. Deep Link lets you enter a TeamTalk link. Connect manually lets you type in an address. Menu has help and settings.</source>
+            <translation type="unfinished">LAN-Server findet Server in Ihrem Netzwerk. Öffentliche Server zeigt Server, die alle nutzen können. Letzte Server zeigt Server, die Sie genutzt haben. Mit Beitrittscode geben Sie einen Code ein. QR-Code scannen nutzt Ihre Kamera. Mit TeamTalk-Link geben Sie einen Link ein. Mit Manuell verbinden tippen Sie eine Adresse ein. Menü hat Hilfe und Einstellungen.</translation>
+        </message>
+        <message>
+            <source>Up and Down go through the list. </source>
+            <translation type="unfinished">Hoch und Runter gehen durch die Liste. </translation>
+        </message>
+        <message>
+            <source>F1 opens AAC Settings. F2 opens Speech Settings. F3 opens App Settings. Shift+F12 says all the help. Escape goes back.</source>
+            <translation type="unfinished">F1 öffnet die UK-Einstellungen. F2 öffnet die Sprachausgabe. F3 öffnet die App-Einstellungen. Umschalt+F12 sagt die ganze Hilfe. Escape geht zurück.</translation>
         </message>
         <message>
             <source>Put %1 back</source>
@@ -5169,6 +5214,15 @@ Drücken Sie Escape, um zurückzugehen.</translation>
             <translation type="unfinished">Saugen und Blasen tauschen</translation>
         </message>
         <message>
+            <source>Use the earpiece</source>
+            <extracomment>The small speaker at the top of a phone, which is held to the ear</extracomment>
+            <translation type="unfinished">Hörer am Ohr verwenden</translation>
+        </message>
+        <message>
+            <source>Hold the phone to your ear to hear the channel and the app's voice. When this is off, they come out of the loudspeaker. Headphones are used when they are connected.</source>
+            <translation type="unfinished">Halten Sie das Telefon ans Ohr, um den Kanal und die Stimme der App zu hören. Wenn dies aus ist, kommen sie aus dem Lautsprecher. Kopfhörer werden verwendet, wenn sie verbunden sind.</translation>
+        </message>
+        <message>
             <source>Reconnect automatically</source>
             <translation type="unfinished">Automatisch wieder verbinden</translation>
         </message>
@@ -5334,13 +5388,17 @@ Drücken Sie Escape, um zurückzugehen.</translation>
             <translation type="unfinished">Die Töne der App, Vibration und wie das aktuelle Bedienelement gezeigt wird.</translation>
         </message>
         <message>
-            <source>Prediction</source>
-            <extracomment>Word suggestions</extracomment>
-            <translation type="unfinished">Wortvorhersage</translation>
+            <source>Writing</source>
+            <extracomment>The settings for writing: the keyboard and word suggestions</extracomment>
+            <translation type="unfinished">Schreiben</translation>
         </message>
         <message>
-            <source>Word suggestions while you write.</source>
-            <translation type="unfinished">Wortvorschläge beim Schreiben.</translation>
+            <source>Your keyboard, and word suggestions while you write.</source>
+            <translation type="unfinished">Ihre Tastatur und Wortvorschläge beim Schreiben.</translation>
+        </message>
+        <message>
+            <source>Your microphone, reconnecting, and what is spoken.</source>
+            <translation type="unfinished">Ihr Mikrofon, Wiederverbinden und was gesprochen wird.</translation>
         </message>
         <message>
             <source>Layout</source>
@@ -5353,10 +5411,6 @@ Drücken Sie Escape, um zurückzugehen.</translation>
         <message>
             <source>Communication</source>
             <translation type="unfinished">Kommunikation</translation>
-        </message>
-        <message>
-            <source>Your microphone, reconnecting, what is spoken, and your keyboard.</source>
-            <translation type="unfinished">Ihr Mikrofon, Wiederverbinden, was gesprochen wird, und Ihre Tastatur.</translation>
         </message>
         <message>
             <source>Test area</source>
@@ -5947,6 +6001,14 @@ Drücken Sie Escape, um zurückzugehen.</translation>
             <translation type="unfinished">Ihre Stimme</translation>
         </message>
         <message>
+            <source>Say voice details</source>
+            <translation type="unfinished">Details zur Stimme ansagen</translation>
+        </message>
+        <message>
+            <source>Says your voice, its language, and the presets and voices you use most.</source>
+            <translation type="unfinished">Sagt Ihre Stimme, ihre Sprache und die Voreinstellungen und Stimmen, die Sie am häufigsten nutzen.</translation>
+        </message>
+        <message>
             <source>Identity notes…</source>
             <translation type="unfinished">Notizen zur Stimme…</translation>
         </message>
@@ -5955,9 +6017,9 @@ Drücken Sie Escape, um zurückzugehen.</translation>
             <translation type="unfinished">Stimme:</translation>
         </message>
         <message>
-            <source>Locale:</source>
-            <extracomment>The language and country of a voice, such as en_GB</extracomment>
-            <translation type="unfinished">Sprache und Land:</translation>
+            <source>Language:</source>
+            <extracomment>The language and country of a voice, such as English (United Kingdom)</extracomment>
+            <translation type="unfinished">Sprache:</translation>
         </message>
         <message>
             <source>Engine:</source>
@@ -5967,11 +6029,6 @@ Drücken Sie Escape, um zurückzugehen.</translation>
         <message>
             <source>Category:</source>
             <translation type="unfinished">Kategorie:</translation>
-        </message>
-        <message>
-            <source>Regional:</source>
-            <extracomment>The languages and countries of the voices</extracomment>
-            <translation type="unfinished">Regionen:</translation>
         </message>
         <message>
             <source>Notes</source>
@@ -6208,12 +6265,90 @@ Drücken Sie Escape, um zurückzugehen.</translation>
             <translation type="unfinished">Sprachausgabe</translation>
         </message>
         <message>
+            <source>Choose what to change.</source>
+            <translation type="unfinished">Wählen Sie, was Sie ändern möchten.</translation>
+        </message>
+        <message>
+            <source>Voice and output</source>
+            <translation type="unfinished">Stimme und Ausgabe</translation>
+        </message>
+        <message>
+            <source>Your voice, and where you hear it.</source>
+            <translation type="unfinished">Ihre Stimme und wo Sie sie hören.</translation>
+        </message>
+        <message>
+            <source>Speed, pitch and volume</source>
+            <translation type="unfinished">Tempo, Tonhöhe und Lautstärke</translation>
+        </message>
+        <message>
+            <source>How your voice sounds. Press Preview to hear it.</source>
+            <translation type="unfinished">Wie Ihre Stimme klingt. Drücken Sie Probehören, um sie zu hören.</translation>
+        </message>
+        <message>
+            <source>Typing</source>
+            <translation type="unfinished">Tippen</translation>
+        </message>
+        <message>
+            <source>What is said while you type, and Fatigue mode.</source>
+            <translation type="unfinished">Was beim Tippen gesagt wird, und der Müdigkeitsmodus.</translation>
+        </message>
+        <message>
+            <source>Pronunciation</source>
+            <translation type="unfinished">Aussprache</translation>
+        </message>
+        <message>
+            <source>Write how words should sound.</source>
+            <translation type="unfinished">Schreiben Sie, wie Wörter klingen sollen.</translation>
+        </message>
+        <message>
+            <source>Quick phrases</source>
+            <translation type="unfinished">Schnelle Sätze</translation>
+        </message>
+        <message>
+            <source>Each key says its phrase aloud.</source>
+            <translation type="unfinished">Jede Taste sagt ihren Satz laut.</translation>
+        </message>
+        <message>
+            <source>About your voice</source>
+            <translation type="unfinished">Über Ihre Stimme</translation>
+        </message>
+        <message>
+            <source>Details of your voice, and your notes about it.</source>
+            <translation type="unfinished">Details zu Ihrer Stimme und Ihre Notizen dazu.</translation>
+        </message>
+        <message>
+            <source>Earlier voices</source>
+            <translation type="unfinished">Frühere Stimmen</translation>
+        </message>
+        <message>
+            <source>Go back to a voice you used before, or lock the one you have.</source>
+            <translation type="unfinished">Gehen Sie zu einer früheren Stimme zurück oder sperren Sie die jetzige.</translation>
+        </message>
+        <message>
+            <source>Save and reset</source>
+            <translation type="unfinished">Sichern und zurücksetzen</translation>
+        </message>
+        <message>
+            <source>Save your speech settings in a file, get them back, or put them back to normal.</source>
+            <translation type="unfinished">Sichern Sie Ihre Spracheinstellungen in einer Datei, holen Sie sie zurück oder setzen Sie sie auf normal.</translation>
+        </message>
+        <message>
             <source>Back</source>
             <translation type="unfinished">Zurück</translation>
         </message>
         <message>
-            <source>Speech Settings. Choose a voice, where speech plays, and its rate, pitch and volume. Press Preview to hear it. Choose Speak as you type, turn Fatigue mode on or off, write how words should sound, and keep notes. Changes to these are kept straight away. Press F1 for AAC Settings. Press F3 for App Settings. Press Escape to go back.</source>
-            <translation type="unfinished">Sprachausgabe. Wählen Sie eine Stimme, wo sie zu hören ist, und Tempo, Tonhöhe und Lautstärke. Drücken Sie Probehören, um sie zu hören. Wählen Sie Beim Tippen mitsprechen, schalten Sie den Müdigkeitsmodus ein oder aus, schreiben Sie, wie Wörter klingen sollen, und machen Sie Notizen. Diese Änderungen werden sofort übernommen. Drücken Sie F1 für UK-Einstellungen. Drücken Sie F3 für App-Einstellungen. Drücken Sie Escape, um zurückzugehen.</translation>
+            <source>%1. %2</source>
+            <extracomment>%1 is a group of settings, %2 is a sentence about it</extracomment>
+            <translation type="unfinished">%1. %2</translation>
+        </message>
+        <message>
+            <source>%1. %2 Changes are kept straight away. Press Escape to go back to Speech Settings.</source>
+            <extracomment>%1 is a group of settings, %2 is a sentence about it</extracomment>
+            <translation type="unfinished">%1. %2 Änderungen werden sofort übernommen. Drücken Sie Escape, um zur Sprachausgabe zurückzugehen.</translation>
+        </message>
+        <message>
+            <source>Speech Settings. Each key opens its own settings. Changes are kept straight away. Press F1 for AAC Settings. Press F3 for App Settings. Press Escape to go back.</source>
+            <translation type="unfinished">Sprachausgabe. Jede Taste öffnet ihre eigenen Einstellungen. Änderungen werden sofort übernommen. Drücken Sie F1 für die UK-Einstellungen. Drücken Sie F3 für die App-Einstellungen. Drücken Sie Escape, um zurückzugehen.</translation>
         </message>
         <message>
             <source>%1 is not on this device, so another voice is used.</source>
@@ -8561,21 +8696,25 @@ Drücken Sie Escape, um zurückzugehen.</translation>
             <translation type="unfinished">Verlauf geschlossen</translation>
         </message>
         <message>
-            <source>Channel. Choose a person to write them a private message. Choose the message box to write to the channel. If you choose with Enter on a real keyboard, you can type straight away. %1 Press F6 to speak your message. Press F7 to clear your message. Press F8, or choose Microphone, to turn your microphone on or off. Press Shift+F3 to speak who is here. Press Shift+F4 to speak active speakers. Press Shift+F6 to speak unread message count. Press Shift+F10 to speak transmit status. Press Shift+F11 to speak the channel name. Turn Recording on to record the conversation. Turn it off to stop and save it. Choose History to read earlier messages. Press Shift+F9, or choose Switch account, to use another of your logins on this server. Choose Share server to copy a link to it for somebody else. Choose Menu for help and settings, or to stop a message being read out. Choose Leave to leave the channel.</source>
-            <translation type="unfinished">Kanal. Wählen Sie eine Person, um ihr eine private Nachricht zu schreiben. Wählen Sie das Nachrichtenfeld, um an den Kanal zu schreiben. Wenn Sie mit Eingabe auf einer echten Tastatur wählen, können Sie gleich tippen. %1 Drücken Sie F6, um Ihre Nachricht zu sprechen. Drücken Sie F7, um Ihre Nachricht zu löschen. Drücken Sie F8 oder wählen Sie Mikrofon, um Ihr Mikrofon ein- oder auszuschalten. Drücken Sie Umschalt+F3, um zu hören, wer hier ist. Drücken Sie Umschalt+F4, um zu hören, wer spricht. Drücken Sie Umschalt+F6 für die Anzahl der ungelesenen Nachrichten. Drücken Sie Umschalt+F10 für den Zustand der Übertragung. Drücken Sie Umschalt+F11 für den Namen des Kanals. Schalten Sie Aufnahme ein, um das Gespräch aufzunehmen. Schalten Sie sie aus, um sie zu beenden und zu speichern. Wählen Sie Verlauf, um frühere Nachrichten zu lesen. Drücken Sie Umschalt+F9 oder wählen Sie Konto wechseln, um eine andere Ihrer Anmeldungen auf diesem Server zu verwenden. Wählen Sie Server teilen, um einen Link zu ihm für jemand anderes zu kopieren. Wählen Sie Menü für Hilfe und Einstellungen oder um eine Nachricht zu stoppen, die vorgelesen wird. Wählen Sie Verlassen, um den Kanal zu verlassen.</translation>
+            <source>Channel. Choose a person to write them a private message. Choose the message box to write to the channel. Microphone turns your microphone on or off. Recording records the conversation until you turn it off. History has earlier messages. Switch account uses another of your logins on this server. Share server copies a link to this server. Menu has help, settings and Stop speaking. Leave leaves the channel.</source>
+            <translation type="unfinished">Kanal. Wählen Sie eine Person, um ihr eine private Nachricht zu schreiben. Wählen Sie das Nachrichtenfeld, um an den Kanal zu schreiben. Mikrofon schaltet Ihr Mikrofon ein oder aus. Aufnahme nimmt das Gespräch auf, bis Sie sie ausschalten. Verlauf zeigt frühere Nachrichten. Konto wechseln nutzt eine andere Ihrer Anmeldungen auf diesem Server. Server teilen kopiert einen Link zu diesem Server. Menü hat Hilfe, Einstellungen und Sprechen stoppen. Verlassen verlässt den Kanal.</translation>
+        </message>
+        <message>
+            <source>If you choose with Enter, you can type straight away. %1 F6 speaks your message. F7 clears your message. F8 turns your microphone on or off. Shift+F3 says who is here. Shift+F4 says who is talking. Shift+F6 says how many messages are unread. Shift+F9 switches account. Shift+F10 says if you are transmitting. Shift+F11 says the channel name.</source>
+            <translation type="unfinished">Wenn Sie mit Eingabe wählen, können Sie sofort tippen. %1 F6 spricht Ihre Nachricht. F7 löscht Ihre Nachricht. F8 schaltet Ihr Mikrofon ein oder aus. Umschalt+F3 sagt, wer hier ist. Umschalt+F4 sagt, wer gerade spricht. Umschalt+F6 sagt, wie viele Nachrichten ungelesen sind. Umschalt+F9 wechselt das Konto. Umschalt+F10 sagt, ob Sie übertragen. Umschalt+F11 sagt den Kanalnamen.</translation>
+        </message>
+        <message>
+            <source>F4 opens the AAC keyboard, and F5 opens the symbols.</source>
+            <translation type="unfinished">F4 öffnet die UK-Tastatur, und F5 öffnet die Symbole.</translation>
+        </message>
+        <message>
+            <source>F4 opens the AAC keyboard.</source>
+            <translation type="unfinished">F4 öffnet die UK-Tastatur.</translation>
         </message>
         <message>
             <source>Private message from %1: %2</source>
             <extracomment>%1 is who wrote it, %2 is the message</extracomment>
             <translation type="unfinished">Private Nachricht von %1: %2</translation>
-        </message>
-        <message>
-            <source>Press F4 to write with the keyboard, or F5 with symbols.</source>
-            <translation type="unfinished">Drücken Sie F4, um mit der Tastatur zu schreiben, oder F5 für Symbole.</translation>
-        </message>
-        <message>
-            <source>Press F4 to write with the keyboard.</source>
-            <translation type="unfinished">Drücken Sie F4, um mit der Tastatur zu schreiben.</translation>
         </message>
         <message>
             <source>Channel: %1</source>

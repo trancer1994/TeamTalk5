@@ -37,6 +37,9 @@ public:
     void updateCursorContext(int cursorPosition, const QString& text);
     void setPredictions(const QStringList& words);
     QString contextualHelp() const;
+    // The two parts of its help while a message is written: choosing keys here, and real keys
+    static QString messageHelp();
+    static QString keyboardHelp();
 
     // For names, addresses and passwords. Only what is chosen is written, with no capitals, spaces
     // or full stops added. The page they were on comes back afterwards.

@@ -22,6 +22,10 @@ public:
     virtual void askForTime() = 0;
     virtual void giveTimeBack() = 0;
 
+    // An iPhone plays through its quiet earpiece unless it is asked for the loudspeaker. This is
+    // only about those two: headphones are used whenever there are some.
+    virtual void useEarpiece(bool on) = 0;
+
 signals:
     void wentToBackground(); // another app is in front, or the display is locked
     void cameBack();
@@ -33,4 +37,7 @@ signals:
 
 #if defined(Q_OS_IOS)
 AACSoundSession* makeAppleSoundSession(QObject* parent);
+bool deviceHasEarpiece(); // iPhones do, iPads do not
+#else
+inline bool deviceHasEarpiece() { return false; }
 #endif

@@ -30,6 +30,7 @@ public:
     QList<QWidget*> primaryWidgets() const override;
     QLayout* rootLayout() const override;
     QString contextualHelp() const override;
+    QString keyboardHelp() const override;
     QString shortHelp() const override;
     QWidget* predictiveStripContainer() const override;
 

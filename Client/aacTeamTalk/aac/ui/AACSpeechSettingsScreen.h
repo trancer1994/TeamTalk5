@@ -14,6 +14,7 @@ class QVBoxLayout;
 class AACTextField;
 
 class AACKeyButton;
+class AACPagedArea;
 class AACToggle;
 
 /*
@@ -97,12 +98,13 @@ public:
                              const QString &locale,
                              const QString &engine,
                              const QString &category);
-    void setRegionalInfo(const QStringList &locales);
+    QStringList details() const; // to be said
     void setIdentityNotes(const QString &notes);
     QString identityNotes() const;
 
 signals:
     void notesEdited();
+    void sayDetailsRequested();
 
 private:
     AACAccessibilityManager *m_aac = nullptr;
@@ -110,7 +112,6 @@ private:
     QLabel    *m_localeLabel = nullptr;
     QLabel    *m_engineLabel = nullptr;
     QLabel    *m_categoryLabel = nullptr;
-    QLabel    *m_regionalLabel = nullptr;
     AACTextField *m_notesEdit = nullptr;
 };
 
@@ -378,11 +379,12 @@ class AACSpeechAnalyticsBlock : public QWidget
 public:
     explicit AACSpeechAnalyticsBlock(AACAccessibilityManager *aac, QWidget *parent = nullptr);
 
-    void setMostUsedPreset(const QString &id);
+    void setMostUsedPreset(const QString &name);
     void setMostUsedVoice(const QString &name);
     void setAverageRate(int v);
     void setAveragePitch(int v);
     void setAverageVolume(int v);
+    QStringList details() const; // to be said
 
 private:
     AACAccessibilityManager *m_aac = nullptr;
@@ -423,6 +425,7 @@ public:
 
     void setStatusText(const QString &text);
     void setDetailText(const QString &text);
+    QStringList details() const; // to be said
 
 private:
     AACAccessibilityManager *m_aac = nullptr;
@@ -433,6 +436,7 @@ private:
 /*
  * AACSpeechSettingsScreen — AACScreenBase version
  */
+// It opens as a list of sections, like AAC Settings. Each key opens its own settings.
 class AACSpeechSettingsScreen : public AACScreenBase
 {
     Q_OBJECT
@@ -443,7 +447,10 @@ public:
     void setProfileId(const QString &profileId);
 
     bool fatigueMode() const;
-    bool goBack() override { emit backRequested(); return true; }
+    // From a section to the list, and from the list out of the settings
+    bool goBack() override;
+    // F2 and the menu always start there
+    void showList();
 
 signals:
     void fatigueModeChanged(bool on);
@@ -473,6 +480,17 @@ private:
     void setupUi();
     void connectSignals();
 
+    struct Section
+    {
+        QString name;
+        QString help;
+        QList<QWidget*> blocks;
+        AACKeyButton *opener = nullptr; // its key in the list
+    };
+    void addSection(const QString &name, const QString &help, const QList<QWidget*> &blocks);
+    void openSection(int section);
+    void sayVoiceDetails();
+
     void reloadVoices();
     void updateIdentityBlock();
     void updateVoiceBlock();
@@ -496,8 +514,6 @@ private:
     void recordVoiceUsage(const QString &presetId, const QString &voiceName);
     void recordShapingSample(int rate, int pitch, int volume);
 
-    QStringList currentRegionalLocales() const;
-
     QByteArray exportProfileJson() const;
     bool importProfileJson(const QByteArray &data);
 
@@ -507,9 +523,15 @@ private:
     QList<QWidget*> primaryWidgets() const override;
     QLayout* rootLayout() const override;
     QString contextualHelp() const override;
+    QString shortHelp() const override { return screenLevelHelp(); }
+    QString screenLevelHelp() const override;
+    QString contextualHelpForElement(const QString &id) const override;
 
 private:
+    AACPagedArea *m_area = nullptr;
     QVBoxLayout *m_rootLayout = nullptr;
+    QVector<Section> m_sections; // the first is the list
+    int m_section = 0;
 
     QTimer m_saveTimer;
 

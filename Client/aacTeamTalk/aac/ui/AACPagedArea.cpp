@@ -275,6 +275,11 @@ void AACPagedArea::arrange()
     for (AACKeyButton* key : m_page->findChildren<AACKeyButton*>()) {
         key->setWordWrap(true);
         key->setMinimumHeight(qMax(key->minimumHeight(), KeyHeight));
+        // One word can need more than the whole display. Without this, the heights are worked out
+        // for something wider than the display, and other keys lose a line.
+        const bool tooWide = key->minimumSizeHint().width() > room;
+        if (key->minimumWidth() <= 1 && tooWide != (key->minimumWidth() == 1))
+            key->setMinimumWidth(tooWide ? 1 : 0);
     }
     for (QLabel* title : m_page->findChildren<QLabel*>()) {
         if (!title->wordWrap() || !title->property("aacBlockTitle").toBool())

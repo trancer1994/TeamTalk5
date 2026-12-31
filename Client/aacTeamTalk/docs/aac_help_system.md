@@ -10,7 +10,7 @@ This document describes the help in the app: how people get it, where its words 
 There are three ways to get help:
 
 - Shift + F12, on any screen.
-- "Help with this screen" in the Menu, for people without a keyboard. `AACHelpScreen` shows the help and says it.
+- "Help with this screen" in the Menu, for people without a keyboard. `AACHelpScreen` shows the help and says it. On the channel, the message screen and Find Servers, the function keys are on a page of their own, opened with "Keyboard keys". The channel and message screens also have "Help with the AAC keyboard".
 - Help Mode, a setting that says the help of each control as AAC focus reaches it.
 
 F1 and F12 are not help keys. F1 opens AAC Settings, and F12 opens Find Servers. See `aac_fkeys.md`.
@@ -21,6 +21,7 @@ F1 and F12 are not help keys. F1 opens AAC Settings, and F12 opens Find Servers.
 
 First what the current control does, if there is help for it, and then what the screen can do.
 
+- What the keys of a real keyboard do comes last. It is all said in one go, never in pages.
 - On the AAC keyboard it says what the current key does, and then how the keyboard works.
 - In fatigue mode it is short: what the control does, or else what the screen is for.
 - In Ultra‑Minimal Mode, if a screen hides something, it adds "If something is not on the screen, choose More."
@@ -51,6 +52,8 @@ For the screen:
 1. contextualHelp(), or shortHelp() in fatigue mode
 2. screenLevelHelp()
 3. m_helpRegistry in AACMainWindow
+
+Then keyboardHelp(), if the screen has it, but not in fatigue mode. `AACMainWindow::helpPageFor` makes the pages for the Menu's help from the same words.
 
 Help Mode starts at screenLevelHelp(), because something short is needed at every control.
 
@@ -83,6 +86,7 @@ While scanning, a control's name comes before its help. With a screen reader, sc
 ------------------------------------------------------------
 
 - `AACScreenBase` is the base of the AAC screens. Give each new screen contextualHelp(), and shortHelp() if that is long.
+- If the help is long, put what the keys of a real keyboard do in keyboardHelp(), and only what can be chosen on the screen in contextualHelp().
 - Help must only mention keys that work on that screen.
 - Keep each sentence short. `AACHelpScreen` shows them one below the other, and never cuts one in two.
 - Mark the words with tr(), so that they can be translated.

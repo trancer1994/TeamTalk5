@@ -34,6 +34,7 @@ public:
     QWidget* predictiveStripContainer() const override;
 
     QString contextualHelp() const override;
+    QString keyboardHelp() const override;
     QString shortHelp() const override;
 
     void setChannelName(const QString& name);
