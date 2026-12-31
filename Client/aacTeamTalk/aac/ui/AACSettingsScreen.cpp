@@ -739,6 +739,8 @@ if (m_aac->registry()) {
     m_touchHoldDelay = new AACSlider(Qt::Horizontal, m_aac, this);
     m_touchHoldDelay->setAccessibleName(tr("Touch hold delay"));
     m_touchHoldDelay->setRange(0, 2000);
+    m_touchHoldDelay->setSingleStep(50); // the same as dwell time
+    m_touchHoldDelay->setPageStep(50);
     holdRow->addWidget(m_touchHoldDelay);
 
     m_oneHand = makeToggle(tr("One-hand mode"));

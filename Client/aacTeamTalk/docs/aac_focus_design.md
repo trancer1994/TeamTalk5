@@ -73,10 +73,11 @@ Qt keeps its own descriptions of buttons and text boxes private, and they report
 
 - buttons and symbol buttons, also in lists of people, channels and messages
 - toggles, which turn on and off
+- sliders and drop-down lists
 - text boxes
 - the message log
 
-Still to do: sliders and drop-down lists use Qt's own descriptions, which look at Qt focus.
+A screen reader can also choose a slider or drop-down list, which opens `AACChangeValueScreen`, and make a slider go up or down.
 
 Each one gives the control's name, type, state, and whether it has AAC focus. A control without one could be silent or give the wrong information, so no new kind of control is finished until it has one.
 
@@ -422,7 +423,6 @@ Done:
 
 Still to do:
 
-- Descriptions for sliders and drop-down lists, see section 4.
 - Test everything that was built after 29 December 2026, with NVDA too.
 - Getting movements straight from eye and head trackers. `handleEyeTrackingMove` and `handleHeadTrackingMove` are written, but nothing calls them. Trackers whose own software moves the pointer work with dwell.
 - Build the app for iPads, iPhones, Macs, Android and Linux. `aac_ipad_build.md` has the steps for iPads.

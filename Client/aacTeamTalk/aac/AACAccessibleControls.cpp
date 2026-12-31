@@ -1,8 +1,11 @@
 #include "AACAccessibleControls.h"
+#include "AACComboBox.h"
 #include "AACFocusManager.h"
 #include "AACKeyButton.h"
+#include "AACSlider.h"
 #include "AACTextField.h"
 
+#include <QAbstractItemView>
 #include <QAccessible>
 #include <QAccessibleWidget>
 
@@ -211,6 +214,100 @@ public:
     }
 };
 
+// Choosing it opens AACChangeValueScreen, the same as with a switch. Increase and decrease do the
+// same as the arrow keys.
+class SliderDescription : public QAccessibleWidget, public QAccessibleValueInterface
+{
+public:
+    explicit SliderDescription(AACSlider* slider)
+        : QAccessibleWidget(slider, QAccessible::Slider), m_slider(slider) {}
+
+    void* interface_cast(QAccessible::InterfaceType type) override
+    {
+        if (type == QAccessible::ValueInterface)
+            return static_cast<QAccessibleValueInterface*>(this);
+        return QAccessibleWidget::interface_cast(type);
+    }
+    QString text(QAccessible::Text kind) const override
+    {
+        return kind == QAccessible::Value ? m_slider->property("aacValue").toString() : QAccessibleWidget::text(kind);
+    }
+    QAccessible::State state() const override
+    {
+        QAccessible::State s = QAccessibleWidget::state();
+        s.focusable = true;
+        s.focused = AACFocusManager::hasFocus(m_slider);
+        return s;
+    }
+
+    QVariant currentValue() const override { return m_slider->value(); }
+    void setCurrentValue(const QVariant& value) override
+    {
+        if (m_slider->isEnabled())
+            m_slider->setValue(value.toInt());
+    }
+    QVariant minimumValue() const override { return m_slider->minimum(); }
+    QVariant maximumValue() const override { return m_slider->maximum(); }
+    QVariant minimumStepSize() const override { return m_slider->singleStep(); }
+
+    QStringList actionNames() const override { return {pressAction(), increaseAction(), decreaseAction()}; }
+    void doAction(const QString& name) override
+    {
+        if (name == pressAction())
+            AACFocusManager::press(m_slider);
+        else if (m_slider->isEnabled() && name == increaseAction())
+            m_slider->triggerAction(QAbstractSlider::SliderSingleStepAdd);
+        else if (m_slider->isEnabled() && name == decreaseAction())
+            m_slider->triggerAction(QAbstractSlider::SliderSingleStepSub);
+    }
+    QStringList keyBindingsForAction(const QString&) const override { return {}; }
+
+private:
+    AACSlider* m_slider;
+};
+
+// Its only child is the list of choices, where a screen reader finds the one that is chosen
+class ListDescription : public QAccessibleWidget
+{
+public:
+    explicit ListDescription(AACComboBox* list) : QAccessibleWidget(list, QAccessible::ComboBox), m_list(list) {}
+
+    QString text(QAccessible::Text kind) const override
+    {
+        return kind == QAccessible::Value ? m_list->currentText() : QAccessibleWidget::text(kind);
+    }
+    QAccessible::State state() const override
+    {
+        QAccessible::State s = QAccessibleWidget::state();
+        s.focusable = true;
+        s.focused = AACFocusManager::hasFocus(m_list);
+        s.expandable = true;
+        s.expanded = m_list->view()->isVisible();
+        return s;
+    }
+    int childCount() const override { return 1; }
+    QAccessibleInterface* child(int index) const override
+    {
+        return index == 0 ? QAccessible::queryAccessibleInterface(m_list->view()) : nullptr;
+    }
+    int indexOfChild(const QAccessibleInterface* child) const override
+    {
+        return child && child->object() == m_list->view() ? 0 : -1;
+    }
+    QAccessibleInterface* childAt(int, int) const override { return nullptr; }
+
+    QStringList actionNames() const override { return {pressAction()}; }
+    void doAction(const QString& name) override
+    {
+        if (name == pressAction() || name == showMenuAction())
+            AACFocusManager::press(m_list);
+    }
+    QStringList keyBindingsForAction(const QString&) const override { return {}; }
+
+private:
+    AACComboBox* m_list;
+};
+
 class WindowDescription : public QAccessibleWidget
 {
 public:
@@ -233,6 +330,10 @@ QAccessibleInterface* describe(const QString&, QObject* object)
         return new ButtonDescription(button);
     if (auto* box = qobject_cast<AACTextField*>(widget))
         return new TextBoxDescription(box);
+    if (auto* slider = qobject_cast<AACSlider*>(widget))
+        return new SliderDescription(slider);
+    if (auto* list = qobject_cast<AACComboBox*>(widget))
+        return new ListDescription(list);
     if (widget->inherits("AACMessageLog"))
         return new LogDescription(widget);
     if (widget->property("aacPlace").toBool())

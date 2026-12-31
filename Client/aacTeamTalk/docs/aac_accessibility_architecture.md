@@ -40,9 +40,7 @@ AACFocusManager is the one source of truth for where the person is. Qt's focus i
 
     - Every key press and all dictated text arrive there first.
     - The highlight, scanning, dwell, help and the screen reader all follow the same position.
-    - `AACAccessibleControls` describes keys, toggles, text boxes and the message log to screen readers.
-
-Still to do: `AACSlider` and `AACComboBox` use Qt's own descriptions, which look at Qt's focus. They need descriptions of their own.
+    - `AACAccessibleControls` describes keys, toggles, sliders, drop-down lists, text boxes and the message log to screen readers.
 
 ------------------------------------------------------------
 4. AACINPUTCONTROLLER
