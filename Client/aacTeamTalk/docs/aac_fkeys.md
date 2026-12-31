@@ -1,135 +1,156 @@
 # AAC F‑Key Reference Sheet
 AAC‑Native Function Key Map for QTTeamTalk AAC Client
 
-This document defines the AAC‑idiomatic function key layout used across the QTTeamTalk AAC client. It mirrors the conventions of commercial AAC systems (Proloquo, TD Snap, Grid 3, LAMP, PRC Accent, Jabbla).
+This document lists what the function keys do. `AACMainWindow` handles them all, so they are the same on every screen. The keys marked "Planned" do nothing yet.
+
+Nobody needs a function key. Everything here can also be done with controls on the screen (project owner, 30 December 2026).
 
 ------------------------------------------------------------
-1. GLOBAL HELP KEYS (AACScreenBase)
+1. SETTINGS, SERVERS AND HELP
 ------------------------------------------------------------
-
-These keys work on every screen unless a child screen overrides them.
-
-F1 — Element Help
-    Speaks help for the currently focused element.
-    Falls back to contextual help if no element‑specific help exists.
-
-Shift + F12 — Contextual Help (Full Screen)
-    Speaks the screen’s contextual help text.
-    Blind‑friendly and always available.
-
-F12 — Screen‑Level Help
-    Speaks the high‑level description of the screen’s purpose.
-
-Escape — Back
-    Returns to the previous screen.
-    Blocked during scanning or dwell.
-
-------------------------------------------------------------
-2. AAC SETTINGS CLUSTER (AAC‑IDIOMATIC)
-------------------------------------------------------------
-
-These keys provide instant access to AAC configuration screens, matching commercial AAC devices.
 
 F1 — AAC Settings
+    Always opens at the list of sections.
 F2 — Speech Settings
 F3 — App Settings
+F12 — Find Servers
+Shift + F12 — Help
+    Says what the current control does, and then what the screen can do.
+    In fatigue mode it says only one of them, and keeps it short.
 
-Note:
-On screens that override F1/F2/F3 (e.g., AACKeyboardScreen), these keys perform navigation instead of help. Help remains available via Shift+F12 and F12.
+These work on every screen. If a screen that has to be finished first is open, such as saving a recording, the new one is there when it closes.
+
+Without a keyboard, the Menu key opens the same places. Its "Help with this screen" also shows the help as text.
 
 ------------------------------------------------------------
-3. AAC COMMUNICATION CLUSTER (F4–F7)
+2. AAC COMMUNICATION CLUSTER (F4–F7)
 ------------------------------------------------------------
-
-These keys operate the AAC communication system itself.
 
 F4 — Keyboard
 F5 — Symbol Grid
 F6 — Speak Message
 F7 — Clear Message
 
-The symbol grid is hidden for now (project owner, 29 December 2026), so F5 does nothing in the AAC communication screens. See `symbolGridShown()` in `AACSetupConfig.h`.
+These work in a channel, on the message screen and on the AAC keyboard.
+
+While the AAC keyboard is writing in another box, such as a server address, F6 says what is in it and F7 clears it. A password is only said if "Say password keys" is on.
+
+The symbol grid is hidden for now (project owner, 29 December 2026), so F5 does not open it. See `symbolGridShown()` in `AACSetupConfig.h`.
+
+F5 has another job on three screens:
+
+- Connect: reconnects to the last server that let the person in.
+- Channel list: refreshes the list.
+- QR scanner: starts the camera again.
 
 ------------------------------------------------------------
-4. AAC VOICE / TRANSMISSION CLUSTER (F8–F11)
+3. AAC VOICE / TRANSMISSION CLUSTER (F8–F11)
 ------------------------------------------------------------
 
-These keys control voice transmission and audio output.
+F8 — Microphone on or off
+    Works in every transmit mode while in a channel, also while writing.
+    Outside a channel, the app says that the person is not in one.
 
-F8 — Toggle Transmit (microphone on or off, in every transmit mode while in a channel)
-F9 — Mute / Unmute Self
-F10 — Silence Output
-F11 — Clear Text Buffer
+Planned: F9 — Mute / Unmute Self
+Planned: F10 — Silence Output
+Planned: F11 — Clear Text Buffer
 
 ------------------------------------------------------------
-5. NAVIGATION KEYS (UNIVERSAL)
+4. SHIFT AND A FUNCTION KEY
 ------------------------------------------------------------
+
+In a channel, these say something and change nothing:
+
+Shift + F3 — Who is here
+Shift + F4 — Who is speaking
+Shift + F6 — How many messages have not been read
+Shift + F10 — Whether the microphone is on
+Shift + F11 — Which channel this is
+
+Shift + F9 opens Switch Account, in a channel and in the channel list.
+
+------------------------------------------------------------
+5. OTHER KEYS
+------------------------------------------------------------
+
+Tab / Shift + Tab
+    Next and previous control.
 
 Arrow Keys
-    Move focus between items.
+    Move within a grid or list. In a slider they change the value, and in a text box they move the cursor.
 
 Home / End
-    Jump to first or last item.
+    First and last item in a list, or first and last control on the screen.
+
+Control + Home / Control + End
+    First and last control on the screen, even from inside a list.
+
+Control + Tab / Control + Shift + Tab
+    The next and previous way of connecting, on the Connect screen.
+
+Enter / Space
+    Choose.
 
 Escape
-    Return to previous screen (unless scanning/dwell is active).
+    The same as Back. In a channel it only closes an open panel, because a channel is only left on purpose.
+
+`aac_focus_design.md` has all the details.
 
 ------------------------------------------------------------
-6. SCANNING & DWELL BEHAVIOUR
+6. SCANNING & DWELL
 ------------------------------------------------------------
 
-When scanning or dwell is active:
-    - F1, F12, Shift+F12, Escape are gated.
-    - Help keys do not trigger.
-    - Back navigation is blocked.
-    - Dwell activation is handled by AACKeyButton.
-    - Scanning highlight is handled by AACAccessibilityManager.
+Function keys, Escape and the arrow keys go on working while scanning or dwell is on, so nobody is trapped.
 
-This matches commercial AAC systems where scanning/dwell suppresses global hotkeys.
+A person's own switches come first. If a switch box types keys, the app learns which ones they are, and while scanning is on those keys are switches. F1 to F12 and Escape can never be learned as switches.
 
 ------------------------------------------------------------
 7. SUMMARY TABLE
 ------------------------------------------------------------
 
-Key        Action                     Context
+Key        Action                        Where
 ------------------------------------------------------------
-F1         Element Help / AAC Settings   Help (global) or navigation (keyboard)
-Shift+F12  Contextual Help               Always available
-F12        Screen‑Level Help             Always available
-F2         Speech Settings               AAC‑idiomatic
-F3         App Settings                  AAC‑idiomatic
-F4         Keyboard                      AAC communication
-F5         Symbol Grid                   AAC communication
-F6         Speak Message                 AAC communication
-F7         Clear Message                 AAC communication
-F8         Toggle Transmit               Voice/transmission
-F9         Mute / Unmute                 Voice/transmission
-F10        Silence Output                Voice/transmission
-F11        Clear Buffer                  Voice/transmission
-Escape     Back                          Navigation
-Home/End   First/Last Item               Navigation
-Arrows     Move Focus                    Navigation
+F1         AAC Settings                  Everywhere
+F2         Speech Settings               Everywhere
+F3         App Settings                  Everywhere
+F4         Keyboard                      Channel and messages
+F5         Symbol Grid (hidden)          Channel and messages
+F5         Reconnect                     Connect screen
+F5         Refresh                       Channel list
+F5         Start the camera again        QR scanner
+F6         Speak Message                 Channel and messages
+F7         Clear Message                 Channel and messages
+F8         Microphone on or off          In a channel
+F9         Mute / Unmute                 Planned
+F10        Silence Output                Planned
+F11        Clear Buffer                  Planned
+F12        Find Servers                  Everywhere
+Shift+F3   Who is here                   Channel
+Shift+F4   Who is speaking               Channel
+Shift+F6   Unread messages               Channel
+Shift+F9   Switch Account                Channel and channel list
+Shift+F10  Is the microphone on?         Channel
+Shift+F11  Which channel is this?        Channel
+Shift+F12  Help                          Everywhere
+Escape     Back                          Everywhere but the channel
 
 ------------------------------------------------------------
 8. NOTES FOR DEVELOPERS
 ------------------------------------------------------------
 
-- AACKeyboardScreen overrides F1–F11 for AAC‑idiomatic navigation.
-- AACScreenBase handles help keys unless overridden.
-- AACMainWindow routes F‑key actions to the correct screens.
-- Help registry defines screen‑level help strings.
-- Element help is provided via contextualHelpForElement(id).
+- `AACMainWindow::keyPressEvent` handles every key here. Put new shortcuts there, and not in a screen.
+- `AACScreenBase::keyPressEvent` and `InChannelScreen::keyPressEvent` still have older function keys. Key presses go to the main window, so those are never reached.
+- `InChannelScreen::speakStatus` has the words for the Shift keys.
+- Anything new on a function key also needs a control on the screen.
 
 ------------------------------------------------------------
-9. COMPLIANCE WITH COMMERCIAL AAC SYSTEMS
+9. COMPARISON WITH COMMERCIAL AAC SYSTEMS
 ------------------------------------------------------------
 
-This F‑key layout matches:
+The groups of keys were planned to follow the groups of functions in commercial AAC systems. This has not been checked against the systems themselves:
 
-- Proloquo’s “Speak / Clear / Keyboard / Grid” cluster
-- TD Snap’s “Speak / Clear / Page / Keyboard” cluster
-- Grid 3’s “Speak / Clear / Keyboard / Grid” cluster
-- PRC Accent’s “Menu / Voice / Settings” cluster
-- Jabbla Mind Express’s “Speak / Clear / Settings” cluster
-
-Your implementation is fully AAC‑idiomatic.
+- Proloquo: Speak, Clear, Keyboard, Grid
+- TD Snap: Speak, Clear, Page, Keyboard
+- Grid 3: Speak, Clear, Keyboard, Grid
+- PRC Accent: Menu, Voice, Settings
+- Jabbla Mind Express: Speak, Clear, Settings

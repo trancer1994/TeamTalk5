@@ -3,8 +3,8 @@
 **Nobody has built it for them yet.** These steps come from the documentation of Qt, zxing-cpp and
 TeamTalk. Expect errors the first time, and correct this file as they are fixed.
 
-`.github/workflows/aac-ipad.yml` does the same on GitHub's Macs when `feature/aac-profiles` is
-pushed, without signing the app. If it fails, the errors are on the page of that build.
+`.github/workflows/aac-ipad.yml` does the same on GitHub's Macs when changes to the app or
+the library are pushed to `feature/aac-profiles`, without signing the app. If it fails, the errors are on the page of that build.
 
 ## What it needs
 

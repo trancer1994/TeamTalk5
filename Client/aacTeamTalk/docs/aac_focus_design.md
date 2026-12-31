@@ -1,8 +1,8 @@
 # AAC Focus Design
 
-Status: `AACFocusManager` is in the app and Qt focus has been taken out (25 December 2026). It has not run in the app, which does not compile yet. The rest is still a plan.
+Status (31 December 2026): this is in the app, except where it says "planned" or "still to do". The app compiles on Windows. The last tests ran on 29 December 2026, and what was built since then has only been compiled, and measured on many display sizes. It has never been built for other systems.
 
-This design replaces section 4, "Focus Navigation", of `aac_navigation.md`, which says Qt's focus system handles navigation.
+`aac_navigation.md` describes how people move between screens, and `aac_fkeys.md` has the function keys.
 
 ## Where decisions come from
 
@@ -43,18 +43,16 @@ New input devices should only need to be connected to AAC focus. They should not
 
 ## 3. What exists now
 
-- `AACInputController` already has the actions: next, previous, up, down, activate, cancel, jump to group, and emergency.
-- Only the keyboard screen passes its layout to the controller.
-- The controller's layout is built from buttons. It leaves out sliders, drop-down lists and text boxes.
-- "Next" moves along a row and stops at its end. It never reaches the next row.
-- `AACKeyButton`, `AACSymbolButton` and `AACToggle` share one way of being pressed (25 December 2026).
-- Two `AACInputController` objects can be created: one in `AACFramework.cpp` and one in `AACKeyboardScreen.cpp`. Each has its own position.
+- `AACFocusManager` holds the one position, for every screen and every kind of input.
+- `AACInputController` has the actions: next, previous, up, down, activate, cancel, jump to group, and emergency. There is one, in `AACAccessibilityManager`, and it moves the position in `AACFocusManager`.
+- The keyboard screen also passes its layout to the controller, which scans it key by key. Every other control is reached with "next".
+- "Next" goes through every control on the screen, from row to row.
+- `AACKeyButton`, `AACSymbolButton` and `AACToggle` share one way of being pressed.
 - `AACTextField` draws its own text and turns off Qt's text input support. `AACFocusManager` hands it key presses and dictated text instead.
-- `AACFocusManager` was added on 25 December 2026. Before that, the app had no focus manager.
 
 ## 4. The parts
 
-### AACFocusManager (new)
+### AACFocusManager
 
 There is one for the whole app. It holds:
 
@@ -69,26 +67,26 @@ AAC focus is global. Qt focus was turned off for every screen in August 2026, an
 
 AAC focus is always on, for everyone. Scanning and dwell are not: they are only for people who turn them on, and when they are on, they move the same AAC focus.
 
-### Screen reader descriptions (new)
+### Screen reader descriptions
 
-Qt keeps its own descriptions of buttons and text boxes private, and they report Qt focus. We need our own for each kind of control:
+Qt keeps its own descriptions of buttons and text boxes private, and they report Qt focus. We need our own for each kind of control. `AACAccessibleControls` has them for:
 
-- buttons and symbol buttons
-- switches that turn on and off
-- sliders
-- drop-down lists
+- buttons and symbol buttons, also in lists of people, channels and messages
+- toggles, which turn on and off
 - text boxes
-- lists, such as people, channels and messages
+- the message log
+
+Still to do: sliders and drop-down lists use Qt's own descriptions, which look at Qt focus.
 
 Each one gives the control's name, type, state, and whether it has AAC focus. A control without one could be silent or give the wrong information, so no new kind of control is finished until it has one.
 
 This does not decide who speaks. See section 10.
 
-### AACInputController (existing)
+### AACInputController
 
-It keeps scanning, dwell, timing, profiles and motor plans. It asks `AACFocusManager` to move, instead of keeping a separate position of its own. Two positions could disagree. For the same reason, the whole app shares one controller.
+It has scanning, dwell, timing, profiles and motor plans. It asks `AACFocusManager` to move, instead of keeping a separate position of its own. Two positions could disagree. For the same reason, the whole app shares one controller.
 
-### Screens (existing)
+### Screens
 
 Each screen gives `AACFocusManager` its controls in order. It gives them again when they change, such as when a channel list is refreshed. `AACScreenBase` keeps blocking Qt's own Tab movement. It is the one base for every screen, and also handles dwell on a screen's controls, visual pulses, and telling the controller and layout which screen is open.
 
@@ -101,7 +99,7 @@ Every input becomes one of these:
 - **First** and **Last**: move to either end.
 - **Choose**: press the current control.
 - **Cancel**: stop scanning, close a panel, or go back.
-- **Emergency**: jump to the emergency item, as the controller does now.
+- **Emergency**: jump to the most urgent item of the AAC keyboard. An emergency stop is separate, and stops dwell, scanning and speech.
 
 ## 6. Keyboard
 
@@ -114,7 +112,9 @@ Every input becomes one of these:
 - **Enter** and **Space**: choose. In a text box, Space types a space. Enter in the message box sends, and Shift+Enter adds a line. In a box for notes, Enter adds a line. In a box with one line, Enter does what the screen is for, such as joining after a password.
 - **Escape**: cancel.
 
-Keys that AAC focus doesn't use are passed on, so the function keys, Windows shortcuts and screen reader commands keep working. F7 and F8 were a pretend switch in the test only. In the app they keep their own jobs.
+Keys that AAC focus doesn't use are passed on, so the function keys, Windows shortcuts and screen reader commands keep working.
+
+The keyboard also works while scanning or dwell is on, and so do Escape and the help key. Moving with it stops a dwell that is running, and gives scanning its whole time on the new control. Only keys that have been learned as switches do something else while scanning is on.
 
 ## 7. Controls
 
@@ -148,9 +148,9 @@ Languages (project owner, 31 December 2026): every language has its own alphabet
 
 On a button with no long press action, a long hold does the normal action, so people who press slowly are not shut out (25 December 2026).
 
-### Switches that turn on and off
+### Toggles
 
-A switch keeps the same name whether it is on or off, such as "Microphone" (project owner, 26 December 2026). AACFocus says the name and then "on" or "off". A switch that can be refused, or that can change by itself, only asks (`setAsksFirst`). It turns on once that has really happened.
+A toggle keeps the same name whether it is on or off, such as "Microphone" (project owner, 26 December 2026). AACFocus says the name and then "on" or "off". A toggle that can be refused, or that can change by itself, only asks (`setAsksFirst`). It turns on once that has really happened.
 
 `AACToggle` must give screen readers its own on or off state. If a setting needs confirming first, it must not be announced as on until the person has confirmed.
 
@@ -189,15 +189,17 @@ Every text box is an `AACTextField`. It never takes focus for itself. AAC focus 
 - tell screen readers its name, its text, the cursor position and each change
 - hide passwords on screen, and never pass them to a screen reader or speak them, unless the person asks to hear what they type (see "Hearing a password")
 
-Built and tested separately, but not yet run in the app or with NVDA. Every `QLineEdit` and `QTextEdit` has been replaced:
+Every `QLineEdit` and `QTextEdit` has been replaced:
+
+- `AACTextBar`: the message
 
 - `ConnectScreen`: server address, port, username, password, join code and TeamTalk link
 - `ChannelPasswordScreen`: password
-- `NicknameScreen`: nickname
+- `NicknameScreen`: nickname. This screen is not in the app yet.
 - `AppSettingsScreen`: nickname
 - `AACConversationRecorderViewer`: search
 - `AACSaveScreen`: the name of the recording
-- `AACSpeechSettingsScreen`: notes, with several lines
+- `AACSpeechSettingsScreen`: pronunciations, and notes with several lines
 
 How it works:
 
@@ -218,13 +220,13 @@ How it works:
 
 The symbol grid, the setup questions about it and its settings are hidden until the app can get pictures from a symbol library (project owner, 29 December 2026). All the code is kept, and changing `symbolGridShown()` in `AACSetupConfig.h` brings it back. The quick symbols on the AAC keyboard are ordinary emoji, so they stay.
 
-Messages are written with the AAC keyboard or symbol grid. It opens straight away when someone chooses to write a message, either to the channel or privately to one person. Joining a channel should not open it. The code opens it on joining at the moment, so that needs to change.
+Messages are written with the AAC keyboard or symbol grid. It opens straight away when someone chooses to write a message, either to the channel or privately to one person. With Enter or Space on a real keyboard, the message screen opens instead. Joining a channel opens neither.
 
-Why: opening it on joining dates from June 2026. By then the design already covered blind AAC users and people who use switches, eye gaze, dwell or a keyboard, but nobody had considered people who join to listen or to talk with their own voice. Opening it when someone chooses to write suits all of them, and blind AAC users still don't need to press F4 or F5 first.
+Why: opening it on joining dated from June 2026. By then the design already covered blind AAC users and people who use switches, eye gaze, dwell or a keyboard, but nobody had considered people who join to listen or to talk with their own voice. Opening it when someone chooses to write suits all of them, and blind AAC users still don't need to press F4 or F5 first.
 
-Names, passwords, server addresses and other settings are different. They use the person's normal keyboard, and the AAC keyboard does not open for them (project owner, 11 June 2026).
+Names, passwords, server addresses and other settings are different. They use the person's normal keyboard, and the AAC keyboard does not open for them (project owner, 11 June 2026). There is one exception: choosing such a box with a switch, dwell, or sip and puff opens it (project owner, 30 December 2026). See section 15.
 
-How it should work:
+How it works:
 
 1. On the channel screen, the person chooses the channel message box, or chooses to send a private message to someone.
 2. The AAC keyboard opens straight away, and the app says who the message is for.
@@ -244,19 +246,19 @@ The chosen person must stay attached to the message until it is sent. An unfinis
 - Pressing Space twice after a word puts in a full stop and a space. A third press adds an ordinary space (July 2026). It works the same from the Space button and a real keyboard.
 - Typing on a real keyboard should go into the same message. Choosing the message box or a person with Enter or Space on a real keyboard opens the message screen, with AAC focus in its text box. Switches, dwell, sip and puff, touch and the mouse open the AAC keyboard, and so does Enter while somebody is scanning. Some switch boxes type Tab and Enter, and the app cannot tell them from a real keyboard. "Always open the AAC keyboard" in AAC settings, off by default, opens it with Enter and Space too, and presets and Reset keep it. On the AAC keyboard screen, typed letters, editing keys and dictation go into the message, or into the box being written. Just after typing, Space types a space and Enter sends. After Tab or an arrow key, both press the key the person is on. Control+Left and Control+Right go through the message by word (project owner, 30 December 2026).
 - When the AAC keyboard is open, a phone or tablet's own keyboard should not open on top of it.
-- The letters are in the English QWERTY order. Other languages will need their own layouts.
-- When the keyboard opens, AAC focus goes to its first key, and the person is told that the keyboard is open.
+- English letters are in the QWERTY order. Other languages have their own, see "Languages" above.
+- The keyboard opens on its letters. If it needs more than one screenful, AAC focus goes to the first letter, or else to the first control. The person is told that the keyboard is open.
 
 ### The channel screen
 
-This is the first screen to plan in full. The order is:
+The order is:
 
 1. **People list.** Up and Down go from person to person, and End goes to the last person. Right or Tab reaches the volume buttons beside each person. Choosing a person opens the AAC keyboard for a private message to them.
 2. **Message box.** Says who the message is for. Choosing it opens the AAC keyboard, or the message screen with a real keyboard.
 3. **"Send to" button.** Another way to pick the channel or a person.
 4. **Message log.**
-5. **Microphone switch.** Turns the microphone on or off in every transmit mode, the same as F8, for people who don't use a keyboard (project owner, 25 and 26 December 2026).
-6. **Volume and history buttons, Recording switch, leave button.** Turning Recording on records everybody in the channel. Turning it off stops and opens the save screen, and closing that comes back to the channel. If a recording ends by itself, no screen opens, and it waits in the recorder. The Recorder button, which opens the recorder, is on the screen where messages are written (project owner, 26 December 2026).
+5. **Microphone toggle.** Turns the microphone on or off in every transmit mode, the same as F8, for people who don't use a keyboard (project owner, 25 and 26 December 2026).
+6. **Volume buttons, History, Recording toggle, Switch account, Share server, Menu, Leave.** In Ultra-Minimal Mode, More is just before Menu. Leave is always last. Turning Recording on records everybody in the channel. Turning it off stops and opens the save screen, and closing that comes back to the channel. If a recording ends by itself, no screen opens, and it waits in the recorder. The Recorder button, which opens the recorder, is on the screen where messages are written (project owner, 26 December 2026).
 
 The channel screen fits every display by moving a screenful at a time, like the settings and recorder screens. Up and Down keys appear only when something does not fit, and AAC focus brings its own control into view. Every key is at least 60 pixels high, and none is made smaller to fit. In a narrow row, keys go below each other. When everything fits, the message log gets the spare room (project owner, 26 December 2026).
 
@@ -333,7 +335,7 @@ AAC Settings opens as a list of sections, and each key opens its own settings: S
 
 Settings can be opened from anywhere with F1, F2 and F3. Back and Escape return to the screen they were opened from, such as the channel, and one settings screen opened from another returns to that one.
 
-The QR scanner's keys are 140 pixels high too. F5 on it scans. Back from it goes to the screen that opened it.
+The QR scanner's keys are 140 pixels high too. F5 on it starts the camera again. Back from it goes to the screen that opened it.
 
 `ConnectionHubScreen` is only for the first run, which lasts until a server has let the person in (project owner, 29 December 2026). After that the app starts on `AACServerDiscoveryScreen` instead. Back from there goes to the channel they are in, or else to the setup summary, as it does from the hub. The hub does not replace either of these. Choosing a list there opens it straight away on `AACServerDiscoveryScreen`, and Back returns to the hub. Reconnect, Connect manually and join code go straight to `ConnectScreen`, and Back from there returns to the hub too. Its keys are 140 pixels high, two beside each other where there is room.
 
@@ -358,7 +360,7 @@ It is one stop in the order. Up, Down, Home and End move through the messages. C
 
 - The scanning highlight is AAC focus, so there is only ever one position.
 - During automatic scanning, the app tells screen readers each time the highlight moves. This should let a screen reader or braille display follow it.
-- If the scan is too fast for the screen reader to finish, the scan needs a setting to wait, or to use a slower speed.
+- "Scanning speed" goes from 3 seconds on each control to less than half a second, for people whose screen reader needs longer.
 - While someone is only looking or hovering, focus moves when the dwell timer starts on a control, not on every control they pass.
 
 ## 10. Speech
@@ -366,7 +368,7 @@ It is one stop in the order. Up, Down, Home and End move through the messages. C
 Two voices must not talk over each other. There are three kinds of speech:
 
 - **The AAC user's own messages:** always spoken by the app.
-- **Control names, as focus moves:** spoken by the app, the screen reader or both. See decision 1.
+- **Control names, as focus moves:** spoken by the screen reader if one is running, and otherwise by the app.
 - **Status, such as "Muted":** spoken once, by whichever voice is used for controls.
 
 ### Saying a control's name
@@ -401,29 +403,29 @@ When no screen reader is running, the app says the `label` from a control's `AAC
 - Each letter is announced once.
 - Spaces, capitals and punctuation are named, such as "space", "cap B" and "full stop". A screen reader can stay silent when given only a full stop.
 - Deleting says what was deleted.
-- Passwords are never announced.
+- Passwords are never announced, unless "Say password keys" is on.
 - With a screen reader, every letter is announced and the app's own voice stays quiet.
 - Without one, "speak as you type" decides what the app says in the message box: Off, Letters, Words or Sentences (project owner, 26 December 2026). It is one setting, `AACAccessibilityManager::speakAsYouType()`, used by Speech Settings and the button on the message bar. The button turns it off, and back on to the last choice.
 - Typing never cuts off a message being spoken. Only the newest letter, word or sentence follows it.
 - Sending says the last word or sentence if it was not finished, together with "Sent to" and the name, so neither cuts off the other (project owner, 26 December 2026). This is `echoOnSend`.
 - NVDA has its own setting for speaking typed characters. If it is set to always, letters may be heard twice. This needs testing.
 
-## 11. Order of work
+## 11. What is done, and what is left
 
-Each stage is checked before the next one starts.
+Done:
 
-1. Done: build `AACFocusManager` and the button description with a small test program. The app and the test use the same files.
-2. Written and tested separately, but not yet run in the app: give `AACKeyButton`, `AACSymbolButton` and `AACToggle` the single "choose" path.
-3. Done, but not yet run in the app: put `AACFocusManager` in `AACAccessibilityManager`, so every screen can use it. Change the six places that call Qt's `setFocus` to use AAC focus. Turn off Qt focus in `AACComboBox`, `AACSlider` and the reconnect message on the connect screen, which still ask for it.
-4. Use it on one simple screen and test with NVDA.
-5. Written, but not yet run in the app: connect `AACInputController`, so scanning and dwell use the same position. The channel list, symbol grid and the app's own pop-ups and dialogs use AAC focus too. Still to do: `AACMessageHistoryViewer`, which still keeps its own place.
-6. Written and tested separately, but not yet run in the app: `AACTextField` is finished and has replaced every Qt text box. Still to do: test it with NVDA. Add sliders, drop-down lists and lists, each with its description.
-7. Build the channel screen in the order above, with the AAC keyboard opening from the message box. Fix private messages at the same time.
-8. Move the other screens over, a few at a time.
-9. Connect eye gaze and head tracking, which have code that nothing calls yet.
-10. Update `aac_navigation.md`, `aac_fkeys.md` and `aac_accessibility_architecture.md`.
+- `AACFocusManager` is on every screen, and nothing uses Qt focus.
+- Every button has the single "choose" path.
+- Scanning, dwell, switches, and sips and puffs use the same position. So do the channel list, the message history, the symbol grid, and the app's own pop-ups.
+- `AACTextField` has replaced every Qt text box. Every drop-down list is an `AACComboBox`, and every slider an `AACSlider`.
+- The channel screen has the order above, and writing starts from the message box or a person.
 
-The app doesn't compile yet. Stage 1 can be built separately, but stage 4 needs the app to build and run.
+Still to do:
+
+- Descriptions for sliders and drop-down lists, see section 4.
+- Test everything that was built after 29 December 2026, with NVDA too.
+- Getting movements straight from eye and head trackers. `handleEyeTrackingMove` and `handleHeadTrackingMove` are written, but nothing calls them. Trackers whose own software moves the pointer work with dwell.
+- Build the app for iPads, iPhones, Macs, Android and Linux. `aac_ipad_build.md` has the steps for iPads.
 
 ## 12. How we'll know it works
 
@@ -443,25 +445,17 @@ These groups need more than focus, so they need designs of their own:
 
 - deaf and hard of hearing AAC users, who need captions
 - people who use a communication partner to read out choices
-- voice control, joystick and gamepad users, once their input is connected
+- voice control
 
-## 14. Decisions for the project owner
+Joysticks and game controllers work as switches, on Windows only for now.
 
-### Decision 1: Who speaks control names when a screen reader is running?
+## 14. Three questions from the first plan
 
-Recommended: the screen reader does, and the app still speaks the AAC user's messages. A setting can change it to the app or both. With no screen reader, the app can speak them.
+What the app does now:
 
-This would change part of the August decision that the app announces things itself.
-
-### Decision 2: What happens at the last control?
-
-Recommended: Next goes back to the first control, with a short sound. A single-switch user could otherwise get stuck at the end.
-
-### Decision 3: Should the keyboard work while dwell or scanning is on?
-
-The documents say Escape, the help keys and arrow keys are blocked then.
-
-Recommended: let them work, and have any key press pause the scan or dwell timer. Someone may use a keyboard as well as dwell, and blocking Escape can trap them.
+- **Who speaks control names when a screen reader is running?** The screen reader does, and the app still speaks the AAC user's own messages. There is no setting for this.
+- **What happens at the last control?** Next goes back to the first control, with a short sound, so that somebody with one switch never gets stuck. Up and Down stop at each end of a list. Step scanning that repeats while a switch is held stops at the last control.
+- **Does the keyboard work while dwell or scanning is on?** Yes, see section 6. Blocking Escape could trap somebody.
 
 ## 15. Decided
 
@@ -469,6 +463,7 @@ Recommended: let them work, and have any key press pause the scan or dwell timer
 - A text with a count is written `count == 1 ? tr("%n server found", nullptr, count) : tr("%n servers found", nullptr, count)`. English is right without a translation file, and other languages can have as many forms as they need. Never use "(s)".
 - `AACTranslations::load()` runs in `main` before anything has words. It uses the chosen language (`aac/profile/languageCode`), or the first one of the computer that is built in, and otherwise English. Each `translations/aac_*.ts` is built into the app. There are none yet, and Language in App Settings stays hidden until there is one.
 - The Language list has each language in its own name and then in the app's words, because a voice may not be able to say its own name. A new language starts the next time the app opens, which Save says. If their voice does not speak it, Save says that too, except with a screen reader, which has a voice of its own. The language of the app, the keyboard and the voice are three separate choices.
+- Voices are listed with their language and country in the app's words (`AACTranslations::voiceLanguage`). Qt only has those names in English, so the ones that voices are likely to have are in `AACTranslations` to be translated, spelled exactly as Qt spells them. The others stay in English.
 - A notice too long for the title bar shows its few words instead.
 - `translations/drafts` has first drafts, starting with German. They are not built into the app, because a computer in that language would use them straight away. Every text in them is marked unfinished until a speaker who uses AAC or a screen reader has checked it.
 - `translations/pretend.py` makes two pretend languages for measuring, one about 40 percent longer and one that reads from right to left. They are only built in with `AAC_EXTRA_TRANSLATIONS`, never for people who use the app.
@@ -547,7 +542,7 @@ Recommended: let them work, and have any key press pause the scan or dwell timer
 - The type for a control's words is `AACElementMetadata`, not `AACMetadata`, and it includes `label` and `speechText` (project owner, 26 December 2026).
 - The server password is saved after a successful login, with the rest of the server details (project owner, 25 December 2026). Each username on a server is saved separately, so a guest login from a link does not replace the person's own. Recent servers then shows the username, or "no username", after the name of that server. Removing one leaves the others (project owner, 30 December 2026).
 - Enter on the AAC keyboard sends the message once and clears the box. A separate "New line" key adds a line break (project owner, 25 December 2026).
-- `AACKeyButton` handling its own press, instead of using Qt's `clicked`, waits until later (project owner, 25 December 2026).
+- `AACKeyButton` is a plain widget that handles its own press. It is not a Qt button, so use its `keyActivated` and never `clicked` (project owner, 26 December 2026).
 - All code is AAC-native and AAC-idiomatic, and every Qt text box becomes an `AACTextField` (project owner, 25 December 2026).
 - Enter presses buttons, long presses work, and Backspace deletes once (project owner, 25 December 2026).
 - The channel list, symbol grid, scanning, dwell and the app's own pop-ups all use AAC focus instead of keeping their own position. In the channel list, End goes to the last channel, not Refresh (project owner, 25 December 2026).
