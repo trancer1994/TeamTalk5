@@ -50,6 +50,7 @@ enum class SpeechPriority {
     System,     // connect, reconnect, join/leave
     Confirm,    // says that something the person chose is happening
     User,       // user text, predictions
+    Message,    // somebody else's message, read out whole
     Navigation, // moving around, and help. Never talks over a message or connection news
     Preview,    // what an item would say, before it is chosen
     Ambient     // hints, onboarding
@@ -58,6 +59,7 @@ enum class SpeechPriority {
 struct SpeechItem {
     QString text;
     SpeechPriority priority;
+    QString withoutWords = {}; // for a private message: only who wrote it
 };
 class QWidget;
 class QLayout;
@@ -719,7 +721,17 @@ bool shouldSpeakScanning() const;
     // Something that happened, such as somebody joining. None is left out.
     // Those that matter in the background are said there too, see Notices.
     void speakEvent(const QString& text, bool important = false);
-    // For AACBackgroundSound. Important leaves out everything but problems and important events,
+    // A message from somebody else. They are read one after the other, and only the person's own
+    // words, or something they ask to hear, take the place of one. withoutWords is for a private
+    // message, see hidePrivateMessages.
+    void speakMessage(const QString& text, const QString& withoutWords = QString());
+    // The microphone goes on, so the channel would hear them too. Only says who wrote.
+    void hidePrivateMessages();
+    // Also those that are waiting. stop() goes on with the next one.
+    void stopMessages();
+    // Something the person asks to hear, such as an earlier message
+    void speakAsked(const QString& text);
+    // For AACBackgroundSound. Important leaves out everything but messages, problems and important events,
     // and Wait also keeps those until later. The person's own words are always said.
     enum class Notices { All, Important, Wait };
     void setNotices(Notices notices);
@@ -809,6 +821,7 @@ private:
     void speakWaiting();
     void speakWaitingNews();
     bool sayingMessage() const; // or a notice
+    bool readingMessage() const; // from somebody else
     void speakScanning(const QString& label, double faster, double volume);
     void sayScanning(const QString& label);
     void speakTyped(const QString& text, bool isLetter = false);
@@ -848,6 +861,9 @@ SpeechPriority m_currentPriority = SpeechPriority::Ambient;
     bool m_catchingUp = false; // saying what happened during the person's own words
     bool m_sayingOwn = false;
     bool m_ownWords = false; // the last thing said was the person's own
+    bool m_sayingTheirs = false;
+    bool m_theirWords = false; // the last thing said was somebody else's message
+    bool m_theirsPrivate = false;
 QByteArray synthesizeToPcm(const QString& text, int& sampleRate, int& channels);
 };
 

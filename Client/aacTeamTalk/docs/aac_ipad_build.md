@@ -85,8 +85,8 @@ the app. The one it has without this, `com.example.teamtalk.aac`, is only for tr
   it on again, and the app tells them.
 - Other apps can be heard at the same time. The TeamTalk library, Qt and the voice share one sound
   session, and each may change it, so the app puts it back when that happens.
-- In the background only problems are spoken, and that a message has come if "Speak incoming messages"
-  is on.
+- In the background only problems are spoken, and messages if "Speak incoming messages" is on. The same
+  rules count as in the app, so private ones are not read out while the microphone is on.
 - If the connection is lost there, the app asks the system for time to reconnect, usually about half a
   minute. If that is not enough, it reconnects when they come back. "Reconnect automatically" has to be
   on for both.

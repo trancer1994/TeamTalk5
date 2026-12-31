@@ -3328,6 +3328,9 @@ void AACMainWindow::onConnectionStateChanged(BackendAdapter::ConnectionState st)
 }
 void AACMainWindow::onTransmitStateChanged(bool enabled)
 {
+    if (enabled && m_aac && m_aac->speechEngine())
+        m_aac->speechEngine()->hidePrivateMessages();
+
     if (!m_aac || !m_aac->recorder())
         return;
 

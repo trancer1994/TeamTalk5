@@ -44,6 +44,13 @@ AACMenuScreen::AACMenuScreen(bool canFindServers, AACAccessibilityManager* aac, 
     if (m_canFindServers)
         addPlace(tr("Find servers"), tr("Finds another server to connect to."), Place::FindServers);
 
+    connect(addKey(tr("Stop speaking"), tr("Stops what is being said, and the messages that wait to be read out.")),
+            &AACKeyButton::keyActivated, this, [this]() {
+        if (m_aac->speechEngine())
+            m_aac->speechEngine()->stopMessages();
+        close(); // back to what they were doing
+    });
+
     // Back is last on every screen
     connect(addKey(tr("Back"), QString()), &AACKeyButton::keyActivated, this, &QWidget::close);
     putBeside(1);
@@ -122,6 +129,7 @@ QString AACMenuScreen::contextualHelp() const
     return tr("Menu. Choose Help with this screen to hear and read about the screen you came from. "
               "Choose AAC settings, Speech settings or App settings to change how the app works.") + QLatin1Char(' ')
         + (m_canFindServers ? tr("Choose Find servers to look for another server.") + QLatin1Char(' ') : QString())
+        + tr("Choose Stop speaking to stop a message being read out, and those that are waiting.") + QLatin1Char(' ')
         + tr("Choose Back, or press Escape, to go back.");
 }
 

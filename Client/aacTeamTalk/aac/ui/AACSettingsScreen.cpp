@@ -927,6 +927,8 @@ if (m_aac->registry()) {
 
 m_autoReconnect = makeToggle(tr("Reconnect automatically"));
 m_speakIncoming = makeToggle(tr("Speak incoming messages"));
+m_speakIncoming->setAccessibleDescription(tr("Reads out who wrote, and the whole message. While your microphone is on, "
+                                             "it only says who wrote you a private message."));
 m_speakIntoChannel = makeToggle(tr("Speak into the channel too"));
 m_speakIntoChannel->setAccessibleDescription(tr("When you press Speak, everybody in the channel hears your message. "
                                                 "Private messages are only spoken on this device."));

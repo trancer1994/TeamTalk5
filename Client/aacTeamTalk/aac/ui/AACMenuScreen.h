@@ -6,8 +6,8 @@ class AACKeyButton;
 class AACPagedArea;
 class QVBoxLayout;
 
-// Help, the settings and finding servers, for people who have no function keys. The Menu key on
-// the main screens opens it.
+// Help, the settings, finding servers and stopping the voice, for people who have no function
+// keys. The Menu key on the main screens opens it.
 class AACMenuScreen : public AACScreenBase
 {
     Q_OBJECT

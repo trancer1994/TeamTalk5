@@ -3890,6 +3890,14 @@ The accent on ç</extracomment>
             <translation type="unfinished">Sucht einen anderen Server zum Verbinden.</translation>
         </message>
         <message>
+            <source>Stop speaking</source>
+            <translation type="unfinished">Sprechen stoppen</translation>
+        </message>
+        <message>
+            <source>Stops what is being said, and the messages that wait to be read out.</source>
+            <translation type="unfinished">Stoppt, was gerade gesprochen wird, und die Nachrichten, die noch vorgelesen werden sollen.</translation>
+        </message>
+        <message>
             <source>Back</source>
             <translation type="unfinished">Zurück</translation>
         </message>
@@ -3904,6 +3912,10 @@ The accent on ç</extracomment>
         <message>
             <source>Choose Find servers to look for another server.</source>
             <translation type="unfinished">Wählen Sie Server suchen, um einen anderen Server zu finden.</translation>
+        </message>
+        <message>
+            <source>Choose Stop speaking to stop a message being read out, and those that are waiting.</source>
+            <translation type="unfinished">Wählen Sie Sprechen stoppen, um eine Nachricht zu stoppen, die vorgelesen wird, und auch die, die noch warten.</translation>
         </message>
         <message>
             <source>Choose Back, or press Escape, to go back.</source>
@@ -5163,6 +5175,10 @@ Drücken Sie Escape, um zurückzugehen.</translation>
         <message>
             <source>Speak incoming messages</source>
             <translation type="unfinished">Eingehende Nachrichten sprechen</translation>
+        </message>
+        <message>
+            <source>Reads out who wrote, and the whole message. While your microphone is on, it only says who wrote you a private message.</source>
+            <translation type="unfinished">Liest vor, wer geschrieben hat, und die ganze Nachricht. Solange Ihr Mikrofon an ist, wird bei privaten Nachrichten nur gesagt, wer geschrieben hat.</translation>
         </message>
         <message>
             <source>Speak into the channel too</source>
@@ -8545,8 +8561,13 @@ Drücken Sie Escape, um zurückzugehen.</translation>
             <translation type="unfinished">Verlauf geschlossen</translation>
         </message>
         <message>
-            <source>Channel. Choose a person to write them a private message. Choose the message box to write to the channel. If you choose with Enter on a real keyboard, you can type straight away. %1 Press F6 to speak your message. Press F7 to clear your message. Press F8, or choose Microphone, to turn your microphone on or off. Press Shift+F3 to speak who is here. Press Shift+F4 to speak active speakers. Press Shift+F6 to speak unread message count. Press Shift+F10 to speak transmit status. Press Shift+F11 to speak the channel name. Turn Recording on to record the conversation. Turn it off to stop and save it. Choose History to read earlier messages. Press Shift+F9, or choose Switch account, to use another of your logins on this server. Choose Share server to copy a link to it for somebody else. Choose Menu for help and settings. Choose Leave to leave the channel.</source>
-            <translation type="unfinished">Kanal. Wählen Sie eine Person, um ihr eine private Nachricht zu schreiben. Wählen Sie das Nachrichtenfeld, um an den Kanal zu schreiben. Wenn Sie mit Eingabe auf einer echten Tastatur wählen, können Sie gleich tippen. %1 Drücken Sie F6, um Ihre Nachricht zu sprechen. Drücken Sie F7, um Ihre Nachricht zu löschen. Drücken Sie F8 oder wählen Sie Mikrofon, um Ihr Mikrofon ein- oder auszuschalten. Drücken Sie Umschalt+F3, um zu hören, wer hier ist. Drücken Sie Umschalt+F4, um zu hören, wer spricht. Drücken Sie Umschalt+F6 für die Anzahl der ungelesenen Nachrichten. Drücken Sie Umschalt+F10 für den Zustand der Übertragung. Drücken Sie Umschalt+F11 für den Namen des Kanals. Schalten Sie Aufnahme ein, um das Gespräch aufzunehmen. Schalten Sie sie aus, um sie zu beenden und zu speichern. Wählen Sie Verlauf, um frühere Nachrichten zu lesen. Drücken Sie Umschalt+F9 oder wählen Sie Konto wechseln, um eine andere Ihrer Anmeldungen auf diesem Server zu verwenden. Wählen Sie Server teilen, um einen Link zu ihm für jemand anderes zu kopieren. Wählen Sie Menü für Hilfe und Einstellungen. Wählen Sie Verlassen, um den Kanal zu verlassen.</translation>
+            <source>Channel. Choose a person to write them a private message. Choose the message box to write to the channel. If you choose with Enter on a real keyboard, you can type straight away. %1 Press F6 to speak your message. Press F7 to clear your message. Press F8, or choose Microphone, to turn your microphone on or off. Press Shift+F3 to speak who is here. Press Shift+F4 to speak active speakers. Press Shift+F6 to speak unread message count. Press Shift+F10 to speak transmit status. Press Shift+F11 to speak the channel name. Turn Recording on to record the conversation. Turn it off to stop and save it. Choose History to read earlier messages. Press Shift+F9, or choose Switch account, to use another of your logins on this server. Choose Share server to copy a link to it for somebody else. Choose Menu for help and settings, or to stop a message being read out. Choose Leave to leave the channel.</source>
+            <translation type="unfinished">Kanal. Wählen Sie eine Person, um ihr eine private Nachricht zu schreiben. Wählen Sie das Nachrichtenfeld, um an den Kanal zu schreiben. Wenn Sie mit Eingabe auf einer echten Tastatur wählen, können Sie gleich tippen. %1 Drücken Sie F6, um Ihre Nachricht zu sprechen. Drücken Sie F7, um Ihre Nachricht zu löschen. Drücken Sie F8 oder wählen Sie Mikrofon, um Ihr Mikrofon ein- oder auszuschalten. Drücken Sie Umschalt+F3, um zu hören, wer hier ist. Drücken Sie Umschalt+F4, um zu hören, wer spricht. Drücken Sie Umschalt+F6 für die Anzahl der ungelesenen Nachrichten. Drücken Sie Umschalt+F10 für den Zustand der Übertragung. Drücken Sie Umschalt+F11 für den Namen des Kanals. Schalten Sie Aufnahme ein, um das Gespräch aufzunehmen. Schalten Sie sie aus, um sie zu beenden und zu speichern. Wählen Sie Verlauf, um frühere Nachrichten zu lesen. Drücken Sie Umschalt+F9 oder wählen Sie Konto wechseln, um eine andere Ihrer Anmeldungen auf diesem Server zu verwenden. Wählen Sie Server teilen, um einen Link zu ihm für jemand anderes zu kopieren. Wählen Sie Menü für Hilfe und Einstellungen oder um eine Nachricht zu stoppen, die vorgelesen wird. Wählen Sie Verlassen, um den Kanal zu verlassen.</translation>
+        </message>
+        <message>
+            <source>Private message from %1: %2</source>
+            <extracomment>%1 is who wrote it, %2 is the message</extracomment>
+            <translation type="unfinished">Private Nachricht von %1: %2</translation>
         </message>
         <message>
             <source>Press F4 to write with the keyboard, or F5 with symbols.</source>
@@ -8648,12 +8669,13 @@ Drücken Sie Escape, um zurückzugehen.</translation>
             <translation type="unfinished">%1. %2</translation>
         </message>
         <message>
-            <source>Private message from %1</source>
-            <translation type="unfinished">Private Nachricht von %1</translation>
+            <source>Message from %1: %2</source>
+            <extracomment>%1 is who wrote it, %2 is the message</extracomment>
+            <translation type="unfinished">Nachricht von %1: %2</translation>
         </message>
         <message>
-            <source>Message from %1</source>
-            <translation type="unfinished">Nachricht von %1</translation>
+            <source>Private message from %1</source>
+            <translation type="unfinished">Private Nachricht von %1</translation>
         </message>
         <message>
             <source>🔒 Private message from %1</source>

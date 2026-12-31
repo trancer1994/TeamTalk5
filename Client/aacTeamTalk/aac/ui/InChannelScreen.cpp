@@ -316,7 +316,7 @@ if (e->key() == Qt::Key_F2) {
         if (m_messageLog && m_messageLog->count() > 0 &&
             m_aac && m_aac->speechEngine() && m_aac->saysNotices()) {
             auto* item = m_messageLog->item(m_messageLog->count() - 1);
-            m_aac->speechEngine()->speakNotification(item->data(Qt::AccessibleTextRole).toString());
+            m_aac->speechEngine()->speakAsked(item->data(Qt::AccessibleTextRole).toString());
         }
         return;
     }
@@ -385,7 +385,7 @@ QString InChannelScreen::contextualHelp() const
         "Choose History to read earlier messages. "
         "Press Shift+F9, or choose Switch account, to use another of your logins on this server. "
         "Choose Share server to copy a link to it for somebody else. "
-        "Choose Menu for help and settings. "
+        "Choose Menu for help and settings, or to stop a message being read out. "
         "Choose Leave to leave the channel."
     ).arg(symbolGridShown() ? tr("Press F4 to write with the keyboard, or F5 with symbols.")
                             : tr("Press F4 to write with the keyboard."));
@@ -642,11 +642,19 @@ void InChannelScreen::onAACMessageReceived(const AACMessage& msg)
         }
 
         // Speech announcement
-        if (m_aac->speechEngine() && m_aac->saysNotices()) {
-            m_aac->speechEngine()->speakEvent(
-                msg.isPrivate ? tr("Private message from %1").arg(msg.fromUsername)
-                              : tr("Message from %1").arg(msg.fromUsername),
-                m_aac->modes().speakIncomingMessages); // in the background too
+        if (m_aac->speechEngine() && m_aac->saysNotices() && m_aac->modes().speakIncomingMessages) {
+            if (!msg.isPrivate) {
+                //: %1 is who wrote it, %2 is the message
+                m_aac->speechEngine()->speakMessage(tr("Message from %1: %2").arg(msg.fromUsername, msg.text));
+            } else {
+                // Everybody in the channel could hear it through the microphone
+                const QString who = tr("Private message from %1").arg(msg.fromUsername);
+                if (m_backend->transmitEnabled())
+                    m_aac->speechEngine()->speakMessage(who);
+                else
+                    //: %1 is who wrote it, %2 is the message
+                    m_aac->speechEngine()->speakMessage(tr("Private message from %1: %2").arg(msg.fromUsername, msg.text), who);
+            }
         }
 
         // Visual indicator

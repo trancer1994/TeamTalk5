@@ -29,7 +29,7 @@ private:
     static constexpr int LastMessages = 20;
 
     void goTo(int row);
-    void showCurrent();
+    void showCurrent(bool changeName = true);
     void say(const QString& text);
 
     AACAccessibilityManager* m_aac = nullptr;

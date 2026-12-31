@@ -282,7 +282,7 @@ QWidget* AACMessageHistoryViewer::newestMessage() const
 void AACMessageHistoryViewer::tell(const QString& text)
 {
     if (m_aac->speechEngine() && (!m_aac->modes().fatigueMode || QAccessible::isActive()))
-        m_aac->speechEngine()->speakNotification(text);
+        m_aac->speechEngine()->speakAsked(text);
 }
 
 QList<QWidget*> AACMessageHistoryViewer::interactiveWidgets() const
