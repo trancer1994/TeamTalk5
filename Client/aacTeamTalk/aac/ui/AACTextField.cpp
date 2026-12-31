@@ -115,7 +115,8 @@ QString AACTextField::passwordToSay() const
 
 QString AACTextField::lengthInWords() const
 {
-    return m_text.size() == 1 ? tr("1 character") : tr("%1 characters").arg(m_text.size());
+    const int count = int(m_text.size());
+    return count == 1 ? tr("%n character", nullptr, count) : tr("%n characters", nullptr, count);
 }
 
 void AACTextField::sayPassword(const QString& text)
@@ -284,7 +285,7 @@ bool AACTextField::writesFromRight() const
                 return false;
         }
     }
-    return AACKeyboardLanguages::letters().fromRight
+    return (AACKeyboardLanguages::letters().fromRight || QGuiApplication::isRightToLeft())
         && !(inputMethodHints() & (Qt::ImhUrlCharactersOnly | Qt::ImhDigitsOnly));
 }
 

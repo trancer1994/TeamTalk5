@@ -136,27 +136,47 @@ static QString helpForSymbol(const QString& item)
     return AACKeyboardScreen::tr("Symbol: %1").arg(means.isEmpty() ? item : means);
 }
 
-// The keys of the grid page that change the message instead of adding to it
-static QString helpForEditingKey(const QString& item)
-{
-    if (item == AACKeyboardScreen::tr("Left"))
-        return AACKeyboardScreen::tr("Moves the cursor one character left");
-    if (item == AACKeyboardScreen::tr("Right"))
-        return AACKeyboardScreen::tr("Moves the cursor one character right");
-    if (item == AACKeyboardScreen::tr("Word Left"))
-        return AACKeyboardScreen::tr("Moves the cursor one word left");
-    if (item == AACKeyboardScreen::tr("Word Right"))
-        return AACKeyboardScreen::tr("Moves the cursor one word right");
-    if (item == AACKeyboardScreen::tr("Clear"))
-        return AACKeyboardScreen::tr("Deletes everything you have written");
-    if (item == AACKeyboardScreen::tr("Delete word"))
-        return AACKeyboardScreen::tr("Deletes the last word");
-    if (item == AACKeyboardScreen::tr("Clear sentence"))
-        return AACKeyboardScreen::tr("Deletes the sentence at the cursor");
-    if (item == AACKeyboardScreen::tr("Undo"))
-        return AACKeyboardScreen::tr("Puts back what you changed last, such as a message you cleared");
-    return QString();
-}
+// The keys of the grid page that change the message instead of adding to it. They are known by
+// their names here, never by their words, because two could be the same word in another language.
+struct EditingKey {
+    const char* name; // the key's objectName
+    const char* words;
+    const char* help;
+    void (AACKeyboardScreen::*press)();
+    enum { Moves, Deletes, PutsBack } kind;
+};
+
+static const EditingKey EDITING_KEYS[] = {
+    //: A key that moves the cursor
+    {"leftButton", QT_TRANSLATE_NOOP("AACKeyboardScreen", "Left"),
+     QT_TRANSLATE_NOOP("AACKeyboardScreen", "Moves the cursor one character left"),
+     &AACKeyboardScreen::moveCursorLeft, EditingKey::Moves},
+    //: A key that moves the cursor
+    {"rightButton", QT_TRANSLATE_NOOP("AACKeyboardScreen", "Right"),
+     QT_TRANSLATE_NOOP("AACKeyboardScreen", "Moves the cursor one character right"),
+     &AACKeyboardScreen::moveCursorRight, EditingKey::Moves},
+    //: A key that moves the cursor one word
+    {"wordLeftButton", QT_TRANSLATE_NOOP("AACKeyboardScreen", "Word Left"),
+     QT_TRANSLATE_NOOP("AACKeyboardScreen", "Moves the cursor one word left"),
+     &AACKeyboardScreen::moveCursorWordLeftRequested, EditingKey::Moves},
+    //: A key that moves the cursor one word
+    {"wordRightButton", QT_TRANSLATE_NOOP("AACKeyboardScreen", "Word Right"),
+     QT_TRANSLATE_NOOP("AACKeyboardScreen", "Moves the cursor one word right"),
+     &AACKeyboardScreen::moveCursorWordRightRequested, EditingKey::Moves},
+    //: A key that deletes the whole message
+    {"clearButton", QT_TRANSLATE_NOOP("AACKeyboardScreen", "Clear"),
+     QT_TRANSLATE_NOOP("AACKeyboardScreen", "Deletes everything you have written"),
+     &AACKeyboardScreen::clearRequested, EditingKey::Deletes},
+    {"undoButton", QT_TRANSLATE_NOOP("AACKeyboardScreen", "Undo"),
+     QT_TRANSLATE_NOOP("AACKeyboardScreen", "Puts back what you changed last, such as a message you cleared"),
+     &AACKeyboardScreen::undoRequested, EditingKey::PutsBack},
+    {"deleteWordButton", QT_TRANSLATE_NOOP("AACKeyboardScreen", "Delete word"),
+     QT_TRANSLATE_NOOP("AACKeyboardScreen", "Deletes the last word"),
+     &AACKeyboardScreen::deleteWordRequested, EditingKey::Deletes},
+    {"clearSentenceButton", QT_TRANSLATE_NOOP("AACKeyboardScreen", "Clear sentence"),
+     QT_TRANSLATE_NOOP("AACKeyboardScreen", "Deletes the sentence at the cursor"),
+     &AACKeyboardScreen::clearSentenceRequested, EditingKey::Deletes},
+};
 
 // =====================================================
 //  Popup builder using AACKeyButton (with base char)
@@ -376,6 +396,9 @@ AACKeyboardScreen::AACKeyboardScreen(AACAccessibilityManager* accessibility,
     : QWidget(parent)
     , m_accessibility(accessibility)
 {
+    // Keyboards are the same way round in every language, also Arabic, Persian and Hebrew ones
+    setLayoutDirection(Qt::LeftToRight);
+
     m_inputController = m_accessibility->inputController(); // shared by the whole app
 
     m_highContrast = m_accessibility->highContrastEnabled();
@@ -401,9 +424,9 @@ AACKeyboardScreen::AACKeyboardScreen(AACAccessibilityManager* accessibility,
 
 connect(m_inputController, &AACInputController::activationRequested,
         this, [this](AACKeyButton* btn) {
-            const QString text = btn->text();
-            if (handleEditingButton(text))
+            if (handleEditingButton(btn))
                 return;
+            const QString text = btn->text();
             handleKeyButtonActivated(text);
             // After the symbol is in the message, because moving the cursor ends the last meaning
             const QString tag = semanticTagForSymbol(text);
@@ -487,15 +510,7 @@ void AACKeyboardScreen::populateGridItems()
     // Conversation
     m_gridItems << "👋" << "🙏" << "🙇" << "🤝";
 
-    // Editing / navigation (semantic actions)
-    m_gridItems << tr("Left")
-                << tr("Right")
-<< tr("Word Left") 
-<< tr("Word Right")
-                << tr("Clear")
-                << tr("Undo")
-                << tr("Delete word")
-                << tr("Clear sentence");
+    // The editing keys come after these, see EDITING_KEYS
 }
 // =====================================================
 //  UI construction
@@ -1246,6 +1261,10 @@ void AACKeyboardScreen::arrangeRows()
     predictions->setVisible(plan.predictions); // now, so the letters move only once
     placeLines(m_curatedStripLayout, plan.symbols, plan.gap, nullptr);
     placeLines(m_controlRowLayout, plan.control, plan.gap, m_spaceButton);
+    for (const Line& line : plan.control) {
+        for (QWidget* key : line) // or the others would take room that Space needs for its word
+            key->setMinimumWidth(widthNeeded(static_cast<AACKeyButton*>(key), true));
+    }
     for (QVBoxLayout* part : {m_topRowLayout, m_curatedStripLayout, m_controlRowLayout})
         part->setSpacing(gap);
     m_topRowLayout->setContentsMargins(plan.margin, gap, plan.margin, gap);
@@ -1428,35 +1447,34 @@ void AACKeyboardScreen::buildGridLayout()
     int col = 0;
     const int columns = 4;
 
-    for (const QString& item : m_gridItems) {
-        auto* btn = new AACKeyButton(item, m_accessibility, this);
-btn->setObjectName("item_" + item);
-        const bool moves = item == tr("Left") || item == tr("Right") || item == tr("Word Left") || item == tr("Word Right");
-        btn->setPressEarcon(moves ? AACEvent::MoveCursor : AACEvent::Action);
-
-    if (item == tr("Clear") || item == tr("Delete word") || item == tr("Clear sentence")) {
-        btn->setDeepWell(true);
-    }
-        const QString tag = semanticTagForSymbol(item);
-
-connect(btn, &AACKeyButton::keyActivated,
-    this, [this, btn]() {
-        m_inputController->handleActivation(btn);
-    });
-// ⭐ AAC metadata
-AAC::setSemanticTag(btn, tag);
-const QString editing = helpForEditingKey(item);
-if (editing.isEmpty())
-    AACElementRegistry::setWrites(btn);
-AAC::setElementHelp(btn, editing.isEmpty() ? helpForSymbol(item) : editing);
-AAC::setRole(btn, editing.isEmpty() ? "gridSymbol" : "control");
-
+    auto place = [&](AACKeyButton* btn, const QString& help, const QString& role) {
+        connect(btn, &AACKeyButton::keyActivated,
+                this, [this, btn]() { m_inputController->handleActivation(btn); });
+        AAC::setElementHelp(btn, help);
+        AAC::setRole(btn, role);
         m_keyboardGrid->addWidget(btn, row, col);
-
         if (++col >= columns) {
             col = 0;
             ++row;
         }
+    };
+
+    for (const QString& item : std::as_const(m_gridItems)) {
+        auto* btn = new AACKeyButton(item, m_accessibility, this);
+        btn->setObjectName("item_" + item);
+        btn->setPressEarcon(AACEvent::Action);
+        AAC::setSemanticTag(btn, semanticTagForSymbol(item));
+        AACElementRegistry::setWrites(btn);
+        place(btn, helpForSymbol(item), "gridSymbol");
+    }
+
+    for (const EditingKey& key : EDITING_KEYS) {
+        auto* btn = new AACKeyButton(tr(key.words), m_accessibility, this);
+        btn->setObjectName(QLatin1String(key.name));
+        btn->setPressEarcon(key.kind == EditingKey::Moves ? AACEvent::MoveCursor : AACEvent::Action);
+        if (key.kind == EditingKey::Deletes)
+            btn->setDeepWell(true);
+        place(btn, tr(key.help), "control");
     }
 }
 
@@ -1561,27 +1579,15 @@ void AACKeyboardScreen::predictionChosen(const QString& word)
 // =====================================================
 
 // The editing buttons on the grid page. They change the message, so their names are not typed.
-bool AACKeyboardScreen::handleEditingButton(const QString& text)
+bool AACKeyboardScreen::handleEditingButton(const AACKeyButton* btn)
 {
-    if (text == tr("Left"))
-        emit moveCursorLeft();
-    else if (text == tr("Right"))
-        emit moveCursorRight();
-    else if (text == tr("Word Left"))
-        emit moveCursorWordLeftRequested();
-    else if (text == tr("Word Right"))
-        emit moveCursorWordRightRequested();
-    else if (text == tr("Clear"))
-        emit clearRequested();
-    else if (text == tr("Delete word"))
-        emit deleteWordRequested();
-    else if (text == tr("Clear sentence"))
-        emit clearSentenceRequested();
-    else if (text == tr("Undo"))
-        emit undoRequested();
-    else
-        return false;
-    return true;
+    for (const EditingKey& key : EDITING_KEYS) {
+        if (btn->objectName() == QLatin1String(key.name)) {
+            emit (this->*key.press)();
+            return true;
+        }
+    }
+    return false;
 }
 
 void AACKeyboardScreen::handleKeyButtonActivated(const QString& text)

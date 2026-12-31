@@ -161,7 +161,9 @@ AACFocusManager::Rows AACFocusManager::rowsFor(const QList<QWidget*>& controls)
         if (!control)
             continue;
         const QRect place(control->mapToGlobal(QPoint()), control->size());
-        const bool beside = !rows.isEmpty() && place.left() >= last.right()
+        // The next one is on the left in languages read from right to left
+        const bool after = control->isRightToLeft() ? place.right() <= last.left() : place.left() >= last.right();
+        const bool beside = !rows.isEmpty() && after
             && place.center().y() >= last.top() && place.center().y() <= last.bottom();
         const QWidget* row = rowAround(control);
         const QWidget* lastRow = rows.isEmpty() ? nullptr : rowAround(rows.last().last());
@@ -638,6 +640,7 @@ void AACFocusManager::moveRow(int step, const QWidget* inside)
     }
 }
 
+// Left always goes to the control on the left, whichever way the language is read
 void AACFocusManager::moveColumn(int step)
 {
     refresh();
@@ -646,6 +649,8 @@ void AACFocusManager::moveColumn(int step)
     if (!layer || !position(*layer, row, column))
         return;
     const auto& controls = layer->rows.at(row);
+    if (controls.at(column)->isRightToLeft())
+        step = -step;
     for (column += step; column >= 0 && column < controls.size(); column += step) {
         if (usable(*layer, controls.at(column))) {
             moveTo(controls.at(column));

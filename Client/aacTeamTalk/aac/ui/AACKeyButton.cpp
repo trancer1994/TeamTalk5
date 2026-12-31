@@ -421,7 +421,19 @@ void AACKeyButton::paintWords(QPainter& p, const QStyleOptionButton& look)
 {
     QStyleOptionButton words = look;
     words.rect = style()->subElementRect(QStyle::SE_PushButtonContents, &look, this);
+
+    // A word that is still too wide on a line of its own is drawn a little smaller, never cut off
+    const int needed = fontMetrics().size(Qt::TextShowMnemonic, look.text).width();
+    const int room = look.rect.width() - 8;
+    p.save();
+    if (needed > room && room > 0) {
+        const QPointF middle = QRectF(words.rect).center();
+        p.translate(middle);
+        p.scale(qreal(room) / needed, qreal(room) / needed);
+        p.translate(-middle);
+    }
     style()->drawControl(QStyle::CE_PushButtonLabel, &words, &p, this);
+    p.restore();
 }
 
 // Too little room above and below the words for the usual highlight

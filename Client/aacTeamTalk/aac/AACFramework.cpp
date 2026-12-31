@@ -263,7 +263,7 @@ void AACAccessibilityManager::loadProfile()
 
 m_userProfile.nickname = s.value("aac/profile/nickname", "").toString();
 m_userProfile.theme    = s.value("aac/profile/theme", 0).toInt();
-m_userProfile.language = s.value("aac/profile/language", 0).toInt();
+m_userProfile.language = s.value("aac/profile/languageCode").toString();
     m_lastHost     = s.value("aac/connection/host", "").toString();
     m_hasConnected = s.value("aac/connection/hasConnected", !m_lastHost.isEmpty()).toBool();
     m_lastPort     = s.value("aac/connection/port", 0).toUInt();
@@ -406,7 +406,7 @@ void AACAccessibilityManager::saveProfile()
 
 s.setValue("aac/profile/nickname", m_userProfile.nickname);
 s.setValue("aac/profile/theme",    m_userProfile.theme);
-s.setValue("aac/profile/language", m_userProfile.language);
+s.setValue("aac/profile/languageCode", m_userProfile.language);
     s.setValue("aac/connection/hasConnected", m_hasConnected);
     s.setValue("aac/connection/host",     m_lastHost);
     s.setValue("aac/connection/port",     m_lastPort);

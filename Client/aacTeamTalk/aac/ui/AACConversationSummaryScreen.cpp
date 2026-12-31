@@ -43,10 +43,10 @@ AACConversationSummaryScreen::AACConversationSummaryScreen(
         }
     }
 
-    const qint64 durationSec = haveTime ? firstTime.secsTo(lastTime) : 0;
-    QString durationText = haveTime
-        ? tr("%1 seconds").arg(durationSec)
-        : tr("Unknown");
+    const int durationSec = haveTime ? int(firstTime.secsTo(lastTime)) : 0;
+    const QString durationText = !haveTime ? tr("Unknown")
+        : durationSec == 1 ? tr("%n second", nullptr, durationSec)
+                           : tr("%n seconds", nullptr, durationSec);
 
     //
     // Summary labels

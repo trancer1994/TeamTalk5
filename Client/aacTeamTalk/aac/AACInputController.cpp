@@ -459,26 +459,36 @@ void AACInputController::rebuildCoreLayout(QGridLayout* grid,
                 d.phrase = sb->text();
                 d.pulseStrength = 0;
 
+                // The words that come with the app are English. The person's own are in their language.
                 const QString t = sb->text().trimmed();
+                const auto is = [&t](const char* english, const QString& theirs) {
+                    return t.compare(QLatin1String(english), Qt::CaseInsensitive) == 0
+                        || t.compare(theirs, Qt::CaseInsensitive) == 0;
+                };
+                //: The start of a sentence, such as "I feel sad"
+                const QString feel = tr("I feel");
 
-                if (t.compare("Help", Qt::CaseInsensitive) == 0) {
+                //: A word somebody says to ask for help
+                if (is("Help", tr("Help"))) {
                     d.group = Core::SemanticGroup::Need;
                     d.tag = "need_help";
                     d.urgency = 3;
                     d.pulseStrength = 3;
                 }
-                else if (t.compare("Stop", Qt::CaseInsensitive) == 0) {
+                //: A word somebody says to make something stop
+                else if (is("Stop", tr("Stop"))) {
                     d.group = Core::SemanticGroup::Control;
                     d.tag = "control_stop";
                     d.pulseStrength = 2;
                 }
-                else if (t.compare("Please", Qt::CaseInsensitive) == 0) {
+                else if (is("Please", tr("Please"))) {
                     d.group = Core::SemanticGroup::Social;
                     d.tag = "please";
                     d.politeness = 2;
                     d.pulseStrength = 1;
                 }
-                else if (t.startsWith("I feel", Qt::CaseInsensitive)) {
+                else if (t.startsWith(QLatin1String("I feel"), Qt::CaseInsensitive)
+                         || t.startsWith(feel, Qt::CaseInsensitive)) {
                     d.group = Core::SemanticGroup::Emotion;
                     d.tag = "emotion_statement";
                     d.pulseStrength = 1;
@@ -511,7 +521,6 @@ void AACInputController::rebuildCoreLayout(QGridLayout* grid,
                         d.group = Core::SemanticGroup::Control;
                         // Not by their English words, which are translated, and two of them show a symbol
                         const QString key = btn->objectName();
-                        const QString t = btn->text();
 
                         if (key == QLatin1String("spaceButton")) {
                             d.tag = "control_space";
@@ -529,11 +538,11 @@ void AACInputController::rebuildCoreLayout(QGridLayout* grid,
                             d.tag = "control_done";
                             d.pulseStrength = 1;
                         }
-                        else if (t == QCoreApplication::translate("AACKeyboardScreen", "Word Left")) {
+                        else if (key == QLatin1String("wordLeftButton")) {
                             d.tag = "control_word_left";
                             d.pulseStrength = 1;
                         }
-                        else if (t == QCoreApplication::translate("AACKeyboardScreen", "Word Right")) {
+                        else if (key == QLatin1String("wordRightButton")) {
                             d.tag = "control_word_right";
                             d.pulseStrength = 1;
                         }

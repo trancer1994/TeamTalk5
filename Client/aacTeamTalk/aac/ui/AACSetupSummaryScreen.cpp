@@ -168,7 +168,12 @@ QString AACSetupSummaryScreen::speedText() const
         return QString();
     const int ms = scans ? AACModeFlags::scanStepMs(modes.autoScanSpeed) : modes.dwellTimeMs;
     const QString seconds = locale().toString(ms / 1000.0, 'g', 3);
-    return scans ? tr("Moves every %1 seconds").arg(seconds) : tr("Chooses after %1 seconds").arg(seconds);
+    if (ms == 1000)
+        return scans ? tr("Moves every second") : tr("Chooses after 1 second");
+    // Parts of a second, such as 1.5, go with the form for 2 in languages that have more than two
+    const int form = ms % 1000 ? 2 : ms / 1000;
+    return (scans ? tr("Moves every %1 seconds", nullptr, form)
+                  : tr("Chooses after %1 seconds", nullptr, form)).arg(seconds);
 }
 
 void AACSetupSummaryScreen::showSpeed()

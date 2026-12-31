@@ -156,7 +156,7 @@ private:
         m_aac->setUserVolume(m_user.name, percent);
         m_aac->saveProfile();
         m_backend->setUserVolume(m_user.id, percent);
-        say(tr("%1, volume %2 percent").arg(m_user.name).arg(percent));
+        say(tr("%1, volume %n percent", nullptr, percent).arg(m_user.name));
     }
 
     void say(const QString& text)

@@ -113,11 +113,12 @@ AACKeyButton* AACConversationRecorderViewer::tool(const QString& text, const std
     return key;
 }
 
-static QString eventsFound(qsizetype count)
+// Some languages have more than two forms, so each text is given its number as well
+static QString eventsFound(int count)
 {
     return count == 0 ? AACConversationRecorderViewer::tr("No events found")
-         : count == 1 ? AACConversationRecorderViewer::tr("1 event found")
-                      : AACConversationRecorderViewer::tr("%1 events found").arg(count);
+         : count == 1 ? AACConversationRecorderViewer::tr("%n event found", nullptr, count)
+                      : AACConversationRecorderViewer::tr("%n events found", nullptr, count);
 }
 
 void AACConversationRecorderViewer::buildTools()
@@ -238,14 +239,14 @@ void AACConversationRecorderViewer::buildTools()
 
 static QString inWords(qint64 seconds)
 {
-    const qint64 minutes = seconds / 60;
-    const qint64 left = seconds % 60;
-    const QString rest = left == 1 ? AACConversationRecorderViewer::tr("1 second")
-                                   : AACConversationRecorderViewer::tr("%1 seconds").arg(left);
+    const int minutes = int(seconds / 60);
+    const int left = int(seconds % 60);
+    const QString rest = left == 1 ? AACConversationRecorderViewer::tr("%n second", nullptr, left)
+                                   : AACConversationRecorderViewer::tr("%n seconds", nullptr, left);
     if (minutes == 0)
         return rest;
-    return (minutes == 1 ? AACConversationRecorderViewer::tr("1 minute")
-                         : AACConversationRecorderViewer::tr("%1 minutes").arg(minutes)) + QLatin1Char(' ') + rest;
+    return (minutes == 1 ? AACConversationRecorderViewer::tr("%n minute", nullptr, minutes)
+                         : AACConversationRecorderViewer::tr("%n minutes", nullptr, minutes)) + QLatin1Char(' ') + rest;
 }
 
 void AACConversationRecorderViewer::showStatus()

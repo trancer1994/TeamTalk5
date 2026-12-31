@@ -50,5 +50,5 @@ void AACWaveformPreview::paintEvent(QPaintEvent* event)
         int amplitude = static_cast<int>((h / 2) * value);
         p.drawLine(x, y - amplitude, x, y + amplitude);
     }
-setAccessibleDescription(tr("Waveform preview showing %1 samples").arg(m_samples.size()));
+setAccessibleDescription(tr("Waveform preview showing %n samples", nullptr, int(m_samples.size())));
 }

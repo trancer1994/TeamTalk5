@@ -143,9 +143,9 @@ void ChannelListScreen::announceChannelCount(int count)
     if (count == 0)
         msg = tr("No channels found");
     else if (count == 1)
-        msg = tr("1 channel found");
+        msg = tr("%n channel found", nullptr, count);
     else
-        msg = tr("%1 channels found").arg(count);
+        msg = tr("%n channels found", nullptr, count);
 
     m_aac->speechEngine()->speakNotification(msg);
 }

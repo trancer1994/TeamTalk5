@@ -314,7 +314,7 @@ void AACSaveScreen::save()
     m_job.write(m_partPath, m_kind,
         [self](int percent) {
             if (self && self->m_busy)
-                self->m_status->setText(tr("Saving, %1 percent").arg(percent));
+                self->m_status->setText(tr("Saving, %n percent", nullptr, percent));
         },
         [self](bool good) {
             if (self)

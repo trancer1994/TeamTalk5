@@ -59,15 +59,15 @@ static void addNamed(QVBoxLayout *column, AACAccessibilityManager *aac, const QS
 {
     nameControl(aac, control, name);
     control->setMinimumHeight(qMax(control->minimumHeight(), AACPagedArea::KeyHeight));
-    auto *form = new QFormLayout();
-    form->setContentsMargins(0, 0, 0, 0);
-    form->setSpacing(4);
-    form->setRowWrapPolicy(QFormLayout::WrapAllRows);
-    form->setFieldGrowthPolicy(QFormLayout::AllNonFixedFieldsGrow);
+    auto *both = new QVBoxLayout();
+    both->setProperty("aacTogether", true); // see AACPagedArea
+    both->setContentsMargins(0, 0, 0, 0);
+    both->setSpacing(4);
     auto *label = new QLabel(name, control->parentWidget());
     label->setWordWrap(true);
-    form->addRow(label, control);
-    column->addLayout(form);
+    both->addWidget(label);
+    both->addWidget(control);
+    column->addLayout(both);
 }
 
 // ============================================================
@@ -109,6 +109,7 @@ m_notesEdit->setFixedHeight(80);
     form->addRow(tr("Engine:"),  m_engineLabel);
     form->addRow(tr("Category:"),m_categoryLabel);
     form->addRow(tr("Regional:"),m_regionalLabel);
+    form->setProperty("aacAboveWhenNarrow", true); // see AACPagedArea
     layout->addLayout(form);
     addNamed(layout, m_aac, tr("Notes"), m_notesEdit);
     connect(m_notesEdit, &AACTextField::textEdited, this, &AACSpeechIdentityBlock::notesEdited);
@@ -823,6 +824,7 @@ AACSpeechAnalyticsBlock::AACSpeechAnalyticsBlock(AACAccessibilityManager *aac, Q
     form->addRow(tr("Average rate:"),     m_rateLabel);
     form->addRow(tr("Average pitch:"),    m_pitchLabel);
     form->addRow(tr("Average volume:"),   m_volumeLabel);
+    form->setProperty("aacAboveWhenNarrow", true); // see AACPagedArea
 
     layout->addLayout(form);
 }

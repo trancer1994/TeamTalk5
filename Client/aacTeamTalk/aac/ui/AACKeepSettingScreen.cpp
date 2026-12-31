@@ -146,8 +146,8 @@ void AACKeepSettingScreen::showEvent(QShowEvent* event)
         return;
     m_said = true;
     QTimer::singleShot(0, this, [this]() { // after AACFocus has arrived
-        say(tr("Keep this setting? %1 To keep it, %2. If not, it goes back in %3 seconds.")
-                .arg(m_change, howToKeep()).arg(Seconds));
+        say(tr("Keep this setting? %1 To keep it, %2. If not, it goes back in %n seconds.", nullptr, Seconds)
+                .arg(m_change, howToKeep()));
     });
 }
 

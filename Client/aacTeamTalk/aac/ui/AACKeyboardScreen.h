@@ -183,7 +183,7 @@ protected:
 
     // Key handling
     void handleKeyButtonActivated(const QString& text);
-    bool handleEditingButton(const QString& text);
+    bool handleEditingButton(const AACKeyButton* btn);
     void handleBackspaceActivated();
     void handleEnterActivated();
     void handleNewLineActivated();

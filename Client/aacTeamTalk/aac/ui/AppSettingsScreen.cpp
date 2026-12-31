@@ -120,7 +120,7 @@ AppSettingsScreen::AppSettingsScreen(AACAccessibilityManager* aac, QWidget* pare
         addTitle(tr("Language"));
 
         m_language = new AACComboBox(m_aac, this);
-        m_language->addItem(tr("System default"));
+        m_language->addItem(tr("System default"), QString());
         m_language->setMaxVisibleItems(10);
         addField(tr("Language:"), tr("Language"), m_language);
     }
@@ -186,7 +186,7 @@ void AppSettingsScreen::showEvent(QShowEvent* event)
         m_nickname->setText(profile.nickname);
         m_theme->setCurrentIndex(profile.theme);
         if (m_language)
-            m_language->setCurrentIndex(profile.language);
+            m_language->setCurrentIndex(qMax(0, m_language->findData(profile.language)));
     }
     if (!event->spontaneous())
         m_changing = false;
@@ -215,7 +215,7 @@ void AppSettingsScreen::applySettings()
     profile.nickname = m_nickname->text().trimmed();
     profile.theme    = m_theme->currentIndex();
     if (m_language)
-        profile.language = m_language->currentIndex();
+        profile.language = m_language->currentData().toString();
 
     // --- Persist profile ---
     m_aac->saveProfile();

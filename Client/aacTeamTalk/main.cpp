@@ -24,6 +24,7 @@
 #include "aac/AACFramework.h"
 #include "aac/backend/AACTeamTalk.h"
 #include "aac/backend/BackendAdapter.h"
+#include "aac/core/AACTranslations.h"
 #include "aac/services/discovery/aac_server_discovery.h"
 #include "aac/services/AACLinkReceiver.h"
 #include "aac/services/serverservice.h"
@@ -87,6 +88,7 @@ int main(int argc, char* argv[])
 
     QApplication::setOrganizationName(AACTeamTalk::Company);
     QApplication::setApplicationName(AACTeamTalk::AppName);
+    AACTranslations::load(); // before anything has words
 
     // Must be set before BackendAdapter creates the TeamTalk instance
     TT_SetLicenseInformation(AACTeamTalk::toText(REGISTRATION_NAME).c_str(),

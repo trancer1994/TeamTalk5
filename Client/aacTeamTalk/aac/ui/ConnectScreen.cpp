@@ -208,7 +208,9 @@ QWidget* ConnectScreen::addField(const QString& name, AACTextField*& field)
     grid->setSpacing(4);
     field = new AACTextField(m_aac, part);
     field->setAccessibleName(name);
-    grid->addWidget(new QLabel(name, part), 0, 0);
+    auto* label = new QLabel(name, part);
+    label->setWordWrap(true);
+    grid->addWidget(label, 0, 0);
     grid->addWidget(field, 1, 0);
     m_area->column()->addWidget(part);
     return part;

@@ -596,7 +596,8 @@ QString AACServerDiscoveryScreen::statusText() const
     if (m_servers.isEmpty())
         return !m_removed.host.isEmpty() ? tr("No recent servers left")
              : m_list == ServerListKind::Recent ? tr("No recent servers yet") : tr("No servers found");
-    return m_servers.size() == 1 ? tr("1 server found") : tr("%1 servers found").arg(m_servers.size());
+    const int count = int(m_servers.size());
+    return count == 1 ? tr("%n server found", nullptr, count) : tr("%n servers found", nullptr, count);
 }
 
 void AACServerDiscoveryScreen::showStatus()

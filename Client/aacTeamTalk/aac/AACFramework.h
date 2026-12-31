@@ -265,7 +265,7 @@ SipPuffMapping sipPuffMapping = SipPuffMapping::SipNext_PuffActivate;
 struct UserProfile {
     QString nickname;
     int theme = 0; // 0 follows the computer, 1 is light and 2 is dark
-    int language = 0;
+    QString language; // a code, such as "fr". Empty is the same as the computer. See AACTranslations.
 };
 class AACAccessibilityManager : public QObject
 {

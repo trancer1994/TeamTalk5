@@ -7,7 +7,9 @@
 
 #include <QCoreApplication>
 #include <QEvent>
+#include <QFormLayout>
 #include <QGridLayout>
+#include <QLabel>
 #include <QMap>
 #include <QScopedValueRollback>
 #include <QStyle>
@@ -215,10 +217,26 @@ static void findPlaces(QLayoutItem* item, const QWidget* page, int space, QVecto
     QWidget* widget = item->widget();
     QLayout* inside = widget ? widget->layout() : item->layout();
     auto* column = qobject_cast<QBoxLayout*>(inside);
-    const bool together = widget && widget->property("aacTogether").toBool() && widget->height() <= space;
+    const QObject* holder = widget ? static_cast<const QObject*>(widget) : inside;
+    const bool together = holder && holder->property("aacTogether").toBool() && item->geometry().height() <= space;
     if (!together && column && column->direction() == QBoxLayout::TopToBottom && !column->isEmpty()) {
         for (int i = 0; i < column->count(); ++i)
             findPlaces(column->itemAt(i), page, space, places);
+        return;
+    }
+    // Or between the rows of a form with its labels above
+    if (auto* form = together ? nullptr : qobject_cast<QFormLayout*>(inside);
+        form && form->rowCount() > 1 && form->rowWrapPolicy() == QFormLayout::WrapAllRows) {
+        for (int i = 0; i < form->rowCount(); ++i) {
+            QRect row;
+            for (auto role : {QFormLayout::LabelRole, QFormLayout::SpanningRole, QFormLayout::FieldRole}) {
+                const QLayoutItem* part = form->itemAt(i, role);
+                if (part && !part->isEmpty())
+                    row |= part->geometry();
+            }
+            if (row.isValid())
+                places << row.translated(form->parentWidget()->mapTo(page, QPoint()));
+        }
         return;
     }
     // A screenful can end between the rows of a grid too
@@ -255,6 +273,53 @@ void AACPagedArea::arrange()
     for (AACKeyButton* key : m_page->findChildren<AACKeyButton*>()) {
         key->setWordWrap(true);
         key->setMinimumHeight(qMax(key->minimumHeight(), KeyHeight));
+    }
+    for (QLabel* title : m_page->findChildren<QLabel*>()) {
+        if (!title->wordWrap() || !title->property("aacBlockTitle").toBool())
+            continue;
+        const bool tooWide = title->minimumSizeHint().width() > room;
+        if (tooWide != (title->minimumWidth() == 1)) // or everything else in the column would be too wide as well
+            title->setMinimumWidth(tooWide ? 1 : 0);
+        const bool smaller = title->property("aacSmallerTitle").toBool();
+        int longest = smaller ? title->property("aacLongestWord").toInt() : 0; // at its full size
+        if (!smaller) {
+            for (const QString& word : title->text().split(u' '))
+                longest = qMax(longest, title->fontMetrics().horizontalAdvance(word));
+        }
+        if (smaller == (longest > room))
+            continue;
+        title->setProperty("aacLongestWord", longest);
+        title->setProperty("aacSmallerTitle", !smaller); // for aac-highcontrast.qss
+        title->style()->unpolish(title);
+        title->style()->polish(title);
+    }
+    // Labels go above what they are about when there is no room for both beside each other
+    for (QFormLayout* form : m_page->findChildren<QFormLayout*>()) {
+        if (!form->property("aacAboveWhenNarrow").toBool())
+            continue;
+        int labels = 0;
+        int fields = 0;
+        for (int i = 0; i < form->rowCount(); ++i) {
+            const QLayoutItem* labelItem = form->itemAt(i, QFormLayout::LabelRole);
+            const QLayoutItem* field = form->itemAt(i, QFormLayout::FieldRole);
+            auto* label = labelItem ? qobject_cast<QLabel*>(labelItem->widget()) : nullptr;
+            if (!label || !field || !field->widget())
+                continue;
+            // On one line if the display is wide enough. Qt would use three for a few short words.
+            const bool wraps = label->fontMetrics().horizontalAdvance(label->text()) + 24 > room;
+            label->setWordWrap(wraps);
+            if (label->minimumWidth() != (wraps ? room : 0))
+                label->setMinimumWidth(wraps ? room : 0);
+            // Without this the form makes a label too short when it needs a second line
+            const int most = label->sizeHint().width() > room ? room : QWIDGETSIZE_MAX;
+            if (label->maximumWidth() != most)
+                label->setMaximumWidth(most);
+            labels = qMax(labels, qMin(room, label->sizeHint().width()));
+            fields = qMax(fields, field->widget()->minimumSizeHint().width());
+        }
+        const auto policy = labels + form->spacing() + fields > room ? QFormLayout::WrapAllRows : QFormLayout::DontWrapRows;
+        if (form->rowWrapPolicy() != policy)
+            form->setRowWrapPolicy(policy);
     }
     for (AACTextField* field : m_page->findChildren<AACTextField*>())
         field->setMinimumHeight(qMax(field->minimumHeight(), KeyHeight));
@@ -329,8 +394,10 @@ void AACPagedArea::arrange()
     const int space = qMax(1, height() - keys);
     m_up->setVisible(!fits);
     m_down->setVisible(!fits);
-    m_up->setGeometry(0, height() - keys, width() / 2, keys);
-    m_down->setGeometry(width() / 2, height() - keys, width() - width() / 2, keys);
+    const QRect up(0, height() - keys, width() / 2, keys);
+    const QRect down(width() / 2, height() - keys, width() - width() / 2, keys);
+    m_up->setGeometry(QStyle::visualRect(layoutDirection(), rect(), up));
+    m_down->setGeometry(QStyle::visualRect(layoutDirection(), rect(), down));
 
     m_tops = {0};
     if (!fits) {

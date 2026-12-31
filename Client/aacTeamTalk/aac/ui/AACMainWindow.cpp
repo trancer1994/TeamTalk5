@@ -162,8 +162,8 @@ AACMainWindow::AACMainWindow(AACFramework* framework,
     if (const int kept = m_aac->recorder()->keepForgottenRecordings())
         QTimer::singleShot(3000, this, [this, kept]() {
             m_aacMainScreen->tell(kept == 1
-                ? tr("1 recording you had not saved is now in your Recordings folder.")
-                : tr("%1 recordings you had not saved are now in your Recordings folder.").arg(kept), true);
+                ? tr("%n recording you had not saved is now in your Recordings folder.", nullptr, kept)
+                : tr("%n recordings you had not saved are now in your Recordings folder.", nullptr, kept), true);
         });
 }
 

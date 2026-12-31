@@ -107,6 +107,8 @@ set (AAC_SOURCES
   aac/backend/Hardware/SipPuffThread.h
   aac/core/AACKeyboardLanguages.cpp
   aac/core/AACKeyboardLanguages.h
+  aac/core/AACTranslations.cpp
+  aac/core/AACTranslations.h
   aac/core/AACMessageCodec.cpp
   aac/core/AACMessageCodec.h
   aac/core/AACProfile.h
@@ -403,6 +405,16 @@ endif()
 
 if (MSVC)
   target_compile_options (${AAC_TARGET} PRIVATE -DUNICODE -D_UNICODE -D_CRT_SECURE_NO_WARNINGS /utf-8)
+endif()
+
+# The app's words in other languages, see aac/core/AACTranslations.h. There are none yet.
+# AAC_EXTRA_TRANSLATIONS is for trying more, such as the ones that translations/pretend.py makes.
+file (GLOB AAC_TRANSLATIONS CONFIGURE_DEPENDS ${CMAKE_CURRENT_SOURCE_DIR}/translations/aac_*.ts)
+set (AAC_EXTRA_TRANSLATIONS "" CACHE STRING "More .ts files to build into the app")
+list (APPEND AAC_TRANSLATIONS ${AAC_EXTRA_TRANSLATIONS})
+if (AAC_TRANSLATIONS)
+  find_package (Qt6 REQUIRED COMPONENTS LinguistTools)
+  qt_add_translations (${AAC_TARGET} TS_FILES ${AAC_TRANSLATIONS} RESOURCE_PREFIX "/translations")
 endif()
 
 install (TARGETS ${AAC_TARGET} DESTINATION Client/aacTeamTalk)

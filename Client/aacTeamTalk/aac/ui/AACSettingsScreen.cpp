@@ -1,4 +1,5 @@
 #include "AACSettingsScreen.h"
+#include <algorithm>
 #include "AACInputController.h"
 #include "AACFramework.h"
 #include "AACElementRegistry.h"
@@ -91,22 +92,39 @@ void AACSettingsScreen::placeMovers()
     m_wide = width() > height() && width() >= 560;
     const QMargins margins = m_moversLayout->contentsMargins();
     int stacked = margins.top() + margins.bottom() + 2 * m_moversLayout->spacing();
-    for (const AACKeyButton* key : {m_upButton, m_downButton, m_backButton})
+    const std::initializer_list<const AACKeyButton*> keys = {m_upButton, m_downButton, m_backButton};
+    for (const AACKeyButton* key : keys)
         stacked += qMax(key->minimumHeight(), key->sizeHint().height());
 
     const auto turn = [](QBoxLayout* layout, QBoxLayout::Direction direction) {
         if (layout->direction() != direction)
             layout->setDirection(direction);
     };
+    // Below the settings they are equally wide, unless one needs some of the others' room for its word
+    const auto wordOf = [](const AACKeyButton* key) {
+        return key->fontMetrics().horizontalAdvance(key->text()) + 8;
+    };
+    const int each = (width() - margins.left() - margins.right() - 2 * m_moversLayout->spacing()) / 3;
+    const bool equal = m_wide || std::all_of(keys.begin(), keys.end(), [&](const AACKeyButton* key) {
+        return wordOf(key) <= each;
+    });
     turn(m_outer, m_wide ? QBoxLayout::LeftToRight : QBoxLayout::TopToBottom);
     turn(m_moversLayout, m_wide ? QBoxLayout::TopToBottom : QBoxLayout::LeftToRight);
     turn(m_upDown, m_wide && stacked <= height() ? QBoxLayout::TopToBottom : QBoxLayout::LeftToRight);
     // At the side the space goes above them, so Back is always at the bottom
-    m_moversLayout->setStretch(1, m_wide ? 0 : 2);
-    m_moversLayout->setStretch(2, m_wide ? 0 : 1);
+    const int up = equal ? 1 : wordOf(m_upButton);
+    const int down = equal ? 1 : wordOf(m_downButton);
+    if (!equal) {
+        for (AACKeyButton* key : {m_upButton, m_downButton, m_backButton})
+            key->setMinimumWidth(AAC_MIN_TARGET); // or each would ask for more than there is
+    }
+    m_upDown->setStretch(0, up);
+    m_upDown->setStretch(1, down);
+    m_moversLayout->setStretch(1, m_wide ? 0 : up + down);
+    m_moversLayout->setStretch(2, m_wide ? 0 : equal ? 1 : wordOf(m_backButton));
     int wide = 0;
     if (m_wide) {
-        for (const AACKeyButton* key : {m_upButton, m_downButton, m_backButton})
+        for (const AACKeyButton* key : keys)
             wide = qMax(wide, qMax(AAC_MIN_TARGET, key->sizeHint().width()));
         if (m_upDown->direction() == QBoxLayout::LeftToRight)
             wide = 2 * wide + m_upDown->spacing();

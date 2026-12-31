@@ -202,7 +202,7 @@ m_leaveButton->setDeepWell(true);
                 m_aac->saveProfile();
                 if (m_aac->speechEngine() && m_aac->saysNotices())
                     m_aac->speechEngine()->speakNotification(
-                        tr("%1 percent is now your normal volume").arg(percent));
+                        tr("%n percent is now your normal volume", nullptr, percent));
             });
 m_historyButton = new AACKeyButton(tr("History"), m_aac, this);
 m_historyButton->setAccessibleName(tr("Open conversation history"));
@@ -262,8 +262,8 @@ bool InChannelScreen::speakStatus(int key)
     }
     case Qt::Key_F6: // messages that have not been read
         status = m_newMessageCount == 0 ? tr("No unread messages")
-               : m_newMessageCount == 1 ? tr("1 unread message")
-                                        : tr("%1 unread messages").arg(m_newMessageCount);
+               : m_newMessageCount == 1 ? tr("%n unread message", nullptr, m_newMessageCount)
+                                        : tr("%n unread messages", nullptr, m_newMessageCount);
         break;
     case Qt::Key_F10:
         status = m_transmitStatusLabel->text();
@@ -322,7 +322,8 @@ if (e->key() == Qt::Key_F2) {
             if (m_aac && m_aac->speechEngine() && m_aac->saysNotices()) {
                 if (m_newMessageCount > 0) {
                     m_aac->speechEngine()->speakNotification(
-                        tr("Message log: %1 new messages").arg(m_newMessageCount)
+                        m_newMessageCount == 1 ? tr("Message log: %n new message", nullptr, m_newMessageCount)
+                                               : tr("Message log: %n new messages", nullptr, m_newMessageCount)
                     );
                 } else {
                     m_aac->speechEngine()->speakNotification(tr("Message log"));
@@ -509,7 +510,7 @@ void InChannelScreen::updateSpeakingLabel()
     }
     else {
         m_speakingLabel->setText(
-            tr("%1 people are speaking…").arg(m_activeSpeakers.size()));
+            tr("%n people are speaking…", nullptr, int(m_activeSpeakers.size())));
     }
 }
 
@@ -541,7 +542,7 @@ void InChannelScreen::changeListeningVolume(int step)
     m_backend->setListeningVolume(m_backend->listeningVolume() + step);
     if (m_aac->speechEngine() && m_aac->saysNotices())
         m_aac->speechEngine()->speakNotification(
-            tr("Channel volume %1 percent").arg(m_backend->listeningVolume()));
+            tr("Channel volume %n percent", nullptr, m_backend->listeningVolume()));
 }
 
 void InChannelScreen::setEventMessage(const QString& msg)
@@ -583,8 +584,8 @@ QString InChannelScreen::whoIsHere() const
     if (others.size() == 1)
         return tr("%1 is here.").arg(others.first());
     if (others.size() > few)
-        return tr("%1 other people are here, including %2.")
-            .arg(others.size()).arg(others.mid(0, few).join(", "));
+        return tr("%n other people are here, including %1.", nullptr, int(others.size()))
+            .arg(others.mid(0, few).join(", "));
     const QString last = others.takeLast();
     return tr("%1 and %2 are here.").arg(others.join(", "), last);
 }

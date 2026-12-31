@@ -56,8 +56,8 @@ QString AACCalibrateScreen::contextualHelp() const
     if (!m_running)
         return tr("Press Try again to start again, or Back to go back. Nothing was changed.");
     return tr("This finds how strong your sips and puffs are. "
-              "Sip as you normally would, %1 times, and then puff %1 times. "
-              "To skip one that you cannot do, wait. Press Back, and nothing changes.").arg(Times);
+              "Sip as you normally would, %n times, and then puff %n times. "
+              "To skip one that you cannot do, wait. Press Back, and nothing changes.", nullptr, Times);
 }
 
 void AACCalibrateScreen::showEvent(QShowEvent* event)
@@ -120,8 +120,8 @@ void AACCalibrateScreen::begin()
 
 QString AACCalibrateScreen::question() const
 {
-    return m_puffing ? tr("Puff as you normally would, %1 times.").arg(Times)
-                     : tr("Sip as you normally would, %1 times.").arg(Times);
+    return m_puffing ? tr("Puff as you normally would, %n times.", nullptr, Times)
+                     : tr("Sip as you normally would, %n times.", nullptr, Times);
 }
 
 void AACCalibrateScreen::take(bool puff, int strength, bool hold)
