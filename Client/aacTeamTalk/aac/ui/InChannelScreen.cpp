@@ -645,7 +645,8 @@ void InChannelScreen::onAACMessageReceived(const AACMessage& msg)
         if (m_aac->speechEngine() && m_aac->saysNotices()) {
             m_aac->speechEngine()->speakEvent(
                 msg.isPrivate ? tr("Private message from %1").arg(msg.fromUsername)
-                              : tr("Message from %1").arg(msg.fromUsername));
+                              : tr("Message from %1").arg(msg.fromUsername),
+                m_aac->modes().speakIncomingMessages); // in the background too
         }
 
         // Visual indicator

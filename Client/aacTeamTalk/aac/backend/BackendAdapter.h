@@ -102,6 +102,13 @@ public:
     QList<AACSoundDevice> microphones() const;
     QList<AACSoundDevice> speakers() const;
     void chooseSoundDevices(const QString& microphoneId, const QString& speakersId);
+    // For AACBackgroundSound. Another app or a phone call may need them, and they stay closed
+    // until they are taken back.
+    void letGoOfSound();
+    void takeSoundBack();
+    void openSoundAgain(); // the device they were using has gone
+    // Without a sound of its own, and nothing is said. True if it was on.
+    bool turnMicrophoneOffQuietly();
 
     // Speaks a message to everybody in the channel, in place of the microphone. The microphone
     // comes back by itself afterwards. False if nobody would hear it, and then "why" says so.
@@ -173,6 +180,7 @@ private:
     bool m_microphoneFailed = false;
     bool m_speakersFailed = false;
     bool m_soundProblemSpoken = false;
+    bool m_soundLetGo = false;
     int m_listeningVolume = AACAccessibilityManager::NormalVolume;
 
     // Transmit mode

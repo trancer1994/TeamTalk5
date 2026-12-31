@@ -45,6 +45,10 @@
 
 #include "AACFramework.h"
 #include "backend/BackendAdapter.h"
+#if defined(Q_OS_IOS)
+#include "backend/AACBackgroundSound.h"
+#include "backend/AACSoundSession.h"
+#endif
 #include "backend/StateMachine.h"
 
 #include "aac_server_discovery.h"
@@ -1875,6 +1879,12 @@ connect(m_aacKeyboardScreen, &AACKeyboardScreen::readBackRequested, this, [this]
     if (m_typingIn)
         sayTyping();
 });
+#if defined(Q_OS_IOS)
+auto* background = new AACBackgroundSound(makeAppleSoundSession(nullptr), m_backend, m_stateMachine, m_aac, this);
+connect(background, &AACBackgroundSound::microphoneTurnedOff, this, [this](const QString& words, const QString& fewWords) {
+    m_titleBar->showNotice(QStringLiteral("!"), words, fewWords, true);
+});
+#endif
 connect(m_aac, &AACAccessibilityManager::passwordSaidChanged, this, &AACMainWindow::onPasswordSaid);
 connect(qApp, &QGuiApplication::applicationStateChanged, this, [this](Qt::ApplicationState state) {
     if (state != Qt::ApplicationActive)

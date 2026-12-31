@@ -717,7 +717,13 @@ bool shouldSpeakScanning() const;
     // Connection news and problems all wait their turn. With User, it is the person's own words.
     void speakNotification(const QString& text, SpeechPriority p);
     // Something that happened, such as somebody joining. None is left out.
-    void speakEvent(const QString& text);
+    // Those that matter in the background are said there too, see Notices.
+    void speakEvent(const QString& text, bool important = false);
+    // For AACBackgroundSound. Important leaves out everything but problems and important events,
+    // and Wait also keeps those until later. The person's own words are always said.
+    enum class Notices { All, Important, Wait };
+    void setNotices(Notices notices);
+    bool hasMoreToSay() const;
     // Help the person asked for. Said now, whatever is being said, by the screen reader if one
     // is running.
     void speakAtOnce(const QString& text);
@@ -838,6 +844,7 @@ SpeechPriority m_currentPriority = SpeechPriority::Ambient;
     QTimer m_noticeTimer;
     QString m_readerHelp; // for the screen reader to say
     QTimer m_readerTimer;
+    Notices m_notices = Notices::All;
     bool m_catchingUp = false; // saying what happened during the person's own words
     bool m_sayingOwn = false;
     bool m_ownWords = false; // the last thing said was the person's own

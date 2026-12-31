@@ -20,6 +20,22 @@
         </message>
     </context>
     <context>
+        <name>AACBackgroundSound</name>
+        <message>
+            <source>Your microphone is still on.</source>
+            <translation type="unfinished">Ihr Mikrofon ist noch an.</translation>
+        </message>
+        <message>
+            <source>The sound was interrupted, so your microphone is off. Turn it on again when you want to talk.</source>
+            <translation type="unfinished">Der Ton wurde unterbrochen, deshalb ist Ihr Mikrofon aus. Schalten Sie es wieder ein, wenn Sie sprechen möchten.</translation>
+        </message>
+        <message>
+            <source>Microphone is off</source>
+            <extracomment>Short for "your microphone is off"</extracomment>
+            <translation type="unfinished">Mikrofon ist aus</translation>
+        </message>
+    </context>
+    <context>
         <name>AACBookmarkManagerScreen</name>
         <message>
             <source>Bookmarks</source>

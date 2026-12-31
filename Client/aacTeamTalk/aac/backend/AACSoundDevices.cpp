@@ -132,7 +132,11 @@ void AACSoundDevices::open()
         return;
 
     close();
+#if !defined(Q_OS_IOS)
     TT_RestartSoundSystem(); // finds devices which have been plugged in
+#endif
+    // An iPad or iPhone always has the same ones, and the system chooses where the sound goes.
+    // Starting again would also stop the music in other apps, see AACSoundSession.
 
     const QList<SoundDevice> devices = available();
     const QList<SoundDevice> microphones = inOrderOfPreference(devices, true);

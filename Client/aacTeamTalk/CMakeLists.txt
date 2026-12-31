@@ -90,6 +90,9 @@ set (AAC_SOURCES
   aac/backend/BackendAdapter.h
   aac/backend/BackendEvents.h
   aac/backend/BackendState.h
+  aac/backend/AACBackgroundSound.cpp
+  aac/backend/AACBackgroundSound.h
+  aac/backend/AACSoundSession.h
   aac/backend/StateMachine.cpp
   aac/backend/StateMachine.h
   aac/backend/Hardware/BleScanner.cpp
@@ -292,7 +295,7 @@ endif()
 # Vibration. Apple's is in Objective-C++.
 if (IOS)
   enable_language (OBJCXX)
-  list (APPEND AAC_SOURCES aac/haptics_ios.mm)
+  list (APPEND AAC_SOURCES aac/haptics_ios.mm aac/backend/soundsession_ios.mm)
   # It asks UIKit about VoiceOver and Switch Control
   set_source_files_properties (aac/AACFramework.cpp PROPERTIES LANGUAGE OBJCXX)
 elseif (APPLE)

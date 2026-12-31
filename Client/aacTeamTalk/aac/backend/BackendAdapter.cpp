@@ -970,6 +970,38 @@ void BackendAdapter::chooseSoundDevices(const QString& microphoneId, const QStri
     openSoundDevices();
 }
 
+void BackendAdapter::letGoOfSound()
+{
+    m_soundLetGo = true;
+    m_soundTimer->stop();
+    m_sound->close();
+}
+
+void BackendAdapter::takeSoundBack()
+{
+    if (std::exchange(m_soundLetGo, false))
+        openSoundDevices();
+}
+
+void BackendAdapter::openSoundAgain()
+{
+    m_soundTimer->start();
+}
+
+bool BackendAdapter::turnMicrophoneOffQuietly()
+{
+    if (!m_tt || !transmitEnabled())
+        return false;
+    m_autoSilenceTimer->stop();
+    if (m_speaking) // otherwise it would come back after the message
+        m_microphoneAfter = false;
+    else
+        setMicrophone(false);
+    emit transmitStateChanged(false);
+    updateSelfVoice();
+    return true;
+}
+
 void BackendAdapter::setAACFramework(AACFramework* fw)
 {
     m_aacFramework = fw;
@@ -992,7 +1024,7 @@ void BackendAdapter::setUserVolume(int userId, int percent)
 
 void BackendAdapter::openSoundDevices()
 {
-    if (!m_tt)
+    if (!m_tt || m_soundLetGo)
         return;
 
     m_soundTimer->stop();

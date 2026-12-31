@@ -52,6 +52,13 @@
         </dict>
     </array>
 
+    <!-- People stay in their channel, and hear it, while another app is in front or the display is
+         locked. AACBackgroundSound lets go of the sound when they are not in one. -->
+    <key>UIBackgroundModes</key>
+    <array>
+        <string>audio</string>
+    </array>
+
     <!-- The system shows and reads these out when it asks the person. Without them it refuses. -->
     <key>NSCameraUsageDescription</key>
     <string>TeamTalk uses the camera to scan QR codes. It is only on while the QR scanner is open.</string>

@@ -491,7 +491,7 @@ void AACMainScreen::tell(const QString& text, bool problem)
     if (!m_aac->speechEngine())
         return;
     if (problem)
-        m_aac->speechEngine()->speakEvent(text);
+        m_aac->speechEngine()->speakEvent(text, true);
     else if (!m_aac->modes().fatigueMode || QAccessible::isActive())
         m_aac->speechEngine()->speakNotification(text);
 }

@@ -2772,7 +2772,8 @@ bool AACSpeechEngine::isSpeaking() const
 // In another program the screen reader hears nothing from here, so then the app says it
 bool AACSpeechEngine::readerListens() const
 {
-    return QAccessible::isActive() && m_mgr->focusManager() && m_mgr->focusManager()->canAnnounce();
+    return m_notices == Notices::All && QAccessible::isActive() && m_mgr->focusManager()
+        && m_mgr->focusManager()->canAnnounce();
 }
 
 void AACSpeechEngine::sayNotice(const QString& text)
@@ -2828,8 +2829,29 @@ void AACSpeechEngine::sayNotice(const QString& text)
         m_tts->say(spokenText(text));
     }
 }
+void AACSpeechEngine::setNotices(Notices notices)
+{
+    m_notices = notices;
+    if (notices != Notices::All) {
+        m_answer.clear();
+        m_news.clear();
+        m_queue.removeIf([](const SpeechItem& item) {
+            return item.priority != SpeechPriority::User && item.priority != SpeechPriority::Critical;
+        });
+    }
+    if (notices != Notices::Wait && !m_queue.isEmpty())
+        m_noticeTimer.start(100);
+}
+
+bool AACSpeechEngine::hasMoreToSay() const
+{
+    return isSpeaking() || !m_queue.isEmpty();
+}
+
 void AACSpeechEngine::speakNotification(const QString& text)
 {
+    if (m_notices != Notices::All)
+        return;
     if (sayingOwnWords()) {
         m_answer = text;
         m_noticeTimer.start(100);
@@ -2841,6 +2863,12 @@ void AACSpeechEngine::speakNotification(const QString& text)
 
 void AACSpeechEngine::speakNotification(const QString& text, SpeechPriority p)
 {
+    if (m_notices != Notices::All && p != SpeechPriority::User) {
+        if (p == SpeechPriority::Critical)
+            keepForLater({text, p}); // one after the other
+        return;
+    }
+
     // Only the person's own words may take the place of their own words
     if (p != SpeechPriority::User && sayingOwnWords()) {
         if (p > SpeechPriority::Confirm)
@@ -2868,8 +2896,13 @@ void AACSpeechEngine::speakNotification(const QString& text, SpeechPriority p)
     sayItem({text, p});
 }
 
-void AACSpeechEngine::speakEvent(const QString& text)
+void AACSpeechEngine::speakEvent(const QString& text, bool important)
 {
+    if (m_notices != Notices::All) {
+        if (important)
+            keepForLater({text, SpeechPriority::Critical});
+        return;
+    }
     if (sayingOwnWords() || m_catchingUp)
         keepForLater({text, SpeechPriority::System});
     else
@@ -2929,7 +2962,7 @@ void AACSpeechEngine::sayItem(const SpeechItem& item)
 // First the answer to what the person did last, and then what happened, one after the other
 void AACSpeechEngine::speakWaitingNotices()
 {
-    if (m_answer.isEmpty() && m_queue.isEmpty())
+    if (m_notices == Notices::Wait || (m_answer.isEmpty() && m_queue.isEmpty()))
         return;
 
     // As below, a voice may not say straight away that it is speaking
@@ -3178,6 +3211,8 @@ void AACSpeechEngine::speakWaiting()
 
 void AACSpeechEngine::speakNews(const QString& text)
 {
+    if (m_notices != Notices::All)
+        return;
     m_news = text;
     speakWaitingNews();
 }

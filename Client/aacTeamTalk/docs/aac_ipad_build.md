@@ -68,8 +68,36 @@ the app. The one it has without this, `com.example.teamtalk.aac`, is only for tr
 - The app turns every way up, because an iPad may be fixed to a wheelchair or a stand.
 - The start-up screen is Qt's own. It is blank and still, and light or dark like the system.
 - The icon is TeamTalk's own, from `../iTeamTalk`.
+- People stay in their channel while another app is in front or the display is locked. See
+  "Sound in the background" below.
+
+## Sound in the background
+
+`aac/backend/AACBackgroundSound` decides what happens, and is compiled on every system.
+`aac/backend/soundsession_ios.mm` is the part that talks to iPadOS, so only a Mac can compile it.
+
+- `UIBackgroundModes` is `audio` and nothing else. `voip` is for apps that ring like a phone.
+- The microphone and speakers are only kept in the background while people are in a channel or on the
+  way back to it. The TeamTalk library keeps the microphone open there even when it is turned off in
+  the app, so the system's orange dot shows all that time.
+- The microphone stays as they left it. If it is on, the app says so once when they leave the app.
+- After a phone call, Siri or an alarm the sound comes back, but the microphone is off until they turn
+  it on again, and the app tells them.
+- Other apps can be heard at the same time. The TeamTalk library, Qt and the voice share one sound
+  session, and each may change it, so the app puts it back when that happens.
+- In the background only problems are spoken, and that a message has come if "Speak incoming messages"
+  is on.
+- If the connection is lost there, the app asks the system for time to reconnect, usually about half a
+  minute. If that is not enough, it reconnects when they come back. "Reconnect automatically" has to be
+  on for both.
+- Closing the app by swiping it away disconnects.
 
 ## Not done yet
 
-- Staying connected while another app is in front or the screen is locked.
+- Trying sound in the background on a real iPad and iPhone: another app in front, a locked display, a
+  phone call answered and refused, Siri, an alarm, headphones unplugged, music playing, losing the
+  network, being removed from the channel, and closing the cover of an iPad.
+- Choosing between the loudspeaker and the earpiece of an iPhone. The TeamTalk library does not ask for
+  the loudspeaker, so the channel and the app's voice may come out of the earpiece.
+- The same for Android.
 - Trying it with VoiceOver and Switch Control on a real iPad.
