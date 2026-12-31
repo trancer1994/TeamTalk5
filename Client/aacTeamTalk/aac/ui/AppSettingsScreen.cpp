@@ -12,6 +12,9 @@
 #include "AACComboBox.h"
 
 #include "AACKeyButton.h"
+#include "AACTranslations.h"
+#include <QAccessible>
+#include <algorithm>
 
 AppSettingsScreen::AppSettingsScreen(AACAccessibilityManager* aac, QWidget* parent)
     : AACScreenBase(aac, parent)
@@ -120,9 +123,28 @@ AppSettingsScreen::AppSettingsScreen(AACAccessibilityManager* aac, QWidget* pare
         addTitle(tr("Language"));
 
         m_language = new AACComboBox(m_aac, this);
-        m_language->addItem(tr("System default"), QString());
+        m_language->addItem(tr("Same as this computer"), QString());
+        QStringList codes = AACTranslations::languages();
+        codes << QStringLiteral("en");
+        std::sort(codes.begin(), codes.end(), [](const QString& a, const QString& b) {
+            return AACTranslations::ownName(a).localeAwareCompare(AACTranslations::ownName(b)) < 0;
+        });
+        // Its own name is for whoever reads it. The app's name for it is for a voice that cannot say that.
+        for (const QString& code : std::as_const(codes)) {
+            const QString own = AACTranslations::ownName(code);
+            const QString name = AACTranslations::name(code);
+            m_language->addItem(own == name ? own : QStringLiteral("%1, %2").arg(own, name), code);
+        }
         m_language->setMaxVisibleItems(10);
         addField(tr("Language:"), tr("Language"), m_language);
+
+        // Always there, so nothing moves when they choose another
+        const QString when = tr("A new language starts the next time you open the app.");
+        m_language->setAccessibleDescription(when);
+        auto* languageSublabel = new QLabel(when, this);
+        languageSublabel->setWordWrap(true);
+        languageSublabel->setFont(helpFont);
+        layout->addWidget(languageSublabel);
     }
 
     // =====================================================
@@ -156,14 +178,25 @@ AppSettingsScreen::AppSettingsScreen(AACAccessibilityManager* aac, QWidget* pare
     showToggles();
 }
 
-// Language can go in both helps when it is shown
 QString AppSettingsScreen::shortHelp() const
 {
+    if (m_language)
+        return tr("App settings. Change your nickname, reconnecting, Help Mode, theme and language. Press Save when done.");
     return tr("App settings. Change your nickname, reconnecting, Help Mode and theme. Press Save when done.");
 }
 
 QString AppSettingsScreen::contextualHelp() const
 {
+    if (m_language)
+        return tr("App Settings. "
+                  "Write your nickname, choose a light or dark theme and the language of the app, "
+                  "and press Save to keep them. "
+                  "A new language starts the next time you open the app. "
+                  "Reconnect automatically, and Speak help when entering screens, "
+                  "work as soon as you turn them on or off. "
+                  "Press F1 for AAC Settings. "
+                  "Press F2 for Speech Settings. "
+                  "Press Escape to go back.");
     return tr("App Settings. "
                "Write your nickname, choose a light or dark theme, and press Save to keep them. "
                "Reconnect automatically, and Speak help when entering screens, "
@@ -209,9 +242,30 @@ void AppSettingsScreen::applyToggles()
     m_aac->setModes(modes);
 }
 
+QString AppSettingsScreen::aboutLanguage(const QString& before)
+{
+    const QString chosen = m_aac->userProfile().language;
+    const QString next = AACTranslations::toUse(chosen);
+    if (chosen == before || next == AACTranslations::inUse())
+        return QString();
+
+    const QString code = next.isEmpty() ? QStringLiteral("en") : next;
+    const QString name = AACTranslations::name(code);
+    //: %1 is a language, such as French
+    QString words = tr("%1 starts the next time you open the app").arg(name);
+    // A screen reader says the app's words in a voice of its own
+    const AACSpeechEngine* speech = QAccessible::isActive() ? nullptr : m_aac->speechEngine();
+    const QString problem = speech ? speech->voiceProblem(code, name) : QString();
+    emit languageSaved(problem.isEmpty() ? words : problem, !problem.isEmpty());
+    if (!problem.isEmpty())
+        words += QStringLiteral(". ") + problem + QStringLiteral(". ") + speech->voiceAdvice(code);
+    return words;
+}
+
 void AppSettingsScreen::applySettings()
 {
     auto& profile = m_aac->userProfile();
+    const QString languageBefore = profile.language;
     profile.nickname = m_nickname->text().trimmed();
     profile.theme    = m_theme->currentIndex();
     if (m_language)
@@ -222,8 +276,10 @@ void AppSettingsScreen::applySettings()
     m_aac->applyTheme();
 
     // ⭐ System‑priority announcement
+    const QString language = aboutLanguage(languageBefore);
     if (m_aac->speechEngine())
-        m_aac->speechEngine()->speakNotification(tr("Saved"), SpeechPriority::System);
+        m_aac->speechEngine()->speakNotification(language.isEmpty() ? tr("Saved") : tr("Saved") + QStringLiteral(". ") + language,
+                                                 SpeechPriority::System);
 
     emit backRequested();
 }

@@ -1,4 +1,5 @@
 #include "AACTranslations.h"
+#include "AACKeyboardLanguages.h"
 
 #include <QDir>
 #include <QGuiApplication>
@@ -6,8 +7,10 @@
 #include <QLocale>
 #include <QSettings>
 #include <QTranslator>
+#include <algorithm>
 
 static const QString Folder = QStringLiteral(":/translations");
+static QString s_inUse;
 
 QStringList AACTranslations::languages()
 {
@@ -38,6 +41,47 @@ QString AACTranslations::toUse(const QString& chosen)
     return QString();
 }
 
+QString AACTranslations::inUse() { return s_inUse; }
+
+// Two kinds of one language, such as Portuguese, need their countries to tell them apart
+static bool needsCountry(const QString& code)
+{
+    const QString language = code.section(QLatin1Char('_'), 0, 0);
+    const QStringList built = AACTranslations::languages();
+    return code != language && std::count_if(built.begin(), built.end(), [&language](const QString& other) {
+        return other.section(QLatin1Char('_'), 0, 0) == language;
+    }) > 1;
+}
+
+QString AACTranslations::ownName(const QString& code)
+{
+    if (code.isEmpty() || code == QLatin1String("en"))
+        return QStringLiteral("English");
+    const QLocale locale(code);
+    QString name = locale.nativeLanguageName();
+    // Qt gives "español de España" and "português europeu" for these
+    if (locale.language() == QLocale::Spanish)
+        name = QStringLiteral("español");
+    else if (locale.language() == QLocale::Portuguese)
+        name = QStringLiteral("português");
+    if (name.isEmpty())
+        return AACTranslations::name(code);
+    name = locale.toUpper(name.left(1)) + name.mid(1);
+    return needsCountry(code) ? QStringLiteral("%1 (%2)").arg(name, locale.nativeTerritoryName()) : name;
+}
+
+QString AACTranslations::name(const QString& code)
+{
+    const QString language = code.isEmpty() ? QStringLiteral("en") : code.section(QLatin1Char('_'), 0, 0);
+    const QLocale locale(code);
+    QString name = QLocale::languageToString(QLocale(language).language());
+    for (const AACKeyboardLanguage& known : AACKeyboardLanguages::all()) {
+        if (known.code == language)
+            name = known.name; // these can be translated
+    }
+    return needsCountry(code) ? QStringLiteral("%1 (%2)").arg(name, QLocale::territoryToString(locale.territory())) : name;
+}
+
 void AACTranslations::load()
 {
     const QString code = toUse(QSettings().value(QStringLiteral("aac/profile/languageCode")).toString());
@@ -47,6 +91,7 @@ void AACTranslations::load()
     auto* words = new QTranslator(qApp);
     if (!words->load(Folder + QStringLiteral("/aac_") + code) || !qApp->installTranslator(words))
         return;
+    s_inUse = code;
     // The few that Qt says itself, such as what a screen reader can do with a control
     auto* qtWords = new QTranslator(qApp);
     if (qtWords->load(QLocale(code), QStringLiteral("qtbase"), QStringLiteral("_"),

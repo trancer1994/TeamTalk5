@@ -1940,6 +1940,10 @@ connect(m_speechSettingsScreen, &AACSpeechSettingsScreen::backRequested,
         this, &AACMainWindow::backFromSettings);
 connect(m_appSettingsScreen, &AppSettingsScreen::backRequested,
         this, &AACMainWindow::backFromSettings);
+connect(m_appSettingsScreen, &AppSettingsScreen::languageSaved, this, [this](const QString& words, bool problem) {
+    m_titleBar->showNotice(problem ? QStringLiteral("!") : QStringLiteral("✓"), words,
+                           problem ? tr("Check your voice") : tr("New language next time"), true);
+});
 connect(m_aacMainScreen, &AACMainScreen::recorderRequested,
         this, [this]() {
             showConversationRecorder();

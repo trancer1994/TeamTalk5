@@ -1457,15 +1457,11 @@ void AACSettingsScreen::putSettingsBack()
 void AACSettingsScreen::tellAboutVoice()
 {
     AACSpeechEngine* speech = m_aac ? m_aac->speechEngine() : nullptr;
-    if (!speech || speech->voiceSpeaksKeyboardLanguage())
+    const AACKeyboardLanguage& language = AACKeyboardLanguages::chosen();
+    const QString problem = speech ? speech->voiceProblem(language.code, language.name) : QString();
+    if (problem.isEmpty())
         return;
-    const QString name = AACKeyboardLanguages::chosen().name;
-    const QString problem = tr("Your voice does not speak %1").arg(name);
-    speech->speakNotification(problem + QStringLiteral(". ")
-        + (speech->anyVoiceSpeaksKeyboardLanguage()
-               ? tr("You can choose one that does in Speech Settings.")
-               : tr("No voice on this device does. You can add one in the device's own settings, "
-                    "and then choose it in Speech Settings.")));
+    speech->speakNotification(problem + QStringLiteral(". ") + speech->voiceAdvice(language.code));
     emit voiceDoesNotFit(problem);
 }
 

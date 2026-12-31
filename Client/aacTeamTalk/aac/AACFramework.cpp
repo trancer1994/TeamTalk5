@@ -3276,7 +3276,7 @@ void AACSpeechEngine::setVoice(const QString& voiceName, const QString& language
 }
 
 // Some voices do not say which language they are for. Those are taken to be right.
-static bool speaksKeyboardLanguage(const AACVoice& voice)
+static bool speaks(const AACVoice& voice, const QString& languageCode)
 {
     const auto family = [](QLocale::Language language) {
         return language == QLocale::NorwegianNynorsk ? QLocale::NorwegianBokmal
@@ -3285,18 +3285,31 @@ static bool speaksKeyboardLanguage(const AACVoice& voice)
     };
     const QLocale::Language spoken = voice.locale.language();
     return spoken == QLocale::C || spoken == QLocale::AnyLanguage
-        || family(spoken) == family(QLocale(AACKeyboardLanguages::chosen().code).language());
+        || family(spoken) == family(QLocale(languageCode).language());
 }
 
 bool AACSpeechEngine::voiceSpeaksKeyboardLanguage() const
 {
-    return !m_tts || speaksKeyboardLanguage(m_tts->voice());
+    return !m_tts || speaks(m_tts->voice(), AACKeyboardLanguages::chosen().code);
 }
 
-bool AACSpeechEngine::anyVoiceSpeaksKeyboardLanguage() const
+QString AACSpeechEngine::voiceProblem(const QString& languageCode, const QString& name) const
+{
+    if (!m_tts || speaks(m_tts->voice(), languageCode))
+        return QString();
+    //: %1 is a language, such as French
+    return tr("Your voice does not speak %1").arg(name);
+}
+
+QString AACSpeechEngine::voiceAdvice(const QString& languageCode) const
 {
     const QList<AACVoice> voices = m_tts ? m_tts->knownVoices() : QList<AACVoice>();
-    return std::any_of(voices.begin(), voices.end(), speaksKeyboardLanguage);
+    const bool any = std::any_of(voices.begin(), voices.end(), [&languageCode](const AACVoice& voice) {
+        return speaks(voice, languageCode);
+    });
+    return any ? tr("You can choose one that does in Speech Settings.")
+               : tr("No voice on this device does. You can add one in the device's own settings, "
+                    "and then choose it in Speech Settings.");
 }
 
 // Letters are said by their names if the voice does not know them

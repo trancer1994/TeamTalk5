@@ -758,7 +758,9 @@ bool shouldSpeakScanning() const;
     AACVoice defaultVoice() const { return m_defaultVoice; }
     // For the language on the AAC keyboard
     bool voiceSpeaksKeyboardLanguage() const;
-    bool anyVoiceSpeaksKeyboardLanguage() const;
+    // What to tell somebody whose voice does not speak a language. Empty if it does.
+    QString voiceProblem(const QString& languageCode, const QString& name) const;
+    QString voiceAdvice(const QString& languageCode) const;
     void keyboardLanguageChanged();
     AACSpeechOutput::State state() const { return m_tts->state(); }
     void setRate(double rate);

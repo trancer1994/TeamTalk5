@@ -29,6 +29,8 @@ public:
 
 signals:
     void backRequested();
+    // After Save, for the title bar. A problem is that their voice does not speak it.
+    void languageSaved(const QString& words, bool problem);
 
 protected:
     void showEvent(QShowEvent* event) override;
@@ -39,6 +41,9 @@ private slots:
     void showToggles();
 
 private:
+    // What to say about a new choice of language, or empty if the app has it already
+    QString aboutLanguage(const QString& before);
+
     QVBoxLayout* m_column = nullptr;
     bool m_changing = false; // one of these is being changed on a screen of its own
 

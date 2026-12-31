@@ -14,4 +14,11 @@ public:
     static QStringList languages();
     // The chosen language, or that of the computer for no choice. Empty means English.
     static QString toUse(const QString& chosen);
+    // The one that the app has now. Empty means English.
+    static QString inUse();
+
+    // What a language calls itself, such as "Deutsch", so that people can find their own
+    static QString ownName(const QString& code);
+    // What the app calls it, for a voice that may not be able to say its own name
+    static QString name(const QString& code);
 };

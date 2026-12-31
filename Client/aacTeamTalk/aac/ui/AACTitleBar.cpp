@@ -124,7 +124,11 @@ void AACTitleBar::makeRoom()
     if (!m_words.isEmpty()) {
         room -= layout()->spacing();
         // Every widthOf leaves the notice as it was measured
-        bool both = title + widthOf(m_notice, m_symbol + QLatin1Char(' ') + m_words) <= room;
+        const int whole = widthOf(m_notice, m_symbol + QLatin1Char(' ') + m_words);
+        bool both = title + whole <= room;
+        // Few words are better than many with the end cut off
+        if (m_covering && whole > room + layout()->spacing())
+            widthOf(m_notice, m_symbol + QLatin1Char(' ') + m_fewWords);
         if (!both && !m_covering) {
             if (title + widthOf(m_notice, m_symbol + QLatin1Char(' ') + m_fewWords) > room)
                 widthOf(m_notice, m_symbol);
