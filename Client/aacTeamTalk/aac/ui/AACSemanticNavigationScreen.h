@@ -34,7 +34,7 @@ public:
 
         addJump(tr("Next sad event"), "emotion_sad");
         addJump(tr("Next happy event"), "emotion_happy");
-        addJump(tr("Next need_help event"), "need_help");
+        addJump(tr("Next request for help"), "need_help");
         addJump(tr("Next urgent event"), "urgent");
 
         root->addStretch(1);

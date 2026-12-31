@@ -1,5 +1,6 @@
 #pragma once
 
+#include <QLocale>
 #include <QStringList>
 
 // The app's own words in other languages. They are built into the app from translations/aac_*.ts,
@@ -21,4 +22,7 @@ public:
     static QString ownName(const QString& code);
     // What the app calls it, for a voice that may not be able to say its own name
     static QString name(const QString& code);
+    // The language and country of a voice, such as "German (Germany)", in the app's language.
+    // Empty if the voice does not say.
+    static QString voiceLanguage(const QLocale& locale);
 };

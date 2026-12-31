@@ -4380,7 +4380,7 @@ Drücken Sie Escape, um zurückzugehen.</translation>
             <translation type="unfinished">Nächstes glückliches Ereignis</translation>
         </message>
         <message>
-            <source>Next need_help event</source>
+            <source>Next request for help</source>
             <translation type="unfinished">Nächste Bitte um Hilfe</translation>
         </message>
         <message>
@@ -6628,6 +6628,799 @@ Drücken Sie Escape, um zurückzugehen.</translation>
             <source> off</source>
             <extracomment>Said after the name of a setting, such as "Dwell off". Keep the space at the start.</extracomment>
             <translation type="unfinished"> aus</translation>
+        </message>
+    </context>
+    <context>
+        <name>AACTranslations</name>
+        <message>
+            <source>Afrikaans</source>
+            <extracomment>A language that a voice speaks</extracomment>
+            <translation type="unfinished">Afrikaans</translation>
+        </message>
+        <message>
+            <source>Amharic</source>
+            <extracomment>A language that a voice speaks</extracomment>
+            <translation type="unfinished">Amharisch</translation>
+        </message>
+        <message>
+            <source>Armenian</source>
+            <extracomment>A language that a voice speaks</extracomment>
+            <translation type="unfinished">Armenisch</translation>
+        </message>
+        <message>
+            <source>Basque</source>
+            <extracomment>A language that a voice speaks</extracomment>
+            <translation type="unfinished">Baskisch</translation>
+        </message>
+        <message>
+            <source>Belarusian</source>
+            <extracomment>A language that a voice speaks</extracomment>
+            <translation type="unfinished">Belarussisch</translation>
+        </message>
+        <message>
+            <source>Bangla</source>
+            <extracomment>A language that a voice speaks</extracomment>
+            <translation type="unfinished">Bengalisch</translation>
+        </message>
+        <message>
+            <source>Bosnian</source>
+            <extracomment>A language that a voice speaks</extracomment>
+            <translation type="unfinished">Bosnisch</translation>
+        </message>
+        <message>
+            <source>Burmese</source>
+            <extracomment>A language that a voice speaks</extracomment>
+            <translation type="unfinished">Birmanisch</translation>
+        </message>
+        <message>
+            <source>Cantonese</source>
+            <extracomment>A language that a voice speaks</extracomment>
+            <translation type="unfinished">Kantonesisch</translation>
+        </message>
+        <message>
+            <source>Chinese</source>
+            <extracomment>A language that a voice speaks</extracomment>
+            <translation type="unfinished">Chinesisch</translation>
+        </message>
+        <message>
+            <source>Filipino</source>
+            <extracomment>A language that a voice speaks</extracomment>
+            <translation type="unfinished">Filipino</translation>
+        </message>
+        <message>
+            <source>Galician</source>
+            <extracomment>A language that a voice speaks</extracomment>
+            <translation type="unfinished">Galicisch</translation>
+        </message>
+        <message>
+            <source>Georgian</source>
+            <extracomment>A language that a voice speaks</extracomment>
+            <translation type="unfinished">Georgisch</translation>
+        </message>
+        <message>
+            <source>Gujarati</source>
+            <extracomment>A language that a voice speaks</extracomment>
+            <translation type="unfinished">Gujarati</translation>
+        </message>
+        <message>
+            <source>Hindi</source>
+            <extracomment>A language that a voice speaks</extracomment>
+            <translation type="unfinished">Hindi</translation>
+        </message>
+        <message>
+            <source>Indonesian</source>
+            <extracomment>A language that a voice speaks</extracomment>
+            <translation type="unfinished">Indonesisch</translation>
+        </message>
+        <message>
+            <source>Japanese</source>
+            <extracomment>A language that a voice speaks</extracomment>
+            <translation type="unfinished">Japanisch</translation>
+        </message>
+        <message>
+            <source>Javanese</source>
+            <extracomment>A language that a voice speaks</extracomment>
+            <translation type="unfinished">Javanisch</translation>
+        </message>
+        <message>
+            <source>Kannada</source>
+            <extracomment>A language that a voice speaks</extracomment>
+            <translation type="unfinished">Kannada</translation>
+        </message>
+        <message>
+            <source>Kazakh</source>
+            <extracomment>A language that a voice speaks</extracomment>
+            <translation type="unfinished">Kasachisch</translation>
+        </message>
+        <message>
+            <source>Khmer</source>
+            <extracomment>A language that a voice speaks</extracomment>
+            <translation type="unfinished">Khmer</translation>
+        </message>
+        <message>
+            <source>Korean</source>
+            <extracomment>A language that a voice speaks</extracomment>
+            <translation type="unfinished">Koreanisch</translation>
+        </message>
+        <message>
+            <source>Lao</source>
+            <extracomment>A language that a voice speaks</extracomment>
+            <translation type="unfinished">Laotisch</translation>
+        </message>
+        <message>
+            <source>Luxembourgish</source>
+            <extracomment>A language that a voice speaks</extracomment>
+            <translation type="unfinished">Luxemburgisch</translation>
+        </message>
+        <message>
+            <source>Macedonian</source>
+            <extracomment>A language that a voice speaks</extracomment>
+            <translation type="unfinished">Mazedonisch</translation>
+        </message>
+        <message>
+            <source>Malay</source>
+            <extracomment>A language that a voice speaks</extracomment>
+            <translation type="unfinished">Malaiisch</translation>
+        </message>
+        <message>
+            <source>Malayalam</source>
+            <extracomment>A language that a voice speaks</extracomment>
+            <translation type="unfinished">Malayalam</translation>
+        </message>
+        <message>
+            <source>Marathi</source>
+            <extracomment>A language that a voice speaks</extracomment>
+            <translation type="unfinished">Marathi</translation>
+        </message>
+        <message>
+            <source>Mongolian</source>
+            <extracomment>A language that a voice speaks</extracomment>
+            <translation type="unfinished">Mongolisch</translation>
+        </message>
+        <message>
+            <source>Nepali</source>
+            <extracomment>A language that a voice speaks</extracomment>
+            <translation type="unfinished">Nepalesisch</translation>
+        </message>
+        <message>
+            <source>Norwegian Nynorsk</source>
+            <extracomment>A language that a voice speaks</extracomment>
+            <translation type="unfinished">Nynorsk</translation>
+        </message>
+        <message>
+            <source>Pashto</source>
+            <extracomment>A language that a voice speaks</extracomment>
+            <translation type="unfinished">Paschtu</translation>
+        </message>
+        <message>
+            <source>Punjabi</source>
+            <extracomment>A language that a voice speaks</extracomment>
+            <translation type="unfinished">Punjabi</translation>
+        </message>
+        <message>
+            <source>Scottish Gaelic</source>
+            <extracomment>A language that a voice speaks</extracomment>
+            <translation type="unfinished">Schottisch-Gälisch</translation>
+        </message>
+        <message>
+            <source>Serbian</source>
+            <extracomment>A language that a voice speaks</extracomment>
+            <translation type="unfinished">Serbisch</translation>
+        </message>
+        <message>
+            <source>Sinhala</source>
+            <extracomment>A language that a voice speaks</extracomment>
+            <translation type="unfinished">Singhalesisch</translation>
+        </message>
+        <message>
+            <source>Somali</source>
+            <extracomment>A language that a voice speaks</extracomment>
+            <translation type="unfinished">Somali</translation>
+        </message>
+        <message>
+            <source>Swahili</source>
+            <extracomment>A language that a voice speaks</extracomment>
+            <translation type="unfinished">Suaheli</translation>
+        </message>
+        <message>
+            <source>Tamil</source>
+            <extracomment>A language that a voice speaks</extracomment>
+            <translation type="unfinished">Tamil</translation>
+        </message>
+        <message>
+            <source>Telugu</source>
+            <extracomment>A language that a voice speaks</extracomment>
+            <translation type="unfinished">Telugu</translation>
+        </message>
+        <message>
+            <source>Thai</source>
+            <extracomment>A language that a voice speaks</extracomment>
+            <translation type="unfinished">Thailändisch</translation>
+        </message>
+        <message>
+            <source>Urdu</source>
+            <extracomment>A language that a voice speaks</extracomment>
+            <translation type="unfinished">Urdu</translation>
+        </message>
+        <message>
+            <source>Uzbek</source>
+            <extracomment>A language that a voice speaks</extracomment>
+            <translation type="unfinished">Usbekisch</translation>
+        </message>
+        <message>
+            <source>Zulu</source>
+            <extracomment>A language that a voice speaks</extracomment>
+            <translation type="unfinished">Zulu</translation>
+        </message>
+        <message>
+            <source>Albania</source>
+            <extracomment>The country of a voice</extracomment>
+            <translation type="unfinished">Albanien</translation>
+        </message>
+        <message>
+            <source>Algeria</source>
+            <extracomment>The country of a voice</extracomment>
+            <translation type="unfinished">Algerien</translation>
+        </message>
+        <message>
+            <source>Argentina</source>
+            <extracomment>The country of a voice</extracomment>
+            <translation type="unfinished">Argentinien</translation>
+        </message>
+        <message>
+            <source>Armenia</source>
+            <extracomment>The country of a voice</extracomment>
+            <translation type="unfinished">Armenien</translation>
+        </message>
+        <message>
+            <source>Australia</source>
+            <extracomment>The country of a voice</extracomment>
+            <translation type="unfinished">Australien</translation>
+        </message>
+        <message>
+            <source>Austria</source>
+            <extracomment>The country of a voice</extracomment>
+            <translation type="unfinished">Österreich</translation>
+        </message>
+        <message>
+            <source>Azerbaijan</source>
+            <extracomment>The country of a voice</extracomment>
+            <translation type="unfinished">Aserbaidschan</translation>
+        </message>
+        <message>
+            <source>Bahrain</source>
+            <extracomment>The country of a voice</extracomment>
+            <translation type="unfinished">Bahrain</translation>
+        </message>
+        <message>
+            <source>Bangladesh</source>
+            <extracomment>The country of a voice</extracomment>
+            <translation type="unfinished">Bangladesch</translation>
+        </message>
+        <message>
+            <source>Belarus</source>
+            <extracomment>The country of a voice</extracomment>
+            <translation type="unfinished">Belarus</translation>
+        </message>
+        <message>
+            <source>Belgium</source>
+            <extracomment>The country of a voice</extracomment>
+            <translation type="unfinished">Belgien</translation>
+        </message>
+        <message>
+            <source>Bolivia</source>
+            <extracomment>The country of a voice</extracomment>
+            <translation type="unfinished">Bolivien</translation>
+        </message>
+        <message>
+            <source>Bosnia &amp; Herzegovina</source>
+            <extracomment>The country of a voice</extracomment>
+            <translation type="unfinished">Bosnien und Herzegowina</translation>
+        </message>
+        <message>
+            <source>Hong Kong SAR China</source>
+            <extracomment>The country of a voice</extracomment>
+            <translation type="unfinished">Hongkong</translation>
+        </message>
+        <message>
+            <source>Macao SAR China</source>
+            <extracomment>The country of a voice</extracomment>
+            <translation type="unfinished">Macau</translation>
+        </message>
+        <message>
+            <source>North Macedonia</source>
+            <extracomment>The country of a voice</extracomment>
+            <translation type="unfinished">Nordmazedonien</translation>
+        </message>
+        <message>
+            <source>Myanmar (Burma)</source>
+            <extracomment>The country of a voice</extracomment>
+            <translation type="unfinished">Myanmar</translation>
+        </message>
+        <message>
+            <source>Türkiye</source>
+            <extracomment>The country of a voice</extracomment>
+            <translation type="unfinished">Türkei</translation>
+        </message>
+        <message>
+            <source>Brazil</source>
+            <extracomment>The country of a voice</extracomment>
+            <translation type="unfinished">Brasilien</translation>
+        </message>
+        <message>
+            <source>Bulgaria</source>
+            <extracomment>The country of a voice</extracomment>
+            <translation type="unfinished">Bulgarien</translation>
+        </message>
+        <message>
+            <source>Cambodia</source>
+            <extracomment>The country of a voice</extracomment>
+            <translation type="unfinished">Kambodscha</translation>
+        </message>
+        <message>
+            <source>Canada</source>
+            <extracomment>The country of a voice</extracomment>
+            <translation type="unfinished">Kanada</translation>
+        </message>
+        <message>
+            <source>Chile</source>
+            <extracomment>The country of a voice</extracomment>
+            <translation type="unfinished">Chile</translation>
+        </message>
+        <message>
+            <source>China</source>
+            <extracomment>The country of a voice</extracomment>
+            <translation type="unfinished">China</translation>
+        </message>
+        <message>
+            <source>Colombia</source>
+            <extracomment>The country of a voice</extracomment>
+            <translation type="unfinished">Kolumbien</translation>
+        </message>
+        <message>
+            <source>Costa Rica</source>
+            <extracomment>The country of a voice</extracomment>
+            <translation type="unfinished">Costa Rica</translation>
+        </message>
+        <message>
+            <source>Croatia</source>
+            <extracomment>The country of a voice</extracomment>
+            <translation type="unfinished">Kroatien</translation>
+        </message>
+        <message>
+            <source>Cuba</source>
+            <extracomment>The country of a voice</extracomment>
+            <translation type="unfinished">Kuba</translation>
+        </message>
+        <message>
+            <source>Cyprus</source>
+            <extracomment>The country of a voice</extracomment>
+            <translation type="unfinished">Zypern</translation>
+        </message>
+        <message>
+            <source>Czechia</source>
+            <extracomment>The country of a voice</extracomment>
+            <translation type="unfinished">Tschechien</translation>
+        </message>
+        <message>
+            <source>Denmark</source>
+            <extracomment>The country of a voice</extracomment>
+            <translation type="unfinished">Dänemark</translation>
+        </message>
+        <message>
+            <source>Dominican Republic</source>
+            <extracomment>The country of a voice</extracomment>
+            <translation type="unfinished">Dominikanische Republik</translation>
+        </message>
+        <message>
+            <source>Ecuador</source>
+            <extracomment>The country of a voice</extracomment>
+            <translation type="unfinished">Ecuador</translation>
+        </message>
+        <message>
+            <source>Egypt</source>
+            <extracomment>The country of a voice</extracomment>
+            <translation type="unfinished">Ägypten</translation>
+        </message>
+        <message>
+            <source>El Salvador</source>
+            <extracomment>The country of a voice</extracomment>
+            <translation type="unfinished">El Salvador</translation>
+        </message>
+        <message>
+            <source>Estonia</source>
+            <extracomment>The country of a voice</extracomment>
+            <translation type="unfinished">Estland</translation>
+        </message>
+        <message>
+            <source>Ethiopia</source>
+            <extracomment>The country of a voice</extracomment>
+            <translation type="unfinished">Äthiopien</translation>
+        </message>
+        <message>
+            <source>Finland</source>
+            <extracomment>The country of a voice</extracomment>
+            <translation type="unfinished">Finnland</translation>
+        </message>
+        <message>
+            <source>France</source>
+            <extracomment>The country of a voice</extracomment>
+            <translation type="unfinished">Frankreich</translation>
+        </message>
+        <message>
+            <source>Georgia</source>
+            <extracomment>The country of a voice</extracomment>
+            <translation type="unfinished">Georgien</translation>
+        </message>
+        <message>
+            <source>Germany</source>
+            <extracomment>The country of a voice</extracomment>
+            <translation type="unfinished">Deutschland</translation>
+        </message>
+        <message>
+            <source>Greece</source>
+            <extracomment>The country of a voice</extracomment>
+            <translation type="unfinished">Griechenland</translation>
+        </message>
+        <message>
+            <source>Guatemala</source>
+            <extracomment>The country of a voice</extracomment>
+            <translation type="unfinished">Guatemala</translation>
+        </message>
+        <message>
+            <source>Honduras</source>
+            <extracomment>The country of a voice</extracomment>
+            <translation type="unfinished">Honduras</translation>
+        </message>
+        <message>
+            <source>Hungary</source>
+            <extracomment>The country of a voice</extracomment>
+            <translation type="unfinished">Ungarn</translation>
+        </message>
+        <message>
+            <source>Iceland</source>
+            <extracomment>The country of a voice</extracomment>
+            <translation type="unfinished">Island</translation>
+        </message>
+        <message>
+            <source>India</source>
+            <extracomment>The country of a voice</extracomment>
+            <translation type="unfinished">Indien</translation>
+        </message>
+        <message>
+            <source>Indonesia</source>
+            <extracomment>The country of a voice</extracomment>
+            <translation type="unfinished">Indonesien</translation>
+        </message>
+        <message>
+            <source>Iran</source>
+            <extracomment>The country of a voice</extracomment>
+            <translation type="unfinished">Iran</translation>
+        </message>
+        <message>
+            <source>Iraq</source>
+            <extracomment>The country of a voice</extracomment>
+            <translation type="unfinished">Irak</translation>
+        </message>
+        <message>
+            <source>Ireland</source>
+            <extracomment>The country of a voice</extracomment>
+            <translation type="unfinished">Irland</translation>
+        </message>
+        <message>
+            <source>Israel</source>
+            <extracomment>The country of a voice</extracomment>
+            <translation type="unfinished">Israel</translation>
+        </message>
+        <message>
+            <source>Italy</source>
+            <extracomment>The country of a voice</extracomment>
+            <translation type="unfinished">Italien</translation>
+        </message>
+        <message>
+            <source>Japan</source>
+            <extracomment>The country of a voice</extracomment>
+            <translation type="unfinished">Japan</translation>
+        </message>
+        <message>
+            <source>Jordan</source>
+            <extracomment>The country of a voice</extracomment>
+            <translation type="unfinished">Jordanien</translation>
+        </message>
+        <message>
+            <source>Kazakhstan</source>
+            <extracomment>The country of a voice</extracomment>
+            <translation type="unfinished">Kasachstan</translation>
+        </message>
+        <message>
+            <source>Kenya</source>
+            <extracomment>The country of a voice</extracomment>
+            <translation type="unfinished">Kenia</translation>
+        </message>
+        <message>
+            <source>Kuwait</source>
+            <extracomment>The country of a voice</extracomment>
+            <translation type="unfinished">Kuwait</translation>
+        </message>
+        <message>
+            <source>Laos</source>
+            <extracomment>The country of a voice</extracomment>
+            <translation type="unfinished">Laos</translation>
+        </message>
+        <message>
+            <source>Latvia</source>
+            <extracomment>The country of a voice</extracomment>
+            <translation type="unfinished">Lettland</translation>
+        </message>
+        <message>
+            <source>Lebanon</source>
+            <extracomment>The country of a voice</extracomment>
+            <translation type="unfinished">Libanon</translation>
+        </message>
+        <message>
+            <source>Libya</source>
+            <extracomment>The country of a voice</extracomment>
+            <translation type="unfinished">Libyen</translation>
+        </message>
+        <message>
+            <source>Liechtenstein</source>
+            <extracomment>The country of a voice</extracomment>
+            <translation type="unfinished">Liechtenstein</translation>
+        </message>
+        <message>
+            <source>Lithuania</source>
+            <extracomment>The country of a voice</extracomment>
+            <translation type="unfinished">Litauen</translation>
+        </message>
+        <message>
+            <source>Luxembourg</source>
+            <extracomment>The country of a voice</extracomment>
+            <translation type="unfinished">Luxemburg</translation>
+        </message>
+        <message>
+            <source>Malaysia</source>
+            <extracomment>The country of a voice</extracomment>
+            <translation type="unfinished">Malaysia</translation>
+        </message>
+        <message>
+            <source>Malta</source>
+            <extracomment>The country of a voice</extracomment>
+            <translation type="unfinished">Malta</translation>
+        </message>
+        <message>
+            <source>Mexico</source>
+            <extracomment>The country of a voice</extracomment>
+            <translation type="unfinished">Mexiko</translation>
+        </message>
+        <message>
+            <source>Moldova</source>
+            <extracomment>The country of a voice</extracomment>
+            <translation type="unfinished">Moldau</translation>
+        </message>
+        <message>
+            <source>Mongolia</source>
+            <extracomment>The country of a voice</extracomment>
+            <translation type="unfinished">Mongolei</translation>
+        </message>
+        <message>
+            <source>Morocco</source>
+            <extracomment>The country of a voice</extracomment>
+            <translation type="unfinished">Marokko</translation>
+        </message>
+        <message>
+            <source>Nepal</source>
+            <extracomment>The country of a voice</extracomment>
+            <translation type="unfinished">Nepal</translation>
+        </message>
+        <message>
+            <source>Netherlands</source>
+            <extracomment>The country of a voice</extracomment>
+            <translation type="unfinished">Niederlande</translation>
+        </message>
+        <message>
+            <source>New Zealand</source>
+            <extracomment>The country of a voice</extracomment>
+            <translation type="unfinished">Neuseeland</translation>
+        </message>
+        <message>
+            <source>Nicaragua</source>
+            <extracomment>The country of a voice</extracomment>
+            <translation type="unfinished">Nicaragua</translation>
+        </message>
+        <message>
+            <source>Nigeria</source>
+            <extracomment>The country of a voice</extracomment>
+            <translation type="unfinished">Nigeria</translation>
+        </message>
+        <message>
+            <source>Norway</source>
+            <extracomment>The country of a voice</extracomment>
+            <translation type="unfinished">Norwegen</translation>
+        </message>
+        <message>
+            <source>Oman</source>
+            <extracomment>The country of a voice</extracomment>
+            <translation type="unfinished">Oman</translation>
+        </message>
+        <message>
+            <source>Pakistan</source>
+            <extracomment>The country of a voice</extracomment>
+            <translation type="unfinished">Pakistan</translation>
+        </message>
+        <message>
+            <source>Panama</source>
+            <extracomment>The country of a voice</extracomment>
+            <translation type="unfinished">Panama</translation>
+        </message>
+        <message>
+            <source>Paraguay</source>
+            <extracomment>The country of a voice</extracomment>
+            <translation type="unfinished">Paraguay</translation>
+        </message>
+        <message>
+            <source>Peru</source>
+            <extracomment>The country of a voice</extracomment>
+            <translation type="unfinished">Peru</translation>
+        </message>
+        <message>
+            <source>Philippines</source>
+            <extracomment>The country of a voice</extracomment>
+            <translation type="unfinished">Philippinen</translation>
+        </message>
+        <message>
+            <source>Poland</source>
+            <extracomment>The country of a voice</extracomment>
+            <translation type="unfinished">Polen</translation>
+        </message>
+        <message>
+            <source>Portugal</source>
+            <extracomment>The country of a voice</extracomment>
+            <translation type="unfinished">Portugal</translation>
+        </message>
+        <message>
+            <source>Puerto Rico</source>
+            <extracomment>The country of a voice</extracomment>
+            <translation type="unfinished">Puerto Rico</translation>
+        </message>
+        <message>
+            <source>Qatar</source>
+            <extracomment>The country of a voice</extracomment>
+            <translation type="unfinished">Katar</translation>
+        </message>
+        <message>
+            <source>Romania</source>
+            <extracomment>The country of a voice</extracomment>
+            <translation type="unfinished">Rumänien</translation>
+        </message>
+        <message>
+            <source>Russia</source>
+            <extracomment>The country of a voice</extracomment>
+            <translation type="unfinished">Russland</translation>
+        </message>
+        <message>
+            <source>Saudi Arabia</source>
+            <extracomment>The country of a voice</extracomment>
+            <translation type="unfinished">Saudi-Arabien</translation>
+        </message>
+        <message>
+            <source>Serbia</source>
+            <extracomment>The country of a voice</extracomment>
+            <translation type="unfinished">Serbien</translation>
+        </message>
+        <message>
+            <source>Singapore</source>
+            <extracomment>The country of a voice</extracomment>
+            <translation type="unfinished">Singapur</translation>
+        </message>
+        <message>
+            <source>Slovakia</source>
+            <extracomment>The country of a voice</extracomment>
+            <translation type="unfinished">Slowakei</translation>
+        </message>
+        <message>
+            <source>Slovenia</source>
+            <extracomment>The country of a voice</extracomment>
+            <translation type="unfinished">Slowenien</translation>
+        </message>
+        <message>
+            <source>South Africa</source>
+            <extracomment>The country of a voice</extracomment>
+            <translation type="unfinished">Südafrika</translation>
+        </message>
+        <message>
+            <source>South Korea</source>
+            <extracomment>The country of a voice</extracomment>
+            <translation type="unfinished">Südkorea</translation>
+        </message>
+        <message>
+            <source>Spain</source>
+            <extracomment>The country of a voice</extracomment>
+            <translation type="unfinished">Spanien</translation>
+        </message>
+        <message>
+            <source>Sri Lanka</source>
+            <extracomment>The country of a voice</extracomment>
+            <translation type="unfinished">Sri Lanka</translation>
+        </message>
+        <message>
+            <source>Sweden</source>
+            <extracomment>The country of a voice</extracomment>
+            <translation type="unfinished">Schweden</translation>
+        </message>
+        <message>
+            <source>Switzerland</source>
+            <extracomment>The country of a voice</extracomment>
+            <translation type="unfinished">Schweiz</translation>
+        </message>
+        <message>
+            <source>Syria</source>
+            <extracomment>The country of a voice</extracomment>
+            <translation type="unfinished">Syrien</translation>
+        </message>
+        <message>
+            <source>Taiwan</source>
+            <extracomment>The country of a voice</extracomment>
+            <translation type="unfinished">Taiwan</translation>
+        </message>
+        <message>
+            <source>Tanzania</source>
+            <extracomment>The country of a voice</extracomment>
+            <translation type="unfinished">Tansania</translation>
+        </message>
+        <message>
+            <source>Thailand</source>
+            <extracomment>The country of a voice</extracomment>
+            <translation type="unfinished">Thailand</translation>
+        </message>
+        <message>
+            <source>Tunisia</source>
+            <extracomment>The country of a voice</extracomment>
+            <translation type="unfinished">Tunesien</translation>
+        </message>
+        <message>
+            <source>Ukraine</source>
+            <extracomment>The country of a voice</extracomment>
+            <translation type="unfinished">Ukraine</translation>
+        </message>
+        <message>
+            <source>United Arab Emirates</source>
+            <extracomment>The country of a voice</extracomment>
+            <translation type="unfinished">Vereinigte Arabische Emirate</translation>
+        </message>
+        <message>
+            <source>United Kingdom</source>
+            <extracomment>The country of a voice</extracomment>
+            <translation type="unfinished">Vereinigtes Königreich</translation>
+        </message>
+        <message>
+            <source>United States</source>
+            <extracomment>The country of a voice</extracomment>
+            <translation type="unfinished">USA</translation>
+        </message>
+        <message>
+            <source>Uruguay</source>
+            <extracomment>The country of a voice</extracomment>
+            <translation type="unfinished">Uruguay</translation>
+        </message>
+        <message>
+            <source>Uzbekistan</source>
+            <extracomment>The country of a voice</extracomment>
+            <translation type="unfinished">Usbekistan</translation>
+        </message>
+        <message>
+            <source>Venezuela</source>
+            <extracomment>The country of a voice</extracomment>
+            <translation type="unfinished">Venezuela</translation>
+        </message>
+        <message>
+            <source>Vietnam</source>
+            <extracomment>The country of a voice</extracomment>
+            <translation type="unfinished">Vietnam</translation>
+        </message>
+        <message>
+            <source>Yemen</source>
+            <extracomment>The country of a voice</extracomment>
+            <translation type="unfinished">Jemen</translation>
         </message>
     </context>
     <context>

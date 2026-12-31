@@ -1,4 +1,5 @@
 #include "AACSpeechSettingsScreen.h"
+#include "AACTranslations.h"
 #include "AACTextField.h"
 #include <QLabel>
 #include "AACKeyButton.h"
@@ -958,11 +959,10 @@ void AACVoiceResolver::setVoices(const QList<AACVoice> &voices)
         VoiceInfo info;
         info.voice = v;
         // In words, because this is also said aloud
-        const QLocale locale = v.locale;
         QStringList parts;
         parts << v.name;
-        parts << QStringLiteral("%1 (%2)").arg(QLocale::languageToString(locale.language()),
-                                               QLocale::territoryToString(locale.territory()));
+        if (const QString language = AACTranslations::voiceLanguage(v.locale); !language.isEmpty())
+            parts << language;
         if (!v.details.isEmpty())
             parts << v.details;
         info.label = parts.join(", ");
