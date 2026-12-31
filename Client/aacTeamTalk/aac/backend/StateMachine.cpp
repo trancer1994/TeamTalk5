@@ -139,7 +139,7 @@ void StateMachine::onConnectionStateChanged(ConnectionState state)
 
     case ConnectionState::Connected:
         // AACMainWindow refreshes the channels, once it has saved the server
-        emit notifyUser(QStringLiteral("Connected to server"));
+        emit notifyUser(tr("Connected to server"));
         if (!m_goingBack)
             forgetLostChannel(); // it was on another server
         // Otherwise it stops once they are back in their channel
@@ -158,9 +158,9 @@ void StateMachine::onConnectionStateChanged(ConnectionState state)
         emit channelChanged(-1);
 
         if (state == ConnectionState::Disconnected)
-            emit notifyUser(QStringLiteral("Disconnected from server"));
+            emit notifyUser(tr("Disconnected from server"));
         else if (m_reconnecting)
-            emit notifyUser(QStringLiteral("Reconnect failed"));
+            emit notifyUser(tr("Reconnect failed"));
 
         // Kept even if it does not reconnect by itself, for when they do
         m_goingBack = false;
@@ -203,7 +203,7 @@ void StateMachine::giveUp()
     if (!std::exchange(m_reconnecting, false))
         return;
 
-    emit notifyUser(QStringLiteral("Reconnect attempts stopped"));
+    emit notifyUser(tr("Reconnect attempts stopped"));
     emit reconnectFailed();
     emit reconnectStopped();
 }
@@ -253,7 +253,7 @@ void StateMachine::attemptReconnect()
     }
 
     m_reconnectInProgress = true;
-    emit notifyUser(QStringLiteral("Reconnecting…"));
+    emit notifyUser(tr("Reconnecting…"));
     m_backend->reconnectQuietly();
 }
 

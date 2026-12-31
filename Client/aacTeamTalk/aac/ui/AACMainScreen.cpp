@@ -45,14 +45,14 @@ m_textBar = new AACTextBar(m_aac, this);
 m_rootLayout->addWidget(m_textBar);
 m_area->setShortSpacing(12);
 m_area->arrangeRow(m_textBar->keyRow(), AACPagedArea::LongestWord);
-m_textBar->field()->setAccessibleName("Message composer");
-m_textBar->field()->setAccessibleDescription("Type or edit your AAC message here.");
+m_textBar->field()->setAccessibleName(tr("Message composer"));
+m_textBar->field()->setAccessibleDescription(tr("Type or edit your AAC message here."));
 
 m_messageBar = new AACMessageBar(m_aac, this);
 m_rootLayout->addWidget(m_messageBar);
 m_area->arrangeRow(m_messageBar->keyRow());
-m_messageBar->setAccessibleName("Symbol message bar");
-m_messageBar->setAccessibleDescription("Insert symbols or pictographic AAC items into your message.");
+m_messageBar->setAccessibleName(tr("Symbol message bar"));
+m_messageBar->setAccessibleDescription(tr("Insert symbols or pictographic AAC items into your message."));
 m_messageBar->setFocusPolicy(Qt::NoFocus);
 
 // Predictive strip directly under text bar
@@ -60,8 +60,8 @@ m_predictiveStrip = new PredictiveStrip(this);
 m_predictiveStrip->setManager(m_aac);
 m_predictiveStrip->setTextBar(m_textBar);
 auto* predContainer = new QWidget(this);
-predContainer->setAccessibleName("Prediction suggestions");
-predContainer->setAccessibleDescription("Word and phrase suggestions based on what you are typing.");
+predContainer->setAccessibleName(tr("Prediction suggestions"));
+predContainer->setAccessibleDescription(tr("Word and phrase suggestions based on what you are typing."));
 predContainer->setFocusPolicy(Qt::NoFocus);
 auto* predLayout = new QVBoxLayout(predContainer);
 predLayout->setContentsMargins(0, 0, 0, 0);
@@ -78,8 +78,8 @@ QFont semanticFont = m_semanticLabel->font();
 semanticFont.setPointSizeF(12);
 m_semanticLabel->setFont(semanticFont);
 m_rootLayout->addWidget(m_semanticLabel);
-m_semanticLabel->setAccessibleName("Semantic context");
-m_semanticLabel->setAccessibleDescription("Shows the meaning category of the word under the cursor.");
+m_semanticLabel->setAccessibleName(tr("Semantic context"));
+m_semanticLabel->setAccessibleDescription(tr("Shows the meaning category of the word under the cursor."));
 m_semanticLabel->setFocusPolicy(Qt::NoFocus);
 
 // --- Cursor-aware semantic breadcrumb ---
@@ -91,15 +91,15 @@ QFont cursorFont = m_cursorSemanticLabel->font();
 cursorFont.setPointSizeF(10.5);
 m_cursorSemanticLabel->setFont(cursorFont);
 m_rootLayout->addWidget(m_cursorSemanticLabel);
-m_cursorSemanticLabel->setAccessibleName("Editing indicator");
-m_cursorSemanticLabel->setAccessibleDescription("Shows which word you are currently editing.");
+m_cursorSemanticLabel->setAccessibleName(tr("Editing indicator"));
+m_cursorSemanticLabel->setAccessibleDescription(tr("Shows which word you are currently editing."));
 m_cursorSemanticLabel->setFocusPolicy(Qt::NoFocus);
 
 auto* actionContainer = new QWidget(this);
-actionContainer->setAccessibleName("Action buttons");
+actionContainer->setAccessibleName(tr("Action buttons"));
 actionContainer->setAccessibleDescription(symbolGridShown()
-    ? "Keyboard, symbols, send, speak, and history controls."
-    : "Keyboard, send, speak, and history controls.");
+    ? tr("Keyboard, symbols, send, speak, and history controls.")
+    : tr("Keyboard, send, speak, and history controls."));
 actionContainer->setFocusPolicy(Qt::NoFocus);
 auto* actionLayout = new QVBoxLayout(actionContainer);
 actionLayout->setContentsMargins(0, 0, 0, 0);
@@ -129,11 +129,11 @@ for (QBoxLayout* row : {writeRow, sendRow, firstRow, secondRow}) // the inside o
 
 m_keyboardButton = new AACKeyButton(tr("Keyboard"), m_aac, this);
 writeRow->addWidget(m_keyboardButton, 1);
-m_keyboardButton->setAccessibleDescription("Open the AAC keyboard.");
+m_keyboardButton->setAccessibleDescription(tr("Open the AAC keyboard."));
 
 m_symbolsButton = new AACKeyButton(tr("Symbols"), m_aac, this);
 writeRow->addWidget(m_symbolsButton, 1);
-m_symbolsButton->setAccessibleDescription("Open the AAC symbol grid.");
+m_symbolsButton->setAccessibleDescription(tr("Open the AAC symbol grid."));
 
 // ------------------------------------------------------------
 // Typing Method Visibility (KeyboardOnly / SymbolGrid / Both)
@@ -142,23 +142,23 @@ applyTypingMethod();
 
 m_sendChannelBtn = new AACKeyButton(tr("Send to Channel"), m_aac, this);
 sendRow->addWidget(m_sendChannelBtn, 1);
-m_sendChannelBtn->setAccessibleDescription("Send your AAC message to the current channel.");
+m_sendChannelBtn->setAccessibleDescription(tr("Send your AAC message to the current channel."));
 
 m_sendPrivateBtn = new AACKeyButton(tr("Send Privately"), m_aac, this);
 sendRow->addWidget(m_sendPrivateBtn, 1);
-m_sendPrivateBtn->setAccessibleDescription("Send your AAC message privately to a selected user.");
+m_sendPrivateBtn->setAccessibleDescription(tr("Send your AAC message privately to a selected user."));
 
 m_speakBtn = new AACKeyButton(tr("Speak"), m_aac, this);
 secondRow->addWidget(m_speakBtn, 1);
-m_speakBtn->setAccessibleDescription("Speak your AAC message aloud.");
+m_speakBtn->setAccessibleDescription(tr("Speak your AAC message aloud."));
 
 m_historyButton = new AACKeyButton(tr("History"), m_aac, this);
 secondRow->addWidget(m_historyButton, 1);
-m_historyButton->setAccessibleDescription("Switch to the AAC message history tab.");
+m_historyButton->setAccessibleDescription(tr("Switch to the AAC message history tab."));
 
 m_recorderButton = new AACKeyButton(tr("Recorder"), m_aac, this);
 secondRow->addWidget(m_recorderButton, 1);
-m_recorderButton->setAccessibleDescription("Open the AAC conversation recorder.");
+m_recorderButton->setAccessibleDescription(tr("Open the AAC conversation recorder."));
 
 // Back is last on every screen
 QBoxLayout* lastRow = newRow(nullptr);

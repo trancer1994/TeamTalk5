@@ -156,9 +156,9 @@ void AACLinkReceiver::offerToWindows()
     // How to open a link, and a file
     const QString linkKind = QStringLiteral("Classes\\TeamTalkAAC.Link");
     const QString fileKind = QStringLiteral("Classes\\TeamTalkAAC.File");
-    put(linkKind, usual, QStringLiteral("TeamTalk link"));
+    put(linkKind, usual, tr("TeamTalk link"));
     put(linkKind, QStringLiteral("URL Protocol"), QString());
-    put(fileKind, usual, QStringLiteral("TeamTalk server file"));
+    put(fileKind, usual, tr("TeamTalk server file"));
     for (const QString& kind : {linkKind, fileKind}) {
         put(kind + QStringLiteral("\\DefaultIcon"), usual, QStringLiteral("\"%1\"").arg(app));
         put(kind + QStringLiteral("\\shell\\open\\command"), usual,

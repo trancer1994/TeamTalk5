@@ -644,16 +644,16 @@ std::function<void(const QVector<QPair<int,int>>&)> onMotorPlanVisualize;
         AACNode* mostUrgentItem() const;
 QString groupNameFor(SemanticGroup g) const {
     switch (g) {
-    case SemanticGroup::Emotion:  return "Emotion";
-    case SemanticGroup::Need:     return "Need";
-    case SemanticGroup::Social:   return "Social";
-    case SemanticGroup::Question: return "Question";
-    case SemanticGroup::Control:  return "Control";
-    case SemanticGroup::Letter:   return "Letter";
-    case SemanticGroup::Number:   return "Number";
-    case SemanticGroup::Symbol:   return "Symbol";
+    case SemanticGroup::Emotion:  return AACInputController::tr("Emotion");
+    case SemanticGroup::Need:     return AACInputController::tr("Need");
+    case SemanticGroup::Social:   return AACInputController::tr("Social");
+    case SemanticGroup::Question: return AACInputController::tr("Question");
+    case SemanticGroup::Control:  return AACInputController::tr("Control");
+    case SemanticGroup::Letter:   return AACInputController::tr("Letter");
+    case SemanticGroup::Number:   return AACInputController::tr("Number");
+    case SemanticGroup::Symbol:   return AACInputController::tr("Symbol");
     }
-    return "Unknown";
+    return AACInputController::tr("Unknown");
 }
         void jumpToSemanticGroup(SemanticGroup group);
         void jumpToMostUsedGroup();

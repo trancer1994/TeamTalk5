@@ -1,6 +1,7 @@
 #pragma once
 
 #include <QChar>
+#include <QCoreApplication>
 #include <QHash>
 #include <QString>
 #include <QStringList>
@@ -34,6 +35,7 @@ struct AACKeyboardLanguage
 // boxes, the suggestions and the names of letters all have to agree.
 class AACKeyboardLanguages
 {
+    Q_DECLARE_TR_FUNCTIONS(AACKeyboardLanguages)
 public:
     // By name, for the settings
     static const QVector<AACKeyboardLanguage>& all();

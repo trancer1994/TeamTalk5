@@ -380,71 +380,116 @@ void AACFocusManager::announce(const QString& message)
     QAccessible::updateAccessibility(&event);
 }
 
+// What one character is called, without saying whether it is a capital
+static QString characterName(QChar c)
+{
+    // Screen readers can stay silent when given one of these on its own.
+    static const QHash<QChar, QString> names{
+        {'\n', AACFocusManager::tr("new line")}, {' ', AACFocusManager::tr("space")},
+        {'.', AACFocusManager::tr("full stop")}, {',', AACFocusManager::tr("comma")},
+        {'?', AACFocusManager::tr("question mark")}, {'!', AACFocusManager::tr("exclamation mark")},
+        {'\'', AACFocusManager::tr("apostrophe")}, {'"', AACFocusManager::tr("quote")},
+        {':', AACFocusManager::tr("colon")}, {';', AACFocusManager::tr("semicolon")},
+        {'-', AACFocusManager::tr("dash")}, {'_', AACFocusManager::tr("underscore")},
+        {'/', AACFocusManager::tr("slash")}, {'\\', AACFocusManager::tr("backslash")},
+        {'(', AACFocusManager::tr("left bracket")}, {')', AACFocusManager::tr("right bracket")},
+        {'[', AACFocusManager::tr("left square bracket")},
+        {']', AACFocusManager::tr("right square bracket")}, {'{', AACFocusManager::tr("left brace")},
+        {'}', AACFocusManager::tr("right brace")}, {'<', AACFocusManager::tr("less than")},
+        {'>', AACFocusManager::tr("greater than")}, {'@', AACFocusManager::tr("at")},
+        {'#', AACFocusManager::tr("hash")}, {'*', AACFocusManager::tr("star")},
+        {'&', AACFocusManager::tr("and")}, {'+', AACFocusManager::tr("plus")},
+        {'=', AACFocusManager::tr("equals")}, {'%', AACFocusManager::tr("percent")},
+        {'|', AACFocusManager::tr("bar")}, {'~', AACFocusManager::tr("tilde")},
+        {'^', AACFocusManager::tr("caret")}, {'`', AACFocusManager::tr("grave")},
+        {u'…', AACFocusManager::tr("dot dot dot")}, {u'•', AACFocusManager::tr("bullet")},
+        {u'·', AACFocusManager::tr("middle dot")},
+        {u'¡', AACFocusManager::tr("upside down exclamation mark")},
+        {u'¿', AACFocusManager::tr("upside down question mark")},
+        {u'“', AACFocusManager::tr("left double quote")},
+        {u'”', AACFocusManager::tr("right double quote")},
+        {u'„', AACFocusManager::tr("low double quote")},
+        {u'‟', AACFocusManager::tr("reversed double quote")},
+        {u'‘', AACFocusManager::tr("left single quote")},
+        {u'’', AACFocusManager::tr("right single quote")},
+        {u'‚', AACFocusManager::tr("low single quote")},
+        {u'‛', AACFocusManager::tr("reversed single quote")}, {u'–', AACFocusManager::tr("short dash")},
+        {u'—', AACFocusManager::tr("long dash")}, {u'‑', AACFocusManager::tr("non-breaking hyphen")},
+        {u'¸', AACFocusManager::tr("cedilla")}, {u'〔', AACFocusManager::tr("left shell bracket")},
+        {u'〕', AACFocusManager::tr("right shell bracket")},
+        {u'【', AACFocusManager::tr("left black bracket")},
+        {u'】', AACFocusManager::tr("right black bracket")},
+        {u'『', AACFocusManager::tr("left corner bracket")},
+        {u'』', AACFocusManager::tr("right corner bracket")},
+        {u'（', AACFocusManager::tr("left wide bracket")},
+        {u'）', AACFocusManager::tr("right wide bracket")},
+        {u'⁄', AACFocusManager::tr("fraction slash")}, {u'∕', AACFocusManager::tr("division slash")},
+        {u'ː', AACFocusManager::tr("long vowel mark")}, {u'꞉', AACFocusManager::tr("letter colon")},
+        {QChar(0x037E), AACFocusManager::tr("Greek question mark")}};
+    // Voices can say nothing, or only "e", for these
+    static const QHash<QChar, QString> letters{
+        {u'æ', AACFocusManager::tr("a e joined")}, {u'œ', AACFocusManager::tr("o e joined")},
+        {u'ß', AACFocusManager::tr("sharp s")}, {u'ð', AACFocusManager::tr("eth")},
+        {u'þ', AACFocusManager::tr("thorn")}, {u'ø', AACFocusManager::tr("o with stroke")},
+        {u'đ', AACFocusManager::tr("d with stroke")}, {u'ħ', AACFocusManager::tr("h with stroke")},
+        {u'ł', AACFocusManager::tr("l with stroke")}, {u'ŧ', AACFocusManager::tr("t with stroke")},
+        {u'ƀ', AACFocusManager::tr("b with stroke")}, {u'ı', AACFocusManager::tr("i without a dot")},
+        {u'ŀ', AACFocusManager::tr("l middle dot")}, {u'ŋ', AACFocusManager::tr("eng")},
+        {u'ĸ', AACFocusManager::tr("kra")}, {u'ƒ', AACFocusManager::tr("f with hook")},
+        {u'ɓ', AACFocusManager::tr("b with hook")}, {u'ɗ', AACFocusManager::tr("d with hook")},
+        {u'ƥ', AACFocusManager::tr("p with hook")}, {u'ɱ', AACFocusManager::tr("m with hook")},
+        {u'β', AACFocusManager::tr("beta")}};
+    static const QHash<QChar, QString> marks{
+        {QChar(0x0300), AACFocusManager::tr("grave")}, {QChar(0x0301), AACFocusManager::tr("acute")},
+        {QChar(0x0302), AACFocusManager::tr("circumflex")},
+        {QChar(0x0303), AACFocusManager::tr("tilde")}, {QChar(0x0304), AACFocusManager::tr("macron")},
+        {QChar(0x0306), AACFocusManager::tr("breve")},
+        {QChar(0x0307), AACFocusManager::tr("dot above")},
+        {QChar(0x0308), AACFocusManager::tr("umlaut")},
+        {QChar(0x0309), AACFocusManager::tr("hook above")},
+        {QChar(0x030A), AACFocusManager::tr("ring")},
+        {QChar(0x030B), AACFocusManager::tr("double acute")},
+        {QChar(0x030C), AACFocusManager::tr("caron")},
+        {QChar(0x0323), AACFocusManager::tr("dot below")},
+        {QChar(0x0326), AACFocusManager::tr("comma below")},
+        {QChar(0x0327), AACFocusManager::tr("cedilla")}, {QChar(0x0328), AACFocusManager::tr("ogonek")}};
+    const QString named = AACKeyboardLanguages::spokenName(c);
+    if (!named.isEmpty())
+        return named;
+    if (names.contains(c))
+        return names.value(c);
+    if (letters.contains(c.toLower()))
+        return letters.value(c.toLower());
+    const QString parts = c.decomposition(); // é is e and an acute accent
+    if (c.isLetter() && parts.size() == 2 && marks.contains(parts.at(1)))
+        // ấ is also taken apart, and ά is said as "alpha acute"
+        //: A letter and its accent, such as "e acute"
+        return AACFocusManager::tr("%1 %2").arg(
+            parts.at(0).unicode() < 128 ? QString(parts.at(0)) : characterName(parts.at(0).toLower()),
+            marks.value(parts.at(1)));
+    return QString(c);
+}
+
 QString AACFocusManager::spokenText(const QString& text)
 {
     if (text.size() != 1)
         return text;
-    // Screen readers can stay silent when given one of these on its own.
-    static const QHash<QChar, QString> names{
-        {'\n', "new line"}, {' ', "space"}, {'.', "full stop"}, {',', "comma"}, {'?', "question mark"},
-        {'!', "exclamation mark"}, {'\'', "apostrophe"}, {'"', "quote"}, {':', "colon"},
-        {';', "semicolon"}, {'-', "dash"}, {'_', "underscore"}, {'/', "slash"},
-        {'\\', "backslash"}, {'(', "left bracket"}, {')', "right bracket"},
-        {'[', "left square bracket"}, {']', "right square bracket"}, {'{', "left brace"},
-        {'}', "right brace"}, {'<', "less than"}, {'>', "greater than"}, {'@', "at"},
-        {'#', "hash"}, {'*', "star"}, {'&', "and"}, {'+', "plus"}, {'=', "equals"},
-        {'%', "percent"}, {'|', "bar"}, {'~', "tilde"}, {'^', "caret"}, {'`', "grave"},
-        {u'…', "dot dot dot"}, {u'•', "bullet"}, {u'·', "middle dot"}, {u'¡', "upside down exclamation mark"},
-        {u'¿', "upside down question mark"}, {u'“', "left double quote"}, {u'”', "right double quote"},
-        {u'„', "low double quote"}, {u'‟', "reversed double quote"}, {u'‘', "left single quote"},
-        {u'’', "right single quote"}, {u'‚', "low single quote"}, {u'‛', "reversed single quote"},
-        {u'–', "short dash"}, {u'—', "long dash"}, {u'‑', "non-breaking hyphen"}, {u'¸', "cedilla"},
-        {u'〔', "left shell bracket"}, {u'〕', "right shell bracket"}, {u'【', "left black bracket"},
-        {u'】', "right black bracket"}, {u'『', "left corner bracket"}, {u'』', "right corner bracket"},
-        {u'（', "left wide bracket"}, {u'）', "right wide bracket"}, {u'⁄', "fraction slash"},
-        {u'∕', "division slash"}, {u'ː', "long vowel mark"}, {u'꞉', "letter colon"},
-        {QChar(0x037E), "Greek question mark"}};
-    const QString named = AACKeyboardLanguages::spokenName(text.at(0));
-    // Voices can say nothing, or only "e", for these
-    static const QHash<QChar, QString> letters{
-        {u'æ', "a e joined"}, {u'œ', "o e joined"}, {u'ß', "sharp s"}, {u'ð', "eth"}, {u'þ', "thorn"},
-        {u'ø', "o with stroke"}, {u'đ', "d with stroke"}, {u'ħ', "h with stroke"}, {u'ł', "l with stroke"},
-        {u'ŧ', "t with stroke"}, {u'ƀ', "b with stroke"}, {u'ı', "i without a dot"}, {u'ŀ', "l middle dot"},
-        {u'ŋ', "eng"}, {u'ĸ', "kra"}, {u'ƒ', "f with hook"}, {u'ɓ', "b with hook"}, {u'ɗ', "d with hook"},
-        {u'ƥ', "p with hook"}, {u'ɱ', "m with hook"}, {u'β', "beta"}};
-    static const QHash<QChar, QString> marks{
-        {QChar(0x0300), "grave"}, {QChar(0x0301), "acute"}, {QChar(0x0302), "circumflex"}, {QChar(0x0303), "tilde"},
-        {QChar(0x0304), "macron"}, {QChar(0x0306), "breve"}, {QChar(0x0307), "dot above"}, {QChar(0x0308), "umlaut"},
-        {QChar(0x0309), "hook above"}, {QChar(0x030A), "ring"}, {QChar(0x030B), "double acute"}, {QChar(0x030C), "caron"},
-        {QChar(0x0323), "dot below"}, {QChar(0x0326), "comma below"}, {QChar(0x0327), "cedilla"}, {QChar(0x0328), "ogonek"}};
-    const QChar c = text.at(0);
-    const QString cap = c.isUpper() ? QStringLiteral("cap ") : QString();
-    if (!named.isEmpty())
-        return cap + named;
-    if (names.contains(c))
-        return names.value(c);
-    if (letters.contains(c.toLower()))
-        return cap + letters.value(c.toLower());
-    const QString parts = c.decomposition(); // é is e and an acute accent
-    if (c.isLetter() && parts.size() == 2 && marks.contains(parts.at(1)))
-        // ấ is also taken apart, and ά is said as "alpha acute"
-        return cap + (parts.at(0).unicode() < 128 ? QString(parts.at(0)) : spokenText(QString(parts.at(0).toLower())))
-            + ' ' + marks.value(parts.at(1));
-    return cap + text;
+    const QString name = characterName(text.at(0));
+    //: Short for "capital", said before a letter
+    return text.at(0).isUpper() ? tr("cap %1").arg(name) : name;
 }
 
 // Whether it is a capital has to be clear in a password
 QString AACFocusManager::spokenCharacter(const QString& text)
 {
-    const QString words = spokenText(text);
-    return words.startsWith(QLatin1String("cap ")) && text.size() == 1 ? "capital " + words.mid(4) : words;
+    return text.size() == 1 && text.at(0).isUpper() ? tr("capital %1").arg(characterName(text.at(0))) : spokenText(text);
 }
 
 void AACFocusManager::announceTyped(const QString& text) { announce(spokenText(text)); }
 
 void AACFocusManager::announceDeleted(const QString& text)
 {
-    announce(text.isEmpty() ? QString("nothing to delete") : spokenText(text) + " deleted");
+    announce(text.isEmpty() ? tr("nothing to delete") : tr("%1 deleted").arg(spokenText(text)));
 }
 
 // Style sheets can use [aacFocus="true"]. Controls that draw their own highlight do that too.

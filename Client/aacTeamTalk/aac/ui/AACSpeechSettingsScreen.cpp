@@ -169,7 +169,7 @@ void AACSpeechPresetsBlock::populatePresets(const AACPresetEngine &engine)
 {
     m_presetCombo->clear();
     for (int i = 0; i < engine.presetCount(); ++i)
-        m_presetCombo->addItem(engine.presetAt(i).label);
+        m_presetCombo->addItem(AACSpeechSettingsScreen::tr(engine.presetAt(i).label));
 }
 
 void AACSpeechPresetsBlock::setCurrentPresetIndex(int index)
@@ -994,22 +994,22 @@ int AACVoiceResolver::findClosestByLocaleHint(QLocale::Language lang,
 namespace {
 // Full volume is normal. Only a preset that is meant to be softer has less.
 static const AACPresetEngine::Preset kPresets[] = {
-    { "identity_neutral", "Neutral identity", "", 0, 0, 100, "identity",
-      "Balanced rate and pitch for everyday use." },
-    { "identity_calm", "Calm / soft", "", -10, -5, 70, "identity",
-      "Softer, slightly slower voice for low-fatigue use." },
-    { "identity_bright", "Bright / clear", "", 10, 5, 100, "identity",
-      "Slightly faster and brighter for clearer articulation." },
-    { "regional_uk", "Regional: UK English", "UK", 0, 0, 100, "regional",
-      "Prefers UK English voices when available." },
-    { "regional_us", "Regional: US English", "US", 0, 0, 100, "regional",
-      "Prefers US English voices when available." },
-    { "style_reading", "Style: Reading", "", -5, -2, 100, "style",
-      "Slightly slower for reading longer text." },
-    { "style_announcement", "Style: Announcement", "", 15, 5, 100, "style",
-      "Faster and at full volume for short announcements." },
-    { "fatigue_low", "Fatigue: Low effort", "", -15, -5, 75, "fatigue",
-      "Lower rate and pitch to reduce listening effort." }
+    { "identity_neutral", QT_TRANSLATE_NOOP("AACSpeechSettingsScreen", "Neutral identity"), "", 0, 0, 100, "identity",
+      QT_TRANSLATE_NOOP("AACSpeechSettingsScreen", "Balanced rate and pitch for everyday use.") },
+    { "identity_calm", QT_TRANSLATE_NOOP("AACSpeechSettingsScreen", "Calm / soft"), "", -10, -5, 70, "identity",
+      QT_TRANSLATE_NOOP("AACSpeechSettingsScreen", "Softer, slightly slower voice for low-fatigue use.") },
+    { "identity_bright", QT_TRANSLATE_NOOP("AACSpeechSettingsScreen", "Bright / clear"), "", 10, 5, 100, "identity",
+      QT_TRANSLATE_NOOP("AACSpeechSettingsScreen", "Slightly faster and brighter for clearer articulation.") },
+    { "regional_uk", QT_TRANSLATE_NOOP("AACSpeechSettingsScreen", "Regional: UK English"), "UK", 0, 0, 100, "regional",
+      QT_TRANSLATE_NOOP("AACSpeechSettingsScreen", "Prefers UK English voices when available.") },
+    { "regional_us", QT_TRANSLATE_NOOP("AACSpeechSettingsScreen", "Regional: US English"), "US", 0, 0, 100, "regional",
+      QT_TRANSLATE_NOOP("AACSpeechSettingsScreen", "Prefers US English voices when available.") },
+    { "style_reading", QT_TRANSLATE_NOOP("AACSpeechSettingsScreen", "Style: Reading"), "", -5, -2, 100, "style",
+      QT_TRANSLATE_NOOP("AACSpeechSettingsScreen", "Slightly slower for reading longer text.") },
+    { "style_announcement", QT_TRANSLATE_NOOP("AACSpeechSettingsScreen", "Style: Announcement"), "", 15, 5, 100, "style",
+      QT_TRANSLATE_NOOP("AACSpeechSettingsScreen", "Faster and at full volume for short announcements.") },
+    { "fatigue_low", QT_TRANSLATE_NOOP("AACSpeechSettingsScreen", "Fatigue: Low effort"), "", -15, -5, 75, "fatigue",
+      QT_TRANSLATE_NOOP("AACSpeechSettingsScreen", "Lower rate and pitch to reduce listening effort.") }
 };
 }
 
@@ -1047,26 +1047,26 @@ QString AACSpeechSafety::statusForState(AACSpeechOutput::State state,
                                         bool hasVoices) const
 {
     if (!hasVoices)
-        return QStringLiteral("No voices available");
+        return AACSpeechSettingsScreen::tr("No voices available");
     switch (state) {
-    case AACSpeechOutput::Ready:    return QStringLiteral("Ready");
+    case AACSpeechOutput::Ready:    return AACSpeechSettingsScreen::tr("Ready");
     case AACSpeechOutput::Synthesizing:
-    case AACSpeechOutput::Speaking: return QStringLiteral("Speaking");
-    case AACSpeechOutput::Error:    return QStringLiteral("Error");
-    default:                      return QStringLiteral("Unknown");
+    case AACSpeechOutput::Speaking: return AACSpeechSettingsScreen::tr("Speaking");
+    case AACSpeechOutput::Error:    return AACSpeechSettingsScreen::tr("Error");
+    default:                      return AACSpeechSettingsScreen::tr("Unknown");
     }
 }
 
 QString AACSpeechSafety::noVoicesDetail() const
 {
-    return QStringLiteral("No text-to-speech voices were found. "
-                          "Check your operating system speech settings.");
+    return AACSpeechSettingsScreen::tr("No text-to-speech voices were found. "
+        "Check your operating system speech settings.");
 }
 
 QString AACSpeechSafety::engineErrorDetail() const
 {
-    return QStringLiteral("The speech engine reported an error. "
-                          "Try another voice or check system speech settings.");
+    return AACSpeechSettingsScreen::tr("The speech engine reported an error. "
+        "Try another voice or check system speech settings.");
 }
 
 // ============================================================

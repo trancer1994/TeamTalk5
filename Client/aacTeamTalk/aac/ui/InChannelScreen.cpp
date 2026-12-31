@@ -28,7 +28,7 @@ InChannelScreen::InChannelScreen(AACAccessibilityManager* aac,
     , m_aac(aac)
     , m_backend(backend)
 {
-    setScreenTitle("Channel");
+    setScreenTitle(tr("Channel"));
 
     auto* outer = new QVBoxLayout(this);
     outer->setContentsMargins(0, 0, 0, 0);
@@ -434,7 +434,7 @@ void InChannelScreen::setChannelName(const QString& name)
 
     if (trimmed.isEmpty()) {
         m_channelLabel->setText(tr("Channel"));
-        setScreenTitle("Channel");
+        setScreenTitle(tr("Channel"));
         emitInitialTitle();
         return;
     }

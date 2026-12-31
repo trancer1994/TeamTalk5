@@ -304,94 +304,94 @@ void AACInputController::rebuildCoreLayout(QGridLayout* grid,
                         if (t == "🙂") {
                             d.group  = Core::SemanticGroup::Emotion;
                             d.tag    = "emotion_happy";
-                            d.phrase = "I feel happy";
+                            d.phrase = tr("I feel happy");
                             d.intensity = 1;
                             d.pulseStrength = 1;
                         } else if (t == "😢") {
                             d.group  = Core::SemanticGroup::Emotion;
                             d.tag    = "emotion_sad";
-                            d.phrase = "I feel sad";
+                            d.phrase = tr("I feel sad");
                             d.intensity = 1;
                             d.pulseStrength = 1;
                         } else if (t == "😡") {
                             d.group  = Core::SemanticGroup::Emotion;
                             d.tag    = "emotion_angry";
-                            d.phrase = "I feel angry";
+                            d.phrase = tr("I feel angry");
                             d.intensity = 2;
                             d.pulseStrength = 2;
                         } else if (t == "😱") {
                             d.group  = Core::SemanticGroup::Emotion;
                             d.tag    = "emotion_scared";
-                            d.phrase = "I feel scared";
+                            d.phrase = tr("I feel scared");
                             d.intensity = 2;
                             d.pulseStrength = 3;
                         } else if (t == "👍") {
                             d.group  = Core::SemanticGroup::Social;
                             d.tag    = "yes";
-                            d.phrase = "Yes";
+                            d.phrase = tr("Yes");
                             d.politeness = 1;
                             d.pulseStrength = 1;
                         } else if (t == "👎") {
                             d.group  = Core::SemanticGroup::Social;
                             d.tag    = "no";
-                            d.phrase = "No";
+                            d.phrase = tr("No");
                             d.pulseStrength = 0;
                         } else if (t == "❤️") {
                             d.group  = Core::SemanticGroup::Emotion;
                             d.tag    = "love";
-                            d.phrase = "I love this";
+                            d.phrase = tr("I love this");
                             d.intensity = 2;
                             d.pulseStrength = 2;
                         } else if (t == "❓") {
                             d.group  = Core::SemanticGroup::Question;
                             d.tag    = "question";
-                            d.phrase = "I have a question";
+                            d.phrase = tr("I have a question");
                             d.pulseStrength = 1;
                         } else if (t == "💧") {
                             d.group  = Core::SemanticGroup::Need;
                             d.tag    = "need_water";
-                            d.phrase = "I need a drink";
+                            d.phrase = tr("I need a drink");
                             d.urgency = 1;
                             d.pulseStrength = 1;
                         } else if (t == "🍽️") {
                             d.group  = Core::SemanticGroup::Need;
                             d.tag    = "need_food";
-                            d.phrase = "I need food";
+                            d.phrase = tr("I need food");
                             d.urgency = 1;
                             d.pulseStrength = 1;
                         } else if (t == "🛏️") {
                             d.group  = Core::SemanticGroup::Need;
                             d.tag    = "need_rest";
-                            d.phrase = "I need rest";
+                            d.phrase = tr("I need rest");
                             d.pulseStrength = 1;
                         } else if (t == "🆘") {
                             d.group  = Core::SemanticGroup::Need;
                             d.tag    = "need_help";
-                            d.phrase = "I need help";
+                            d.phrase = tr("I need help");
                             d.urgency = 3;
                             d.pulseStrength = 3;
                         } else if (t == "👋") {
                             d.group  = Core::SemanticGroup::Social;
                             d.tag    = "hello";
-                            d.phrase = "Hello";
+                            d.phrase = tr("Hello");
                             d.politeness = 1;
                             d.pulseStrength = 1;
                         } else if (t == "🙏") {
                             d.group  = Core::SemanticGroup::Social;
                             d.tag    = "please";
-                            d.phrase = "Please";
+                            d.phrase = tr("Please");
                             d.politeness = 2;
                             d.pulseStrength = 1;
                         } else if (t == "🙇") {
                             d.group  = Core::SemanticGroup::Social;
                             d.tag    = "sorry";
-                            d.phrase = "I'm sorry";
+                            d.phrase = tr("I'm sorry");
                             d.politeness = 2;
                             d.pulseStrength = 1;
                         } else if (t == "🤝") {
                             d.group  = Core::SemanticGroup::Social;
                             d.tag    = "thank_you";
-                            d.phrase = "Thank you";
+                            d.phrase = tr("Thank you");
                             d.politeness = 2;
                             d.pulseStrength = 1;
                         }
@@ -508,29 +508,31 @@ void AACInputController::rebuildCoreLayout(QGridLayout* grid,
 
                         Core::SemanticDescriptor d;
                         d.group = Core::SemanticGroup::Control;
+                        // Not by their English words, which are translated, and two of them show a symbol
+                        const QString key = btn->objectName();
                         const QString t = btn->text();
 
-                        if (t.compare("Space", Qt::CaseInsensitive) == 0) {
+                        if (key == QLatin1String("spaceButton")) {
                             d.tag = "control_space";
                             d.pulseStrength = 0;
                         }
-                        else if (t.compare("Backspace", Qt::CaseInsensitive) == 0) {
+                        else if (key == QLatin1String("backspaceButton")) {
                             d.tag = "control_backspace";
                             d.pulseStrength = 2;
                         }
-                        else if (t.compare("Enter", Qt::CaseInsensitive) == 0) {
+                        else if (key == QLatin1String("enterButton")) {
                             d.tag = "control_enter";
                             d.pulseStrength = 2;
                         }
-                        else if (t.compare("Done", Qt::CaseInsensitive) == 0) {
+                        else if (key == QLatin1String("doneButton")) {
                             d.tag = "control_done";
                             d.pulseStrength = 1;
                         }
-                        else if (t.compare("Word Left", Qt::CaseInsensitive) == 0) {
+                        else if (t == QCoreApplication::translate("AACKeyboardScreen", "Word Left")) {
                             d.tag = "control_word_left";
                             d.pulseStrength = 1;
                         }
-                        else if (t.compare("Word Right", Qt::CaseInsensitive) == 0) {
+                        else if (t == QCoreApplication::translate("AACKeyboardScreen", "Word Right")) {
                             d.tag = "control_word_right";
                             d.pulseStrength = 1;
                         }
@@ -2617,14 +2619,14 @@ void AACInputController::Core::executeMotorPlan(SemanticGroup group)
 
     // --- Motor‑Plan Confirmation (#20‑F) ---
     if (onMotorPlanConfirm) {
-        QString phrase = QString("Executing motor plan for %1 group")
+        QString phrase = AACInputController::tr("Executing motor plan for %1 group")
                          .arg(groupNameFor(group));
         onMotorPlanConfirm(phrase);
     }
 
     // --- Motor‑Plan Preview (#17) ---
     if (onMotorPlanPreview) {
-        QString phrase = QString("Going to %1").arg(groupNameFor(group));
+        QString phrase = AACInputController::tr("Going to %1").arg(groupNameFor(group));
         onMotorPlanPreview(phrase);
     }
 // --- Motor‑Plan Visualization (#21) ---
