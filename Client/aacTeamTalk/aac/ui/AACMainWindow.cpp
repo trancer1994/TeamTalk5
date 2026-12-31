@@ -532,7 +532,8 @@ void AACMainWindow::startTyping(AACTextField* field, const QString& title)
     });
     showWritingOnSymbols();
     field->setCursorPosition(int(field->text().size()));
-    m_aacKeyboardScreen->startExact(field->inputMethodHints() & Qt::ImhDigitsOnly, field->hidesText());
+    m_aacKeyboardScreen->startExact(field->inputMethodHints() & Qt::ImhDigitsOnly, field->hidesText(),
+                                    field->inputMethodHints() & Qt::ImhUrlCharactersOnly);
     m_aacKeyboardScreen->updateCursorContext(field->cursorPosition(), field->shownText());
 
     const bool symbols = m_aac->setup().typingMethod == TypingMethod::SymbolGrid && !field->hidesText();
@@ -1923,6 +1924,9 @@ connect(m_settingsScreen, &AACSettingsScreen::accessLossRequested, this,
 connect(m_settingsScreen, &AACSettingsScreen::presetUsed, this, [this](const QString& words) {
     const QString first = words.section(QLatin1Char('.'), 0, 0);
     m_titleBar->showNotice(QStringLiteral("✓"), first, first, true);
+});
+connect(m_settingsScreen, &AACSettingsScreen::voiceDoesNotFit, this, [this](const QString& words) {
+    m_titleBar->showNotice(QStringLiteral("!"), words, tr("Check your voice"), true);
 });
 
 connect(m_settingsScreen, &AACSettingsScreen::backRequested,

@@ -1,4 +1,5 @@
 #include "AACTextBar.h"
+#include "AACKeyboardLanguages.h"
 #include "AACKeyButton.h"
 #include "AACPredictionEngine.h"
 #include "AACTextField.h"
@@ -119,7 +120,8 @@ static bool insideNumber(const QString& text, int i)
 static bool endsWord(const QString& text, int i)
 {
     return text.at(i).isSpace()
-        || (QStringLiteral(".,!?;:\u2026\u3002\uFF01\uFF1F").contains(text.at(i)) && !insideNumber(text, i));
+        || ((AACKeyboardLanguages::isPunctuation(text.at(i)) || QStringLiteral("\u2026\u3002\uFF01\uFF1F").contains(text.at(i)))
+            && !insideNumber(text, i));
 }
 
 static bool endsSentence(const QString& text, int i)
@@ -128,7 +130,7 @@ static bool endsSentence(const QString& text, int i)
     // "I am 3." is only certain to be a sentence once the space comes
     if (c.isSpace())
         return c == QLatin1Char('\n') || (i > 1 && text.at(i - 1) == QLatin1Char('.') && text.at(i - 2).isDigit());
-    return QStringLiteral(".!?\u2026\u3002\uFF01\uFF1F").contains(c) && !insideNumber(text, i);
+    return (AACKeyboardLanguages::endsSentence(c) || QStringLiteral("\u2026\u3002\uFF01\uFF1F").contains(c)) && !insideNumber(text, i);
 }
 
 static bool hasWords(const QString& text)

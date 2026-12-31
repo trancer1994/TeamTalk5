@@ -11,6 +11,7 @@
 #include "AACMessageHistoryEvent.h"
 #include "AACPredictionEngine.h"
 #include "AACConversationRecorder.h"
+#include "AACKeyboardLanguages.h"
 
 #include <QRegularExpression>
 #include <QSettings>
@@ -207,6 +208,10 @@ void AACAccessibilityManager::loadProfile()
     m_modes.speakIncomingMessages = s.value("aac/modes/speakIncomingMessages", m_modes.speakIncomingMessages).toBool();
     m_modes.speakIntoChannel = s.value("aac/modes/speakIntoChannel", m_modes.speakIntoChannel).toBool();
     m_modes.alwaysAACKeyboard = s.value("aac/modes/alwaysAACKeyboard", m_modes.alwaysAACKeyboard).toBool();
+    m_modes.keyboardLanguage = s.value("aac/modes/keyboardLanguage").toString();
+    AACKeyboardLanguages::choose(m_modes.keyboardLanguage);
+    if (m_speechEngine)
+        m_speechEngine->keyboardLanguageChanged();
     m_modes.transmitMode = s.value("aac/modes/transmitMode", 0).toInt();
     if (m_modes.transmitMode < 0 || m_modes.transmitMode >= AACModeFlags::TransmitModes)
         m_modes.transmitMode = 0; // the one that does not turn the microphone on
@@ -365,6 +370,7 @@ void AACAccessibilityManager::saveProfile()
     s.setValue("aac/modes/speakIncomingMessages", access.speakIncomingMessages);
     s.setValue("aac/modes/speakIntoChannel", access.speakIntoChannel);
     s.setValue("aac/modes/alwaysAACKeyboard", access.alwaysAACKeyboard);
+    s.setValue("aac/modes/keyboardLanguage", access.keyboardLanguage);
     s.setValue("aac/modes/transmitMode", access.transmitMode);
     s.setValue("aac/modes/autoScanSpeed", access.autoScanSpeed);
     s.setValue("aac/modes/stepScanSpeed", access.stepScanSpeed);
@@ -782,6 +788,7 @@ void AACAccessibilityManager::setModes(const AACModeFlags& modes)
         old.speakIncomingMessages == corrected.speakIncomingMessages &&
         old.speakIntoChannel == corrected.speakIntoChannel &&
         old.alwaysAACKeyboard == corrected.alwaysAACKeyboard &&
+        old.keyboardLanguage == corrected.keyboardLanguage &&
         old.transmitMode == corrected.transmitMode &&
         old.voiceOverMode == corrected.voiceOverMode &&
         old.switchControlScanning == corrected.switchControlScanning &&
@@ -820,6 +827,12 @@ void AACAccessibilityManager::setModes(const AACModeFlags& modes)
     // ────────────────────────────────────────────────
     //
     m_modes = corrected;
+
+    if (old.keyboardLanguage != m_modes.keyboardLanguage) {
+        AACKeyboardLanguages::choose(m_modes.keyboardLanguage);
+        if (m_speechEngine)
+            m_speechEngine->keyboardLanguageChanged();
+    }
 
     emit modesChanged(m_modes);
 
@@ -2553,6 +2566,7 @@ AACSpeechEngine::AACSpeechEngine(AACAccessibilityManager* mgr, QObject* parent)
 {
     m_tts = new AACSpeechOutput(this);
     m_defaultVoice = m_tts->voice();
+    keyboardLanguageChanged();
     connect(m_tts, &AACSpeechOutput::stateChanged, this, &AACSpeechEngine::stateChanged);
     connect(m_tts, &AACSpeechOutput::stateChanged,
             this, [this](AACSpeechOutput::State st) {
@@ -3209,6 +3223,37 @@ void AACSpeechEngine::setVoice(const QString& voiceName, const QString& language
     }
     if (found && found->id != m_tts->voice().id)
         m_tts->setVoice(*found);
+    keyboardLanguageChanged();
+}
+
+// Some voices do not say which language they are for. Those are taken to be right.
+static bool speaksKeyboardLanguage(const AACVoice& voice)
+{
+    const auto family = [](QLocale::Language language) {
+        return language == QLocale::NorwegianNynorsk ? QLocale::NorwegianBokmal
+             : language == QLocale::Bosnian          ? QLocale::Croatian
+                                                     : language;
+    };
+    const QLocale::Language spoken = voice.locale.language();
+    return spoken == QLocale::C || spoken == QLocale::AnyLanguage
+        || family(spoken) == family(QLocale(AACKeyboardLanguages::chosen().code).language());
+}
+
+bool AACSpeechEngine::voiceSpeaksKeyboardLanguage() const
+{
+    return !m_tts || speaksKeyboardLanguage(m_tts->voice());
+}
+
+bool AACSpeechEngine::anyVoiceSpeaksKeyboardLanguage() const
+{
+    const QList<AACVoice> voices = m_tts ? m_tts->knownVoices() : QList<AACVoice>();
+    return std::any_of(voices.begin(), voices.end(), speaksKeyboardLanguage);
+}
+
+// Letters are said by their names if the voice does not know them
+void AACSpeechEngine::keyboardLanguageChanged()
+{
+    AACKeyboardLanguages::setVoiceSpeaksIt(voiceSpeaksKeyboardLanguage());
 }
 
 // At its normal loudness and speed, also in fatigue mode: that is softer for the person here,

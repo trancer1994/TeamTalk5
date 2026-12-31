@@ -1,5 +1,6 @@
 #include "AACPredictionEngine.h"
 #include "AACFramework.h"
+#include "AACKeyboardLanguages.h"
 
 #include <QRegularExpression>
 #include <QFile>
@@ -102,7 +103,10 @@ QString AACPredictionEngine::normalizePunctuation(const QString& text) const
     cleaned.replace(".", " . ");
     cleaned.replace("!", " ! ");
     cleaned.replace("?", " ? ");
+    if (const QChar question = AACKeyboardLanguages::letters().question; question != u'?')
+        cleaned.replace(question, QStringLiteral(" ? "));
     cleaned.replace(",", " , "); // for afterComma context
+    cleaned.replace(QChar(u'،'), QStringLiteral(" , "));
     return cleaned;
 }
 
@@ -410,6 +414,7 @@ void AACPredictionEngine::registerSymbolPhrases(const QString& tag,
         const QString trimmed = p.simplified();
         if (!trimmed.isEmpty()) {
             vec.push_back(trimmed.toStdString()); // as it is written, such as "I am happy"
+            m_starterPhrases.insert(trimmed.toStdString());
             noteWriting(trimmed);
         }
     }
@@ -560,7 +565,7 @@ std::vector<std::string> AACPredictionEngine::phraseSuggestions(const std::strin
     // A phrase goes on from the start of the sentence being written
     const QString text = QString::fromStdString(prefix);
     qsizetype start = text.size();
-    while (start > 0 && !QStringLiteral(".!?\n").contains(text.at(start - 1)))
+    while (start > 0 && text.at(start - 1) != u'\n' && !AACKeyboardLanguages::endsSentence(text.at(start - 1)))
         --start;
     while (start < text.size() && text.at(start).isSpace())
         ++start;
@@ -599,6 +604,9 @@ std::vector<std::string> AACPredictionEngine::phraseSuggestions(const std::strin
         auto it = m_symbolPhrases.find(m_currentSemanticTag.toStdString());
         if (it != m_symbolPhrases.end()) {
             for (const auto& phrase : it->second) {
+                // Somebody who writes in another language has no use for the English ones
+                if (!AACKeyboardLanguages::chosen().isEnglish() && m_starterPhrases.count(phrase))
+                    continue;
                 if (afterSymbol || goesOn(QString::fromStdString(phrase)))
                     candidates.push_back({ phrase, 1000 });
             }
@@ -629,7 +637,7 @@ std::vector<std::string> AACPredictionEngine::phraseSuggestions(const std::strin
 
 static bool isWordChar(QChar c)
 {
-    return c.isLetterOrNumber() || c.isMark() || c == '\'' || c == QChar(0x2019) || c == '-';
+    return c.isLetterOrNumber() || c.isMark() || c == AACHalfSpace || c == '\'' || c == QChar(0x2019) || c == '-';
 }
 
 // The word at the end that may not be finished, or nothing after a space or full stop
@@ -892,8 +900,18 @@ std::vector<std::string> AACPredictionEngine::Predict(const std::string& prefix,
     }
 
     // 2) Fill with top unigrams (scored)
-    if ((int)result.size() < maxSuggestions)
+    if ((int)result.size() < maxSuggestions && AACKeyboardLanguages::chosen().isEnglish()) {
         addBest(m_unigram, true);
+    } else if ((int)result.size() < maxSuggestions) {
+        // The vocabulary is in English, so in another language only words that somebody has written
+        std::unordered_map<std::string, int> written = m_unigram;
+        for (const auto& kv : m_vocabularyBoost) {
+            const auto word = written.find(kv.first);
+            if (word != written.end() && (word->second -= kv.second) <= 0)
+                written.erase(word);
+        }
+        addBest(written, true);
+    }
 
     // 3) Personal dictionary + fuzzy matching, for a word with a mistake in it
     if (!partial.empty() && (int)result.size() < maxSuggestions) {
@@ -917,7 +935,7 @@ std::vector<std::string> AACPredictionEngine::Predict(const std::string& prefix,
         const auto written = m_written.find(s);
         QString shown = QString::fromStdString(written != m_written.end() ? written->second : s);
         if (capital && !shown.isEmpty())
-            shown[0] = shown.at(0).toUpper();
+            shown[0] = AACKeyboardLanguages::letters().capital(shown.at(0));
         s = shown.toStdString();
     }
 

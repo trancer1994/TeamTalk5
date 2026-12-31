@@ -227,6 +227,7 @@ void AACStorage::hydrate(AACAccessibilityManager& mgr)
         m.oneHandSide     = qBound(0, o["oneHandSide"].toInt(m.oneHandSide), AACModeFlags::OneHandRight);
         m.ultraMinimal    = o["ultraMinimal"].toBool();
         m.predictiveStrip = o["predictiveStrip"].toBool();
+        m.keyboardLanguage = o["keyboardLanguage"].toString(m.keyboardLanguage);
         mgr.setModes(m);
     }
 
@@ -290,6 +291,7 @@ void AACStorage::persist(const AACAccessibilityManager& mgr)
         o["oneHandSide"]      = m.oneHandSide;
         o["ultraMinimal"]     = m.ultraMinimal;
         o["predictiveStrip"]  = m.predictiveStrip;
+        o["keyboardLanguage"] = m.keyboardLanguage;
         root["modes"] = o;
     }
 

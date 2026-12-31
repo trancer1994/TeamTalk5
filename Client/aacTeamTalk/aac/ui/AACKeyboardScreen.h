@@ -40,7 +40,8 @@ public:
 
     // For names, addresses and passwords. Only what is chosen is written, with no capitals, spaces
     // or full stops added. The page they were on comes back afterwards.
-    void startExact(bool numbers, bool secret);
+    // Server addresses are always in English letters.
+    void startExact(bool numbers, bool secret, bool address = false);
     void endExact();
 
     enum CursorPlacementMode {
@@ -124,6 +125,7 @@ protected:
         int gap = 4;
         int margin = 4;
         int keyHeight = 60;
+        bool wordsFit = true; // no key is too narrow for what is on it
         bool predictions = false;
         bool predictionsBelow = false;       // on a line of their own
         bool predictionsWithLetters = false; // which is just above the letters
@@ -139,8 +141,16 @@ protected:
     void resizeEvent(QResizeEvent* e) override;
     void showEvent(QShowEvent* e) override;
     void arrangeRows();
+    using KeyRows = QVector<QVector<AACKeyButton*>>;
+    KeyRows pageRows() const;
+    KeyRows evenRows() const;
     Plan planFor(QSize display) const;
-    bool planKeys(Plan& plan, int width, bool narrow) const;
+    Plan planFor(QSize display, const KeyRows& rows) const;
+    bool planKeys(Plan& plan, const KeyRows& rows, int width, bool narrow) const;
+    int lineHeight() const;
+    bool fitsOn(const Plan& plan, QSize display) const;
+    int screenfuls(const Plan& plan, QSize display) const;
+    int typingScreenfuls(const Plan& plan, QSize display) const;
     int widthNeeded(const AACKeyButton* key, bool narrow) const;
 
     // Mode keys
@@ -148,6 +158,12 @@ protected:
     void handleModeNumbers();
     void handleModeSymbols();
     void handleModeGrid();
+
+    // The language in the settings, and English letters for somebody who writes in another alphabet
+    void useLanguage();
+    void showAlphabetKeys();
+    void setEnglishLetters(bool on);
+    void changeAlphabet();
 
     // Keyboard content population
     void populateLettersRows();
@@ -225,6 +241,7 @@ private:
 
     // Buttons
     AACKeyButton* m_lettersModeButton = nullptr;
+    AACKeyButton* m_alphabetButton = nullptr; // hidden for the languages in English letters
     AACKeyButton* m_numbersModeButton = nullptr;
     AACKeyButton* m_symbolsModeButton = nullptr;
     AACKeyButton* m_gridModeButton = nullptr;
@@ -247,6 +264,8 @@ private:
     bool m_secret = false; // a password
     bool m_accents = false;
     KeyboardMode m_modeBefore = LettersMode;
+    bool m_englishBefore = false;
+    QString m_language; // on the keys now
     bool m_shift = false;
     bool m_capsLock = false;
     bool m_frozen = false;

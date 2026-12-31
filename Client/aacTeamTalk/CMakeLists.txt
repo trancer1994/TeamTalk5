@@ -105,6 +105,8 @@ set (AAC_SOURCES
   aac/backend/Hardware/SipPuffSerial.h
   aac/backend/Hardware/SipPuffThread.cpp
   aac/backend/Hardware/SipPuffThread.h
+  aac/core/AACKeyboardLanguages.cpp
+  aac/core/AACKeyboardLanguages.h
   aac/core/AACMessageCodec.cpp
   aac/core/AACMessageCodec.h
   aac/core/AACProfile.h

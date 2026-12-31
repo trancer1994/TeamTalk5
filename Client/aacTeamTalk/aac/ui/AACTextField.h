@@ -99,7 +99,7 @@ public:
     void forgetChanges();
     void redo();
 
-    // Moving and selecting
+    // Moving and selecting. Left is always left on the screen, also in text that starts on the right.
     void moveCursorLeft();
     void moveCursorRight();
     void moveCursorWordLeft();
@@ -193,6 +193,9 @@ private:
 
     QRect textRect() const;
     bool showsCursor() const;
+    // Arabic, Persian and Hebrew start on the right. The first letter decides, and before there is
+    // one, the letters that are on the AAC keyboard.
+    bool writesFromRight() const;
 
     // Drawing, reading and the mouse all measure the text with these
     void layOut(QTextLayout& layout) const;
@@ -215,6 +218,7 @@ private:
     void goTo(int pos, bool select);
     void place(int cursor, int anchor);
     void moveAndSay(int pos, bool select, bool word = false);
+    void moveBy(bool left, bool word, bool select);
     int positionOnLine(int step) const;
     void announce(const QString& message);
     bool saysPassword() const;

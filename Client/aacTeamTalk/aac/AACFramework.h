@@ -210,6 +210,7 @@ bool speakIncomingMessages = true;
     // Choosing who to write to opens the AAC keyboard, even with Enter on a real keyboard. Some
     // switch boxes type Tab and Enter, and the app can't tell them from one.
     bool alwaysAACKeyboard = false;
+    QString keyboardLanguage; // see AACKeyboardLanguages. Empty is the same as the computer.
     static constexpr int TransmitModes = 4; // see BackendAdapter::AACTransmitMode
     int transmitMode       = 0;     // Toggle transmit, so the microphone starts off
 bool helpMode = false;
@@ -745,6 +746,10 @@ bool shouldSpeakScanning() const;
     void setVoice(const QString& voiceName, const QString& language = QString());
     QList<AACVoice> voices() const { return m_tts->voices(); } // the computer's own language first
     AACVoice defaultVoice() const { return m_defaultVoice; }
+    // For the language on the AAC keyboard
+    bool voiceSpeaksKeyboardLanguage() const;
+    bool anyVoiceSpeaksKeyboardLanguage() const;
+    void keyboardLanguageChanged();
     AACSpeechOutput::State state() const { return m_tts->state(); }
     void setRate(double rate);
     void setPitch(double pitch);

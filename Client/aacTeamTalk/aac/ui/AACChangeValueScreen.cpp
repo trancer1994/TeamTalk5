@@ -54,6 +54,7 @@ void AACChangeValueScreen::addSlider(QVBoxLayout* column)
 
 void AACChangeValueScreen::addChoices(QVBoxLayout* column)
 {
+    QList<QWidget*> keys;
     for (int i = 0; m_list && i < m_list->count(); ++i) {
         const QString text = m_list->itemText(i);
         const bool chosen = i == m_list->currentIndex();
@@ -61,9 +62,24 @@ void AACChangeValueScreen::addChoices(QVBoxLayout* column)
         key->setWordWrap(true);
         key->setAccessibleName(chosen ? tr("%1, chosen").arg(text) : text);
         connect(key, &AACKeyButton::keyActivated, this, [this, i, text]() { choose(i, text); });
-        column->addWidget(key);
+        keys << key;
         if (chosen)
             m_chosenKey = key;
+    }
+
+    // Long lists, such as languages, have four beside each other, or two, where their words fit
+    constexpr int few = 8;
+    auto* area = findChild<AACPagedArea*>();
+    if (keys.size() <= few) {
+        for (QWidget* key : std::as_const(keys))
+            column->addWidget(key);
+        return;
+    }
+    for (int i = 0; i < keys.size(); i += 4) {
+        QList<QWidget*> row;
+        for (int k = i; k < qMin(i + 4, int(keys.size())); k += 2)
+            row << (k + 1 < keys.size() ? area->pair(keys.at(k), keys.at(k + 1), 0) : keys.at(k));
+        area->addRow(row);
     }
 }
 

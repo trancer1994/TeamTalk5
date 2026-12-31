@@ -2,6 +2,7 @@
 #include "AAC.h"
 #include "AACFocusManager.h"
 #include "AACKeyButton.h"
+#include "AACKeyboardLanguages.h"
 #include "AACPagedArea.h"
 #include "AACPredictionEngine.h"
 #include "AACPredictiveStrip.h"
@@ -19,6 +20,7 @@
 #include <QTimer>
 #include <QSizePolicy>
 #include <algorithm>
+#include <array>
 #include <numeric>
 
 // =====================================================
@@ -70,39 +72,32 @@ static const QHash<QChar, QVector<QChar>> PUNCT_VARIANTS = {
 //  Variant resolver (shift-aware, base included)
 // =====================================================
 
+// The versions that belong to the person's language come first, then all the others
 static QVector<QChar> resolveVariants(QChar base, bool shiftOn)
 {
-    QVector<QChar> out;
-
-    // Always include the base character first
-    out.append(shiftOn ? base.toUpper() : base.toLower());
-
+    const AACKeyboardLanguage& language = AACKeyboardLanguages::letters();
     const QChar lower = base.toLower();
 
-    if (LETTER_VARIANTS.contains(lower)) {
-        const QVector<QChar> variants = LETTER_VARIANTS.value(lower);
+    // Always include the base character first
+    QVector<QChar> out{shiftOn ? language.capital(base) : lower};
 
-        if (!shiftOn) {
-            out += variants;
-        } else {
-            QVector<QChar> upper;
-            upper.reserve(variants.size());
-            for (QChar c : variants) {
-                // Turkish has a capital i with a dot, and the capital of ı is an ordinary I
-                const QChar capital = c == u'ı' ? QChar(u'İ') : c == u'ß' ? QChar(u'ẞ') : c.toUpper();
-                if (capital != c) // some have no capital
-                    upper.append(capital);
-            }
-            out += upper;
+    QVector<QChar> variants;
+    for (QChar c : language.own.value(lower))
+        variants.append(c);
+    variants += LETTER_VARIANTS.value(lower);
+    variants += PUNCT_VARIANTS.value(base);
+
+    for (QChar c : std::as_const(variants)) {
+        if (shiftOn && c.isLetter()) {
+            // The capital i with a dot is here too, for languages that do not have it
+            const QChar capital = c == u'ı' && !language.dottedCapitalI ? QChar(u'İ') : language.capital(c);
+            if (capital == c) // some have no capital
+                continue;
+            c = capital;
         }
-        return out;
+        if (!out.contains(c))
+            out.append(c);
     }
-
-    if (PUNCT_VARIANTS.contains(base)) {
-        out += PUNCT_VARIANTS.value(base);
-        return out;
-    }
-
     return out;
 }
 
@@ -395,8 +390,14 @@ AACKeyboardScreen::AACKeyboardScreen(AACAccessibilityManager* accessibility,
     populateGridItems();
 
     buildUi();
+    m_language = AACKeyboardLanguages::chosen().code;
+    showAlphabetKeys();
     rebuildKeyboard();
     applyVisualSettings();
+    connect(m_accessibility, &AACAccessibilityManager::modesChanged, this, [this]() {
+        if (m_language != AACKeyboardLanguages::chosen().code)
+            useLanguage();
+    });
 
 connect(m_inputController, &AACInputController::activationRequested,
         this, [this](AACKeyButton* btn) {
@@ -427,28 +428,24 @@ QString AACKeyboardScreen::contextualHelp() const
                "Control and Left or Right go through your message by word. "
                "Press F6 to speak your message. "
                "Press F7 to clear your message. "
-               "Press Escape to go back.");
+               "Press Escape to go back.")
+        + (AACKeyboardLanguages::chosen().ownAlphabet()
+               ? QStringLiteral(" ") + tr("Next to Letters is a key for English letters, and for going back to yours.")
+               : QString());
 }
 AACKeyboardScreen::~AACKeyboardScreen() = default;
 
 void AACKeyboardScreen::populateLettersRows()
 {
     m_lettersRows.clear();
-
-    // Lowercase QWERTY, three rows
-    m_lettersRows << (QStringList()
-                      << "q" << "w" << "e" << "r" << "t" << "y" << "u" << "i" << "o" << "p");
-
-    m_lettersRows << (QStringList()
-                      << "a" << "s" << "d" << "f" << "g" << "h" << "j" << "k" << "l");
-
-    m_lettersRows << (QStringList()
-                      << "z" << "x" << "c" << "v" << "b" << "n" << "m");
+    for (const QString& row : AACKeyboardLanguages::letters().rows)
+        m_lettersRows << row.split(QString(), Qt::SkipEmptyParts);
 }
 
 void AACKeyboardScreen::populateNumbersRows()
 {
     m_numbersRows.clear();
+    const AACKeyboardLanguage& language = AACKeyboardLanguages::letters();
 
     // Numbers row
     m_numbersRows << (QStringList()
@@ -456,10 +453,10 @@ void AACKeyboardScreen::populateNumbersRows()
 
     // Common symbols / currency / punctuation
     m_numbersRows << (QStringList()
-                      << "-" << "/" << ":" << ";" << "(" << ")" << "£" << "&" << "@");
+                      << "-" << "/" << ":" << QString(language.semicolon) << "(" << ")" << "£" << "&" << "@");
 
     m_numbersRows << (QStringList()
-                      << "\"" << "." << "," << "?" << "!" << "'" << "`");
+                      << "\"" << "." << QString(language.comma) << QString(language.question) << "!" << "'" << "`");
 }
 
 void AACKeyboardScreen::populateSymbolsRows()
@@ -556,6 +553,10 @@ void AACKeyboardScreen::buildTopRow()
 {
     m_lettersModeButton = new AACKeyButton(tr("ABC"), m_accessibility, m_topRowWidget);
 m_lettersModeButton->setObjectName("lettersModeButton");
+    m_alphabetButton = new AACKeyButton(QString(), m_accessibility, m_topRowWidget);
+    m_alphabetButton->setObjectName("alphabetButton");
+    AAC::setElementHelp(m_alphabetButton, tr("Changes between the letters of your language and English letters."));
+    connect(m_alphabetButton, &AACKeyButton::keyActivated, this, &AACKeyboardScreen::changeAlphabet);
     m_numbersModeButton = new AACKeyButton(tr("123"), m_accessibility, m_topRowWidget);
 m_numbersModeButton->setObjectName("numbersModeButton");
     m_symbolsModeButton = new AACKeyButton(tr("#+="), m_accessibility, m_topRowWidget);
@@ -733,10 +734,13 @@ void AACKeyboardScreen::setMode(KeyboardMode mode)
     rebuildKeyboard();
 }
 
-void AACKeyboardScreen::startExact(bool numbers, bool secret)
+void AACKeyboardScreen::startExact(bool numbers, bool secret, bool address)
 {
-    if (!m_exact)
+    if (!m_exact) {
         m_modeBefore = m_mode;
+        m_englishBefore = AACKeyboardLanguages::englishLetters();
+    }
+    setEnglishLetters(address || m_englishBefore);
     m_exact = true;
     m_secret = secret;
     if (secret) { // a password has no lines, and has to be checked somehow
@@ -763,6 +767,7 @@ void AACKeyboardScreen::endExact()
     if (m_shift && !m_capsLock)
         toggleShift();
     m_predictiveStrip->setPaused(false);
+    setEnglishLetters(m_englishBefore);
     setMode(m_modeBefore);
     applyLargeTargets();
 }
@@ -771,6 +776,54 @@ void AACKeyboardScreen::handleModeLetters() { setMode(LettersMode); }
 void AACKeyboardScreen::handleModeNumbers() { setMode(NumbersMode); }
 void AACKeyboardScreen::handleModeSymbols() { setMode(SymbolsMode); }
 void AACKeyboardScreen::handleModeGrid()    { setMode(GridMode); }
+
+// =====================================================
+//  Languages and alphabets
+// =====================================================
+
+void AACKeyboardScreen::useLanguage()
+{
+    m_language = AACKeyboardLanguages::chosen().code;
+    if (!AACKeyboardLanguages::letters().capitals) { // and no Shift key to turn it off with
+        if (m_capsLock)
+            toggleCapsLock();
+        else if (m_shift)
+            toggleShift();
+    }
+    populateLettersRows();
+    populateNumbersRows();
+    showAlphabetKeys();
+    rebuildKeyboard();
+}
+
+// Each key shows the start of the alphabet that it brings
+void AACKeyboardScreen::showAlphabetKeys()
+{
+    const AACKeyboardLanguage& chosen = AACKeyboardLanguages::chosen();
+    const bool english = AACKeyboardLanguages::englishLetters();
+    const QString abc = tr("ABC");
+    m_lettersModeButton->setText(chosen.ownAlphabet() && !english ? chosen.sample : abc);
+    m_lettersModeButton->setAccessibleName(chosen.ownAlphabet() ? tr("Letters") : QString());
+    m_alphabetButton->setAccessibleName(english ? tr("%1 letters").arg(chosen.name) : tr("English letters"));
+    m_alphabetButton->setText(english ? chosen.sample : abc);
+    m_alphabetButton->setVisible(chosen.ownAlphabet());
+}
+
+void AACKeyboardScreen::setEnglishLetters(bool on)
+{
+    const bool before = AACKeyboardLanguages::englishLetters();
+    AACKeyboardLanguages::useEnglishLetters(on);
+    if (AACKeyboardLanguages::englishLetters() != before)
+        useLanguage();
+}
+
+void AACKeyboardScreen::changeAlphabet()
+{
+    setEnglishLetters(!AACKeyboardLanguages::englishLetters());
+    setMode(LettersMode);
+    m_accessibility->speechEngine()->speakNotification(
+        tr("%1 letters are on the keyboard").arg(AACKeyboardLanguages::letters().name));
+}
 
 void AACKeyboardScreen::rebuildKeyboard()
 {
@@ -847,6 +900,8 @@ bool AACKeyboardScreen::Plan::operator==(const Plan& o) const
 // narrower than usual is still wide enough for a finger and for its words.
 int AACKeyboardScreen::widthNeeded(const AACKeyButton* key, bool narrow) const
 {
+    if (m_mode == LettersMode && key->text().contains(u' ')) // "Half space" goes on two lines
+        return qMax(int(AACPagedArea::KeyHeight), key->minimumSizeHint().width());
     if (!narrow || m_highContrast)
         return key->sizeHint().width();
     return qMax(int(AACPagedArea::KeyHeight), key->fontMetrics().horizontalAdvance(key->text()) + 16);
@@ -882,8 +937,56 @@ static QVector<int> breakLine(const QVector<int>& spans, int columns)
     return lineEnds(columns);
 }
 
+AACKeyboardScreen::KeyRows AACKeyboardScreen::pageRows() const
+{
+    // The grid page is the symbols, then the keys that change the message
+    KeyRows rows;
+    for (const auto& row : m_keyRows) {
+        for (int i = 0; i < row.size(); ++i) {
+            AACKeyButton* key = row.at(i);
+            if (!key)
+                continue;
+            const bool newRow = m_mode != GridMode ? i == 0
+                : rows.isEmpty() || (key->text().at(0).isLetter() && !rows.last().last()->text().at(0).isLetter());
+            if (newRow || rows.isEmpty())
+                rows << QVector<AACKeyButton*>();
+            rows.last() << key;
+        }
+    }
+    return rows;
+}
+
+// The same letters in the same order, but with about ten on each line. Alphabets with long rows
+// need fewer lines that way when the display is narrow. Shift still starts the last line.
+AACKeyboardScreen::KeyRows AACKeyboardScreen::evenRows() const
+{
+    QVector<AACKeyButton*> letters;
+    for (const QVector<AACKeyButton*>& row : pageRows()) {
+        for (AACKeyButton* key : row) {
+            if (key != m_shiftButton && key != m_accentsButton)
+                letters << key;
+        }
+    }
+    const int others = (m_shiftButton ? 1 : 0) + (m_accentsButton ? 1 : 0);
+    const int all = int(letters.size()) + others;
+    const int lines = (all + 9) / 10;
+    KeyRows rows;
+    for (int line = 0, from = 0; line < lines; ++line) {
+        const bool last = line == lines - 1;
+        const int count = all / lines + (line < all % lines ? 1 : 0) - (last ? others : 0);
+        QVector<AACKeyButton*> row = letters.mid(from, count);
+        from += count;
+        if (last && m_shiftButton)
+            row.prepend(m_shiftButton);
+        if (last && m_accentsButton)
+            row.append(m_accentsButton);
+        rows << row;
+    }
+    return rows;
+}
+
 // False if a key with one letter or symbol does not fit in one of the columns
-bool AACKeyboardScreen::planKeys(Plan& plan, int width, bool narrow) const
+bool AACKeyboardScreen::planKeys(Plan& plan, const KeyRows& rows, int width, bool narrow) const
 {
     const int columns = plan.columns;
     const int one = (width - 2 * plan.margin - plan.gap * (columns - 1)) / columns;
@@ -906,24 +1009,9 @@ bool AACKeyboardScreen::planKeys(Plan& plan, int width, bool narrow) const
         return span;
     };
 
-    // The grid page is the symbols, then the keys that change the message
-    QVector<QVector<AACKeyButton*>> rows;
-    for (const auto& row : m_keyRows) {
-        for (int i = 0; i < row.size(); ++i) {
-            AACKeyButton* key = row.at(i);
-            if (!key)
-                continue;
-            const bool newRow = m_mode != GridMode ? i == 0
-                : rows.isEmpty() || (key->text().at(0).isLetter() && !rows.last().last()->text().at(0).isLetter());
-            if (newRow || rows.isEmpty())
-                rows << QVector<AACKeyButton*>();
-            rows.last() << key;
-        }
-    }
-
     plan.keys.clear();
     plan.spans.clear();
-    for (const QVector<AACKeyButton*>& row : std::as_const(rows)) {
+    for (const QVector<AACKeyButton*>& row : rows) {
         QVector<int> spans;
         for (const AACKeyButton* key : row)
             spans << spanOf(key);
@@ -945,14 +1033,65 @@ bool AACKeyboardScreen::planKeys(Plan& plan, int width, bool narrow) const
     return fits;
 }
 
+int AACKeyboardScreen::lineHeight() const
+{
+    return m_highContrast ? m_spaceButton->sizeHint().height() : AACPagedArea::KeyHeight + 4;
+}
+
+bool AACKeyboardScreen::fitsOn(const Plan& plan, QSize display) const
+{
+    return plan.lines() * lineHeight() + 8 <= display.height();
+}
+
+int AACKeyboardScreen::typingScreenfuls(const Plan& plan, QSize display) const
+{
+    if (fitsOn(plan, display))
+        return 1;
+    const int room = qMax(1, (display.height() - m_area->heightOfMovers()) / lineHeight());
+    return (plan.typingLines() + room - 1) / room;
+}
+
+int AACKeyboardScreen::screenfuls(const Plan& plan, QSize display) const
+{
+    if (fitsOn(plan, display))
+        return 1;
+    const int room = qMax(1, (display.height() - m_area->heightOfMovers()) / lineHeight());
+    return (plan.lines() - plan.typingLines() + room - 1) / room + typingScreenfuls(plan, display); // which starts on a new one
+}
+
 AACKeyboardScreen::Plan AACKeyboardScreen::planFor(QSize display) const
 {
+    const Plan usual = planFor(display, pageRows());
+    if (m_mode != LettersMode || AACKeyboardLanguages::letters().isEnglish())
+        return usual;
+
+    // The rows people know from other keyboards, unless even lines are better on this display
+    const KeyRows evenly = evenRows();
+    Plan even = planFor(display, evenly);
+    const auto worse = [&](const Plan& plan) {
+        return std::array<int, 4>{plan.wordsFit ? 0 : 1, screenfuls(plan, display),
+                                  typingScreenfuls(plan, display), plan.lines()};
+    };
+    if (!m_shiftButton) { // nothing has to start a line, so they can also go on from one to the next
+        KeyRows together(1);
+        for (const auto& row : evenly)
+            together.first() += row;
+        const Plan flowing = planFor(display, together);
+        if (worse(flowing) < worse(even))
+            even = flowing;
+    }
+    return worse(even) < worse(usual) ? even : usual;
+}
+
+AACKeyboardScreen::Plan AACKeyboardScreen::planFor(QSize display, const KeyRows& rows) const
+{
     int longest = 1;
-    for (const auto& row : m_keyRows)
+    for (const auto& row : rows)
         longest = qMax(longest, int(row.size()));
     const QVector<int> choices = m_mode == GridMode ? QVector<int>{4, 8, 2}
+        : longest > 20 ? QVector<int>{10, 9, 8, 7, 6, 5, 4} // the whole alphabet, see above
         : QVector<int>{longest, (longest + 1) / 2, (longest + 2) / 3};
-    const int lineHeight = m_highContrast ? m_spaceButton->sizeHint().height() : AACPagedArea::KeyHeight + 4;
+    const int lineHeight = this->lineHeight();
 
     // Everything except the keys in the middle
     const auto planAround = [&](bool narrow) {
@@ -970,8 +1109,11 @@ AACKeyboardScreen::Plan AACKeyboardScreen::planFor(QSize display) const
         // Beside the page keys when there is room for words
         plan.predictions = m_predictiveStrip->isWanted();
         plan.predictionsBelow = display.width() < 600;
-        const Line modes{m_lettersModeButton, m_numbersModeButton, m_symbolsModeButton, m_gridModeButton};
-        plan.modes = widthOf(modes) <= room ? QVector<Line>{modes} : QVector<Line>{modes.mid(0, 2), modes.mid(2)};
+        Line modes{m_lettersModeButton, m_numbersModeButton, m_symbolsModeButton, m_gridModeButton};
+        if (AACKeyboardLanguages::chosen().ownAlphabet())
+            modes.insert(1, m_alphabetButton);
+        const int half = int(modes.size() + 1) / 2;
+        plan.modes = widthOf(modes) <= room ? QVector<Line>{modes} : QVector<Line>{modes.mid(0, half), modes.mid(half)};
 
         int widest = 1;
         for (const AACKeyButton* key : m_curatedKeys)
@@ -992,7 +1134,7 @@ AACKeyboardScreen::Plan AACKeyboardScreen::planFor(QSize display) const
         plan.control = widthOf(control) <= room ? QVector<Line>{control} : QVector<Line>{control.mid(0, 3), control.mid(3)};
         return plan;
     };
-    const auto fits = [&](const Plan& plan) { return plan.lines() * lineHeight + 8 <= display.height(); };
+    const auto fits = [&](const Plan& plan) { return fitsOn(plan, display); };
 
     Plan best;
     bool found = false;
@@ -1000,7 +1142,8 @@ AACKeyboardScreen::Plan AACKeyboardScreen::planFor(QSize display) const
         Plan plan = planAround(narrow);
         for (int columns : choices) {
             plan.columns = columns;
-            if (!planKeys(plan, display.width(), narrow) && (found || !narrow || columns != choices.last()))
+            plan.wordsFit = planKeys(plan, rows, display.width(), narrow);
+            if (!plan.wordsFit && (found || !narrow || columns != choices.last()))
                 continue;
             if (!found || fits(plan) || plan.lines() < best.lines())
                 best = plan;
@@ -1042,13 +1185,6 @@ AACKeyboardScreen::Plan AACKeyboardScreen::planFor(QSize display) const
         return best;
 
     // So each word gets the room it needs, but only to save a screenful or make the keys taller
-    const auto screenfuls = [&](const Plan& plan) {
-        if (fits(plan))
-            return 1;
-        const int room = qMax(1, (display.height() - m_area->heightOfMovers()) / lineHeight);
-        const int typing = plan.typingLines(); // these start on a new one
-        return (plan.lines() - typing + room - 1) / room + (typing + room - 1) / room;
-    };
     const auto heightOfKeys = [&](const Plan& plan) {
         return fits(plan) ? display.height() / plan.lines() : m_highContrast ? lineHeight : plan.keyHeight;
     };
@@ -1057,10 +1193,10 @@ AACKeyboardScreen::Plan AACKeyboardScreen::planFor(QSize display) const
             Plan plan = planAround(narrow);
             plan.symbolsEach = each;
             plan.columns = display.width() - 2 * plan.margin + plan.gap;
-            if (!planKeys(plan, display.width(), false)) // every key keeps its full width
+            if (!planKeys(plan, rows, display.width(), false)) // every key keeps its full width
                 continue;
             finish(plan);
-            const int more = screenfuls(plan) - screenfuls(best);
+            const int more = screenfuls(plan, display) - screenfuls(best, display);
             if (more < 0 || (more == 0 && heightOfKeys(plan) > heightOfKeys(best)))
                 best = plan;
         }
@@ -1129,6 +1265,13 @@ void AACKeyboardScreen::arrangeRows()
             column += plan.spans.at(i).at(k);
         }
     }
+    // AACFocus goes in the order the keys are stacked, and a key can have moved to another line
+    if (m_mode == LettersMode && !AACKeyboardLanguages::letters().isEnglish()) {
+        for (const Line& line : plan.keys) {
+            for (QWidget* key : line)
+                key->raise();
+        }
+    }
     for (int column = 0; column < qMax(plan.columns, m_keyboardGrid->columnCount()); ++column)
         m_keyboardGrid->setColumnStretch(column, column < plan.columns - gapInside ? 1 : 0);
 
@@ -1195,7 +1338,7 @@ void AACKeyboardScreen::buildLettersLayout()
         int col = 0;
         const bool isLastRow = (row == m_lettersRows.size() - 1);
 
-        if (isLastRow) {
+        if (isLastRow && AACKeyboardLanguages::letters().capitals) {
             auto* shift = new AACKeyButton(tr("Shift"), m_accessibility, this);
             shift->setObjectName("shiftButton");
             AACElementRegistry::setWrites(shift);
@@ -1207,12 +1350,13 @@ void AACKeyboardScreen::buildLettersLayout()
         }
 
         for (const QString& key : rowKeys) {
-            auto* btn = new AACKeyButton(key, m_accessibility, this);
+            const bool halfSpace = key == AACHalfSpace; // there is nothing to see
+            auto* btn = new AACKeyButton(halfSpace ? tr("Half space") : key, m_accessibility, this);
 btn->setObjectName("key_" + key);
             AACElementRegistry::setWrites(btn);
 
             connect(btn, &AACKeyButton::keyActivated,
-                    this, &AACKeyboardScreen::handleKeyButtonActivated);
+                    this, [this, key]() { handleKeyButtonActivated(key); });
             addVariants(btn);
 connect(btn, &AACKeyButton::hovered,
         this, [this, btn]() {
@@ -1446,8 +1590,8 @@ void AACKeyboardScreen::handleKeyButtonActivated(const QString& text)
 
     QString out = m_exact ? text : applySmartSpacing(applyAutoCapitalization(text));
 
-    if ((m_shift || m_capsLock) && out.size() == 1 && out.at(0).isLetter())
-        out = out.toUpper();
+    if ((m_shift || m_capsLock) && out.size() == 1)
+        out = AACKeyboardLanguages::letters().capital(out.at(0));
 
     emit characterTyped(out);
 
@@ -1469,7 +1613,7 @@ void AACKeyboardScreen::handleBackspaceActivated()
     // --- 1. DELETE SPACE AFTER PUNCTUATION AS A UNIT (".␣" → ".")
     if (pos >= 2 &&
         t.at(pos - 1) == ' ' &&
-        QStringLiteral(".,!?;:").contains(t.at(pos - 2))) {
+        AACKeyboardLanguages::isPunctuation(t.at(pos - 2))) {
 
         emit backspacePressed(); // delete the space only
         return;
@@ -1551,7 +1695,7 @@ void AACKeyboardScreen::handleSpaceActivated()
     if (m_cursorPosition > 0) {
         const QChar prev = m_currentText.at(m_cursorPosition - 1);
 
-        if (QStringLiteral(".,!?;:").contains(prev)) {
+        if (AACKeyboardLanguages::isPunctuation(prev)) {
 
             // If next char is already a space, do nothing special
             if (m_cursorPosition < m_currentText.size() &&
@@ -1588,7 +1732,7 @@ bool AACKeyboardScreen::shouldAutoCapitalize(const QString& text, int cursorPos)
             return false;
 
         QChar prev = text.at(cursorPos - 1);
-        if (prev == '.' || prev == '!' || prev == '?' || prev == '\n')
+        if (AACKeyboardLanguages::endsSentence(prev) || prev == '\n')
             return true;
 
         // punctuation before spaces
@@ -1599,7 +1743,7 @@ bool AACKeyboardScreen::shouldAutoCapitalize(const QString& text, int cursorPos)
 
             if (i >= 0) {
                 QChar beforeSpace = text.at(i);
-                if (beforeSpace == '.' || beforeSpace == '?' || beforeSpace == '!')
+                if (AACKeyboardLanguages::endsSentence(beforeSpace))
                     return true;
             }
         }
@@ -1610,7 +1754,7 @@ bool AACKeyboardScreen::shouldAutoCapitalize(const QString& text, int cursorPos)
     // --- LETTERS MODE ---
     QChar prev = text.at(cursorPos - 1);
 
-    if (prev == '.' || prev == '?' || prev == '!' || prev == '\n')
+    if (AACKeyboardLanguages::endsSentence(prev) || prev == '\n')
         return true;
 
     if (prev.isSpace()) {
@@ -1620,7 +1764,7 @@ bool AACKeyboardScreen::shouldAutoCapitalize(const QString& text, int cursorPos)
 
         if (i >= 0) {
             QChar beforeSpace = text.at(i);
-            if (beforeSpace == '.' || beforeSpace == '?' || beforeSpace == '!')
+            if (AACKeyboardLanguages::endsSentence(beforeSpace))
                 return true;
         }
     }
@@ -1631,7 +1775,7 @@ QString AACKeyboardScreen::applyAutoCapitalization(const QString& input) const
 {
     if (input.size() == 1 && input.at(0).isLetter()) {
         if (shouldAutoCapitalize(m_currentText, m_cursorPosition))
-            return input.toUpper();
+            return AACKeyboardLanguages::letters().capital(input.at(0));
     }
     return input;
 }
@@ -1641,7 +1785,7 @@ QString AACKeyboardScreen::applySmartSpacing(const QString& typed) const
     // Remove space before punctuation
     if (typed.size() == 1 && !m_currentText.isEmpty() && m_cursorPosition > 0) {
         const QChar ch = typed.at(0);
-        if (QString(".,!?;:").contains(ch)) {
+        if (AACKeyboardLanguages::isPunctuation(ch)) {
             if (m_cursorPosition > 0 &&
                 m_currentText.at(m_cursorPosition - 1) == QChar(' ')) {
                 return QString(ch);
@@ -1704,16 +1848,16 @@ void AACKeyboardScreen::replaceTokenAtCursor(const QString& replacement)
     // --- 1. CURSOR-AWARE CAPITALIZATION ---
     QString word = replacement;
     if (!m_exact && shouldAutoCapitalize(m_currentText, start))
-        word[0] = word[0].toUpper();
+        word[0] = AACKeyboardLanguages::letters().capital(word.at(0));
 
     // --- 2. CURSOR-AWARE PUNCTUATION MERGING ---
     const QChar afterFirst = after.isEmpty() ? QChar() : after.at(0);
-    const bool afterIsPunct = QStringLiteral(".,!?;:").contains(afterFirst);
+    const bool afterIsPunct = AACKeyboardLanguages::isPunctuation(afterFirst);
 
     // If replacement ends with punctuation and after also starts with punctuation → collapse
     if (!after.isEmpty() && afterIsPunct && !word.isEmpty()) {
         const QChar last = word.at(word.size() - 1);
-        if (QStringLiteral(".,!?;:").contains(last)) {
+        if (AACKeyboardLanguages::isPunctuation(last)) {
             // Remove duplicate punctuation
             if (last == afterFirst)
                 after.remove(0, 1);
@@ -1772,7 +1916,7 @@ case CursorAfterPunctuation:
     // If the replacement ends with punctuation, place cursor immediately after it.
     if (!word.isEmpty()) {
         QChar last = word.at(word.size() - 1);
-        if (QStringLiteral(".,!?;:").contains(last)) {
+        if (AACKeyboardLanguages::isPunctuation(last)) {
             cursorPos = wordEndPos;   // right after punctuation
             break;
         }

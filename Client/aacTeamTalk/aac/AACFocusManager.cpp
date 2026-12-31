@@ -1,4 +1,5 @@
 #include "AACFocusManager.h"
+#include "AACKeyboardLanguages.h"
 #include "AACKeyButton.h"
 #include "AACTextField.h"
 
@@ -403,6 +404,7 @@ QString AACFocusManager::spokenText(const QString& text)
         {u'（', "left wide bracket"}, {u'）', "right wide bracket"}, {u'⁄', "fraction slash"},
         {u'∕', "division slash"}, {u'ː', "long vowel mark"}, {u'꞉', "letter colon"},
         {QChar(0x037E), "Greek question mark"}};
+    const QString named = AACKeyboardLanguages::spokenName(text.at(0));
     // Voices can say nothing, or only "e", for these
     static const QHash<QChar, QString> letters{
         {u'æ', "a e joined"}, {u'œ', "o e joined"}, {u'ß', "sharp s"}, {u'ð', "eth"}, {u'þ', "thorn"},
@@ -413,17 +415,21 @@ QString AACFocusManager::spokenText(const QString& text)
     static const QHash<QChar, QString> marks{
         {QChar(0x0300), "grave"}, {QChar(0x0301), "acute"}, {QChar(0x0302), "circumflex"}, {QChar(0x0303), "tilde"},
         {QChar(0x0304), "macron"}, {QChar(0x0306), "breve"}, {QChar(0x0307), "dot above"}, {QChar(0x0308), "umlaut"},
-        {QChar(0x030A), "ring"}, {QChar(0x030B), "double acute"}, {QChar(0x030C), "caron"},
-        {QChar(0x0326), "comma below"}, {QChar(0x0327), "cedilla"}, {QChar(0x0328), "ogonek"}};
+        {QChar(0x0309), "hook above"}, {QChar(0x030A), "ring"}, {QChar(0x030B), "double acute"}, {QChar(0x030C), "caron"},
+        {QChar(0x0323), "dot below"}, {QChar(0x0326), "comma below"}, {QChar(0x0327), "cedilla"}, {QChar(0x0328), "ogonek"}};
     const QChar c = text.at(0);
+    const QString cap = c.isUpper() ? QStringLiteral("cap ") : QString();
+    if (!named.isEmpty())
+        return cap + named;
     if (names.contains(c))
         return names.value(c);
-    const QString cap = c.isUpper() ? QStringLiteral("cap ") : QString();
     if (letters.contains(c.toLower()))
         return cap + letters.value(c.toLower());
     const QString parts = c.decomposition(); // é is e and an acute accent
     if (c.isLetter() && parts.size() == 2 && marks.contains(parts.at(1)))
-        return cap + parts.at(0) + ' ' + marks.value(parts.at(1));
+        // ấ is also taken apart, and ά is said as "alpha acute"
+        return cap + (parts.at(0).unicode() < 128 ? QString(parts.at(0)) : spokenText(QString(parts.at(0).toLower())))
+            + ' ' + marks.value(parts.at(1));
     return cap + text;
 }
 

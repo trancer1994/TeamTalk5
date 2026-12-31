@@ -132,6 +132,17 @@ Long presses, from the project conversation:
   - The popup goes onto as many lines as it needs, stays inside the window, and has Back last. Its keys are 64 pixels, with letters 28 pixels high, or 34 with Large targets, because é and ě look alike. Dwell works in it whenever dwell is on.
   - The app says "Accents for e", and then each choice as AAC focus reaches it, such as "e acute". In a password box it says neither letter, unless "Say password keys" is on.
 - **Backspace:** one press deletes once, and holding keeps deleting until it is let go.
+
+Languages (project owner, 31 December 2026): every language has its own alphabet on the AAC keyboard, built on the accent table in `AACKeyboardScreen`.
+
+- "Keyboard language" is in AAC settings, under Communication. It starts as "Same as this computer". Presets and Reset leave it alone. It has nothing to do with the language of the app's own words.
+- `AACKeyboardLanguages` has the letters of 38 languages, where each language's own keyboards have them, and its own accents, which come before the rest of the table. Speakers of each language still have to check the letter orders and the spoken names.
+- Greek, Russian, Ukrainian, Bulgarian, Arabic, Persian and Hebrew have a key beside Letters for English letters and back. Server addresses, links and join codes always open on English letters.
+- On a narrow display the letters are shared evenly between the lines, in the same order, when that saves a screenful. Alphabets without capitals have no Shift key.
+- Text that starts with an Arabic, Persian or Hebrew letter starts on the right of its box, and Left and Right go the way they say. The letter keys are not mirrored.
+- Question marks, commas, capitals and the end of a sentence follow the language. The English suggestions stop in other languages, and learned words stay.
+- If the chosen voice does not speak the language, the app says so once the language is chosen, and letters are said by their English names. Otherwise the voice says the letters itself.
+- Lists of more than eight choices have two or four beside each other where their words fit.
 - **Recorded conversations:** press for details, hold to replay the audio, double press to export (July 2026). A single press waits a moment, in case a second one follows.
 - **Deep well buttons**, such as Clear, Delete word and Leave: a safety lock for actions that would be bad to trigger by accident. Their hold time is 650 milliseconds instead of 500 (11 May 2026). A normal press still activates them, as the May code did. The lock is only the stronger look and feedback so far.
 

@@ -2,6 +2,7 @@
 
 #include "AACScreenBase.h"
 #include <optional>
+#include <QTimer>
 
 class QBoxLayout;
 class AACComboBox;
@@ -38,6 +39,7 @@ signals:
     // it. The preset is empty when they turned it off by itself.
     void accessLossRequested(const AACModeFlags& modes, const QString& preset);
     void presetUsed(const QString& words);
+    void voiceDoesNotFit(const QString& words); // the language on the keyboard
     void transmitModeChanged(int modeIndex);
     void backRequested();
     void speechSettingsRequested();
@@ -73,6 +75,7 @@ private:
     void applyPreset(const AACModeFlags& modes, const QString& name);
     void useTogether(const AACModeFlags& modes, const QString& words);
     void showPutBack(bool show);
+    void tellAboutVoice();
     void putSettingsBack();
 
     // The first section is the list, with a key that opens each of the others
@@ -175,6 +178,8 @@ AACToggle* m_autoReconnect = nullptr;
 AACToggle* m_speakIncoming = nullptr;
 AACToggle* m_speakIntoChannel = nullptr;
 AACToggle* m_alwaysAACKeyboard = nullptr;
+    AACComboBox* m_keyboardLanguage = nullptr;
+    QTimer m_voiceTimer;
 AACComboBox* m_transmitMode = nullptr;
     //
 AACComboBox* m_sipPuffTransport = nullptr;

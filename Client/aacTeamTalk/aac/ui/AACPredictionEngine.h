@@ -9,6 +9,7 @@
 #include <string>
 #include <vector>
 #include <unordered_map>
+#include <unordered_set>
 #include <chrono>
 
 class AACAccessibilityManager;
@@ -201,4 +202,5 @@ private:
 
     // tag -> phrases (per-user + starter pack)
     std::unordered_map<std::string, std::vector<std::string>> m_symbolPhrases;
+    std::unordered_set<std::string> m_starterPhrases; // the ones the app came with, in English
 };

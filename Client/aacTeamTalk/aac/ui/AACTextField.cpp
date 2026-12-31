@@ -1,5 +1,7 @@
 #include "AACTextField.h"
 #include "AACFocusManager.h"
+#include "AACKeyboardLanguages.h"
+#include <climits>
 #include "AACFramework.h"
 #include "AACInputController.h"
 #include <QRegularExpression>
@@ -270,6 +272,22 @@ int AACTextField::wordBoundaryRight(int pos) const
     return p < 0 ? int(m_text.size()) : p;
 }
 
+bool AACTextField::writesFromRight() const
+{
+    if (m_hidesText)
+        return false; // dots
+    for (const QString& part : {m_text, m_building}) {
+        for (const QChar c : part) {
+            if (c.direction() == QChar::DirR || c.direction() == QChar::DirAL)
+                return true;
+            if (c.direction() == QChar::DirL)
+                return false;
+        }
+    }
+    return AACKeyboardLanguages::letters().fromRight
+        && !(inputMethodHints() & (Qt::ImhUrlCharactersOnly | Qt::ImhDigitsOnly));
+}
+
 void AACTextField::layOut(QTextLayout& layout) const
 {
     QString t = shownText();
@@ -280,14 +298,24 @@ void AACTextField::layOut(QTextLayout& layout) const
 
     QTextOption option;
     option.setWrapMode(m_severalLines ? QTextOption::WrapAtWordBoundaryOrAnywhere : QTextOption::NoWrap);
+    const bool fromRight = writesFromRight();
+    option.setTextDirection(fromRight ? Qt::RightToLeft : Qt::LeftToRight);
+    if (fromRight && m_severalLines)
+        option.setAlignment(Qt::AlignRight);
+    if (fromRight && !m_severalLines)
+        option.setFlags(QTextOption::IncludeTrailingSpaces); // or the cursor would be outside after one
     layout.setTextOption(option);
+    const int room = qMax(1, textRect().width() - (fromRight ? 3 : 0)); // for the cursor at the start
 
     qreal y = 0;
     layout.beginLayout();
     for (QTextLine line = layout.createLine(); line.isValid(); line = layout.createLine()) {
         if (m_severalLines)
-            line.setLineWidth(qMax(1, textRect().width()));
-        line.setPosition(QPointF(0, y));
+            line.setLineWidth(room);
+        else if (fromRight)
+            line.setNumColumns(INT_MAX); // so that its width is known below
+        // A short text is against the right side. A long one goes on past the left side.
+        line.setPosition(QPointF(fromRight && !m_severalLines ? qMax(0.0, room - line.naturalTextWidth()) : 0.0, y));
         y += line.height();
     }
     layout.endLayout();
@@ -368,7 +396,8 @@ void AACTextField::keepCursorInView()
         // After the box has become wider, everything that fits is shown again
         QTextLayout layout;
         layOut(layout);
-        const int text = layout.lineCount() ? qCeil(layout.lineAt(0).naturalTextWidth()) + c.width() : 0;
+        const int text = layout.lineCount()
+            ? qCeil(layout.lineAt(0).naturalTextWidth()) + (writesFromRight() ? 3 : c.width()) : 0;
         m_scroll.setX(qBound(0, m_scroll.x(), qMax(0, text - r.width())));
     }
     if (m_text.isEmpty() && m_building.isEmpty())
@@ -538,8 +567,9 @@ bool AACTextField::deleteSentence()
     // A sentence ends at a full stop, question mark or exclamation mark before a space, or at a
     // new line. The space after it belongs to it. "3.5" does not end one, and the next
     // sentence can start with a small letter.
-    static const QRegularExpression ending(QStringLiteral(
-        "[.!?\\x{2026}]+[\"'\\x{201D}\\x{2019})\\]]*(?:\\s+|$)|[\\x{3002}\\x{FF01}\\x{FF1F}]+\\s*|\\n\\s*"));
+    const QRegularExpression ending(QStringLiteral(
+        "[%1\\x{2026}]+[\"'\\x{201D}\\x{2019})\\]]*(?:\\s+|$)|[\\x{3002}\\x{FF01}\\x{FF1F}]+\\s*|\\n\\s*")
+        .arg(AACKeyboardLanguages::sentenceEnds()));
 
     int start = 0;
     int end = int(m_text.size());
@@ -751,22 +781,28 @@ void AACTextField::moveAndSay(int pos, bool select, bool word)
     announce(part.isEmpty() ? tr("end of text") : AACFocusManager::spokenText(word ? part.trimmed() : part));
 }
 
-void AACTextField::moveCursorLeft() { moveAndSay(graphemeLeft(m_cursorPos), false); }
-void AACTextField::moveCursorRight() { moveAndSay(graphemeRight(m_cursorPos), false); }
-void AACTextField::extendSelectionLeft() { moveAndSay(graphemeLeft(m_cursorPos), true); }
-void AACTextField::extendSelectionRight() { moveAndSay(graphemeRight(m_cursorPos), true); }
+void AACTextField::moveBy(bool left, bool word, bool select)
+{
+    const bool back = left != writesFromRight();
+    int to = 0;
+    // Where the words are would say something about a password, so there these go to its ends
+    if (word && m_hidesText)
+        to = back ? 0 : int(m_text.size());
+    else if (word)
+        to = back ? wordBoundaryLeft(m_cursorPos) : wordBoundaryRight(m_cursorPos);
+    else
+        to = back ? graphemeLeft(m_cursorPos) : graphemeRight(m_cursorPos);
+    moveAndSay(to, select, word && !select);
+}
 
-// Where the words are would say something about a password, so there these go to its ends
-void AACTextField::moveCursorWordLeft() { moveAndSay(m_hidesText ? 0 : wordBoundaryLeft(m_cursorPos), false, true); }
-void AACTextField::moveCursorWordRight()
-{
-    moveAndSay(m_hidesText ? int(m_text.size()) : wordBoundaryRight(m_cursorPos), false, true);
-}
-void AACTextField::extendSelectionWordLeft() { moveAndSay(m_hidesText ? 0 : wordBoundaryLeft(m_cursorPos), true); }
-void AACTextField::extendSelectionWordRight()
-{
-    moveAndSay(m_hidesText ? int(m_text.size()) : wordBoundaryRight(m_cursorPos), true);
-}
+void AACTextField::moveCursorLeft() { moveBy(true, false, false); }
+void AACTextField::moveCursorRight() { moveBy(false, false, false); }
+void AACTextField::extendSelectionLeft() { moveBy(true, false, true); }
+void AACTextField::extendSelectionRight() { moveBy(false, false, true); }
+void AACTextField::moveCursorWordLeft() { moveBy(true, true, false); }
+void AACTextField::moveCursorWordRight() { moveBy(false, true, false); }
+void AACTextField::extendSelectionWordLeft() { moveBy(true, true, true); }
+void AACTextField::extendSelectionWordRight() { moveBy(false, true, true); }
 
 void AACTextField::selectAll()
 {

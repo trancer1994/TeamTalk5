@@ -61,6 +61,8 @@ ConnectScreen::ConnectScreen(AACAccessibilityManager* aac, QWidget* parent)
     };
     beside(m_hostPart, m_portPart)->setStretch(0, 2); // addresses are long
     m_portEdit->setInputMethodHints(Qt::ImhDigitsOnly); // the keyboards open on numbers
+    for (AACTextField* address : {m_hostEdit, m_linkEdit, m_codeEdit})
+        address->setInputMethodHints(Qt::ImhUrlCharactersOnly); // and here on English letters
     m_loginLabel = addLabel();
     m_loginLabel->hide();
     m_loginChoices = new QWidget(this);

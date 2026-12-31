@@ -9,6 +9,7 @@
 #include "AACComboBox.h"
 #include "AACEarconRouter.h"
 #include "AACFocusManager.h"
+#include "AACKeyboardLanguages.h"
 #include <QWheelEvent>
 #include "backend/BackendAdapter.h"
 #include <QVBoxLayout>
@@ -874,6 +875,17 @@ if (m_aac->registry()) {
     m_aac->registry()->setMetadata(m_alwaysAACKeyboard, md);
 }
 
+auto* languageRow = settingRow(0);
+languageRow->addWidget(new QLabel(tr("Keyboard language"), this));
+m_keyboardLanguage = new AACComboBox(m_aac, this);
+m_keyboardLanguage->setAccessibleName(tr("Keyboard language"));
+m_keyboardLanguage->setAccessibleDescription(tr("The letters and accents on the AAC keyboard. This computer's language gives %1.")
+                                                 .arg(AACKeyboardLanguages::ofComputer().name));
+m_keyboardLanguage->addItem(tr("Same as this computer"), QString());
+for (const AACKeyboardLanguage& language : AACKeyboardLanguages::all())
+    m_keyboardLanguage->addItem(language.name, language.code);
+languageRow->addWidget(m_keyboardLanguage);
+
 
     //
     // ────────────────────────────────────────────────
@@ -975,8 +987,9 @@ m_presetSipPuff = new AACKeyButton(tr("Sip‑and‑Puff"), m_aac, this);
         addSection(tr("Layout"), tr("How big the symbols are."), {m_gridSize});
     else
         m_gridSize->parentWidget()->hide();
-    addSection(tr("Communication"), tr("Your microphone, reconnecting, what is spoken, and which keyboard opens."),
-               {m_transmitMode, m_autoReconnect, m_speakIncoming, m_speakIntoChannel, m_alwaysAACKeyboard});
+    addSection(tr("Communication"), tr("Your microphone, reconnecting, what is spoken, and your keyboard."),
+               {m_transmitMode, m_autoReconnect, m_speakIncoming, m_speakIntoChannel, m_alwaysAACKeyboard,
+                m_keyboardLanguage});
     addSection(tr("Test area"), tr("Three keys to practise on. They change nothing."),
                {m_testButtons.at(0), m_testButtons.at(1), m_testButtons.at(2)});
     addSection(tr("Presets and Reset"), tr("Change several settings at once, or put them back."),
@@ -1053,6 +1066,16 @@ connect(m_autoReconnect, &AACToggle::toggled, this, &AACSettingsScreen::applyToM
 connect(m_speakIncoming, &AACToggle::toggled, this, &AACSettingsScreen::applyToManager);
 connect(m_speakIntoChannel, &AACToggle::toggled, this, &AACSettingsScreen::applyToManager);
 connect(m_alwaysAACKeyboard, &AACToggle::toggled, this, &AACSettingsScreen::applyToManager);
+    // Going through the list with the arrow keys changes it each time, so this waits until they stop
+    m_voiceTimer.setSingleShot(true);
+    m_voiceTimer.setInterval(1500);
+    connect(m_keyboardLanguage, &AACComboBox::currentIndexChanged, this, [this]() {
+        if (!m_aac || m_syncing)
+            return;
+        applyToManager();
+        m_voiceTimer.start();
+    });
+    connect(&m_voiceTimer, &QTimer::timeout, this, &AACSettingsScreen::tellAboutVoice);
     connect(m_gridSize,       &AACComboBox::currentIndexChanged, this, &AACSettingsScreen::onGridSizeChanged);
     connect(m_highlightStyle, &AACComboBox::currentIndexChanged, this, &AACSettingsScreen::onHighlightStyleChanged);
     connect(m_scanningSpeed,  &AACSlider::valueChanged,          this, &AACSettingsScreen::onScanningSpeedChanged);
@@ -1224,6 +1247,7 @@ void AACSettingsScreen::onModesChanged(const AACModeFlags& modes)
     m_speakIncoming->setChecked(modes.speakIncomingMessages);
     m_speakIntoChannel->setChecked(modes.speakIntoChannel);
     m_alwaysAACKeyboard->setChecked(modes.alwaysAACKeyboard);
+    m_keyboardLanguage->setCurrentIndex(qMax(0, m_keyboardLanguage->findData(modes.keyboardLanguage)));
     m_transmitMode->setCurrentIndex(modes.transmitMode);
     m_curatedStripDwell->setChecked(modes.curatedStripDwell);
 
@@ -1273,6 +1297,7 @@ modes.autoReconnect = m_autoReconnect->isChecked();
 modes.speakIncomingMessages = m_speakIncoming->isChecked();
 modes.speakIntoChannel = m_speakIntoChannel->isChecked();
 modes.alwaysAACKeyboard = m_alwaysAACKeyboard->isChecked();
+modes.keyboardLanguage = m_keyboardLanguage->currentData().toString();
     modes.curatedStripDwell = m_curatedStripDwell->isChecked();
 modes.sipPuffTransport =
     (SipPuffTransport)m_sipPuffTransport->currentData().toInt();
@@ -1398,6 +1423,22 @@ void AACSettingsScreen::putSettingsBack()
     useTogether(before, tr("Your settings are back"));
 }
 
+// The keyboard can write in a language that their voice does not know
+void AACSettingsScreen::tellAboutVoice()
+{
+    AACSpeechEngine* speech = m_aac ? m_aac->speechEngine() : nullptr;
+    if (!speech || speech->voiceSpeaksKeyboardLanguage())
+        return;
+    const QString name = AACKeyboardLanguages::chosen().name;
+    const QString problem = tr("Your voice does not speak %1").arg(name);
+    speech->speakNotification(problem + QStringLiteral(". ")
+        + (speech->anyVoiceSpeaksKeyboardLanguage()
+               ? tr("You can choose one that does in Speech Settings.")
+               : tr("No voice on this device does. You can add one in the device's own settings, "
+                    "and then choose it in Speech Settings.")));
+    emit voiceDoesNotFit(problem);
+}
+
 void AACSettingsScreen::resetToDefaults()
 {
     if (!m_aac)
@@ -1419,6 +1460,7 @@ void AACSettingsScreen::resetToDefaults()
     chosen.transmitMode = now.transmitMode;
     // Nor which keyboard they write with
     chosen.alwaysAACKeyboard = now.alwaysAACKeyboard;
+    chosen.keyboardLanguage = now.keyboardLanguage;
     // Nor which hand they use
     chosen.oneHandSide = now.oneHandSide;
     // Nor whether a lost connection comes back by itself
