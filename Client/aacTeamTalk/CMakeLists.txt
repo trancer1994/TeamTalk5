@@ -408,6 +408,7 @@ if (MSVC)
 endif()
 
 # The app's words in other languages, see aac/core/AACTranslations.h. There are none yet.
+# Drafts in translations/drafts are not built in. Move one up only when speakers have checked it.
 # AAC_EXTRA_TRANSLATIONS is for trying more, such as the ones that translations/pretend.py makes.
 file (GLOB AAC_TRANSLATIONS CONFIGURE_DEPENDS ${CMAKE_CURRENT_SOURCE_DIR}/translations/aac_*.ts)
 set (AAC_EXTRA_TRANSLATIONS "" CACHE STRING "More .ts files to build into the app")
