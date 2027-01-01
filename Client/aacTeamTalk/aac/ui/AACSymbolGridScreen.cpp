@@ -49,6 +49,7 @@ m_pinnedRow->setSpacing(8);
 outer->addLayout(m_pinnedRow);
 
 m_area = new AACPagedArea(m_aac, this);
+m_area->keepMoversBelow(); // the symbols are placed across the whole width
 outer->addWidget(m_area, 1);
 auto* root = m_area->column();
 

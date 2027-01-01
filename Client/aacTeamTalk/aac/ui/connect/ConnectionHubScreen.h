@@ -21,6 +21,7 @@ signals:
 
 protected:
     QString contextualHelp() const override;
+    QString keyboardHelp() const override;
     void showEvent(QShowEvent* event) override;
 
 private:

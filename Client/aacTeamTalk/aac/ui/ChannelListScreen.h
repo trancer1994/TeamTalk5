@@ -12,6 +12,7 @@ public:
     explicit ChannelListScreen(AACAccessibilityManager* aac, QWidget* parent = nullptr);
 
     QString contextualHelp() const override;
+    QString keyboardHelp() const override;
     bool goBack() override { emit backRequested(); return true; }
     // Says how many there are, unless the person is not going to see them
     void setChannels(const QList<ChannelInfo>& channels, bool sayHowMany = true);

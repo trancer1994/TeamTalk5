@@ -10,7 +10,7 @@ This document describes the help in the app: how people get it, where its words 
 There are three ways to get help:
 
 - Shift + F12, on any screen.
-- "Help with this screen" in the Menu, for people without a keyboard. `AACHelpScreen` shows the help and says it. On the channel, the message screen and Find Servers, the function keys are on a page of their own, opened with "Keyboard keys". The channel and message screens also have "Help with the AAC keyboard".
+- "Help with this screen" in the Menu, for people without a keyboard. `AACHelpScreen` shows the help and says it. On every screen with a Menu key, what the keys of a real keyboard do is on a page of its own, opened with "Keyboard keys". The channel and message screens also have "Help with the AAC keyboard".
 - Help Mode, a setting that says the help of each control as AAC focus reaches it.
 
 F1 and F12 are not help keys. F1 opens AAC Settings, and F12 opens Find Servers. See `aac_fkeys.md`.

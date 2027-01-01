@@ -30,6 +30,9 @@ signals:
     // Somebody was chosen, to write them a private message
     void personChosen(int userId, const QString& username);
 
+protected:
+    bool event(QEvent* event) override;
+
 private:
     AACAccessibilityManager* m_aac = nullptr;
     BackendAdapter* m_backend = nullptr;

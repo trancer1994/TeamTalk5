@@ -77,8 +77,8 @@ AACConversationRecorderViewer::AACConversationRecorderViewer(
     m_back = new AACKeyButton(tr("Back"), m_aac, this);
     connect(m_back, &AACKeyButton::keyActivated, this, [this]() { close(); });
 
-    m_area->addRow({m_record, m_play});
-    m_area->addRow({m_pause, m_save});
+    m_area->addKeys({m_record, m_play});
+    m_area->addKeys({m_pause, m_save});
     m_area->column()->addWidget(m_back);
 
     buildTools();
@@ -135,7 +135,7 @@ void AACConversationRecorderViewer::buildTools()
     };
     connect(m_search, &AACTextField::enterPressed, this, search);
     m_area->column()->addWidget(m_search);
-    m_area->addRow({tool(tr("Write what to search for"), [this]() { emit requestTyping(m_search, tr("Search")); }),
+    m_area->addKeys({tool(tr("Write what to search for"), [this]() { emit requestTyping(m_search, tr("Search")); }),
                     tool(tr("Search"), search)});
 
     const auto show = [this](const QList<int>& found) {
@@ -146,7 +146,7 @@ void AACConversationRecorderViewer::buildTools()
         showAllEvents();
         tell(tr("Showing all events"));
     });
-    m_area->addRow({tool(tr("Show asking for help"), [this, show]() { show(m_recorder->filterByTag("need_help")); }),
+    m_area->addKeys({tool(tr("Show asking for help"), [this, show]() { show(m_recorder->filterByTag("need_help")); }),
                     tool(tr("Show bookmarks"), [this, show]() { show(m_recorder->bookmarkedEvents()); })});
     m_area->column()->addWidget(m_showAll);
 
@@ -159,17 +159,17 @@ void AACConversationRecorderViewer::buildTools()
     const auto lastOf = [this](EventType a, EventType b) {
         return qMax(m_recorder->lastEventOfType(a), m_recorder->lastEventOfType(b));
     };
-    m_area->addRow({tool(tr("Jump to first event"), [this]() { scrollToIndex(0); }),
+    m_area->addKeys({tool(tr("Jump to first event"), [this]() { scrollToIndex(0); }),
                     tool(tr("Jump to last event"), [this]() { scrollToIndex(int(m_recorder->events().size()) - 1); })});
-    m_area->addRow({tool(tr("Jump to first AAC message"), [this, firstOf]() {
+    m_area->addKeys({tool(tr("Jump to first AAC message"), [this, firstOf]() {
                         scrollToIndex(firstOf(EventType::AACMessageSent, EventType::AACMessageSpoken)); }),
                     tool(tr("Jump to last AAC message"), [this, lastOf]() {
                         scrollToIndex(lastOf(EventType::AACMessageSent, EventType::AACMessageSpoken)); })});
-    m_area->addRow({tool(tr("Jump to first audio event"), [this, firstOf]() {
+    m_area->addKeys({tool(tr("Jump to first audio event"), [this, firstOf]() {
                         scrollToIndex(firstOf(EventType::AudioFromUser, EventType::AudioToUser)); }),
                     tool(tr("Jump to last audio event"), [this, lastOf]() {
                         scrollToIndex(lastOf(EventType::AudioFromUser, EventType::AudioToUser)); })});
-    m_area->addRow({tool(tr("Jump to next sad event"), [this]() {
+    m_area->addKeys({tool(tr("Jump to next sad event"), [this]() {
                         // After the last one, it starts again at the first
                         int next = m_recorder->nextEventWithTag("emotion_sad", m_lastJump + 1);
                         if (next < 0)
@@ -192,10 +192,10 @@ void AACConversationRecorderViewer::buildTools()
     m_jumpLastAudioFrame = new AACJumpLastAudioFrameButton(m_aac, this);
     connect(m_jumpLastAudioFrame, &AACJumpLastAudioFrameButton::jumpToLastAudioFrame,
             this, [this]() { play(m_recorder->playLastAudioFrame()); });
-    m_area->addRow({m_jumpLastMessage, m_jumpLastAudioFrame});
+    m_area->addKeys({m_jumpLastMessage, m_jumpLastAudioFrame});
 
     // --- More screens ---
-    m_area->addRow({tool(tr("Replay options"), [this]() {
+    m_area->addKeys({tool(tr("Replay options"), [this]() {
                         auto* screen = new AACReplayLastNScreen(m_recorder, m_aac);
                         connect(screen, &AACReplayLastNScreen::replayed, this, &AACConversationRecorderViewer::play);
                         connect(screen, &AACReplayLastNScreen::requestReplayEvents,
@@ -216,7 +216,7 @@ void AACConversationRecorderViewer::buildTools()
                         connect(screen, &AACExportOptionsScreen::requestExportSummary, this, [this](const QString& text) {
                             saveText(tr("Save summary"), tr("Summary"), "txt", text.toUtf8()); });
                         emit requestOpen(screen); })});
-    m_area->addRow({tool(tr("Show conversation summary"), [this]() {
+    m_area->addKeys({tool(tr("Show conversation summary"), [this]() {
                         auto* screen = new AACConversationSummaryScreen(m_recorder->events(), m_aac);
                         connect(screen, &AACConversationSummaryScreen::requestReplayConversation,
                                 this, [this]() { play(m_recorder->playConversationAudio()); });

@@ -69,13 +69,22 @@ void ChannelListScreen::refresh()
 QString ChannelListScreen::contextualHelp() const
 {
     return tr("Channels. "
-               "Use the arrow keys to choose a channel. "
-               "Press Enter to join. "
-               "Press F5 to refresh. "
-               "Press Shift+F9, or choose Switch account, to use another of your logins on this server. "
-               "Choose Menu for help and settings. "
-               "Press Escape to go back.");
+               "Choose a channel to join it. "
+               "Refresh gets a new list. "
+               "Switch account uses another of your logins on this server. "
+               "Menu has help and settings.");
 }
+
+QString ChannelListScreen::keyboardHelp() const
+{
+    return tr("The arrow keys go through the channels. "
+              "Enter joins the channel you are on. "
+              "F5 gets a new list. "
+              "Shift+F9 switches account. "
+              "Shift+F12 says all the help. "
+              "Escape goes back.");
+}
+
 void ChannelListScreen::setChannels(const QList<ChannelInfo>& channels, bool sayHowMany)
 {
     // Remember the channel the person is on, so refreshing does not move them

@@ -116,7 +116,7 @@ AACSaveScreen::AACSaveScreen(const AACSaveJob& job, AACAccessibilityManager* aac
             m_kindKeys << key;
             row << key;
         }
-        m_area->addRow(row);
+        m_area->addKeys(row);
     }
 
     m_placesAt = column->count();
@@ -196,7 +196,7 @@ void AACSaveScreen::showPlaces()
         row << key;
         // Two beside each other stay big enough to look at or point at
         if (row.size() == 2 || i + 1 == m_places.size()) {
-            m_placeRows << m_area->addRow(row, m_placesAt + int(m_placeRows.size()));
+            m_placeRows << m_area->addKeys(row, m_placesAt + int(m_placeRows.size()));
             row.clear();
         }
     }

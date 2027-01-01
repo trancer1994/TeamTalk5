@@ -117,8 +117,8 @@ ConnectScreen::ConnectScreen(AACAccessibilityManager* aac, QWidget* parent)
     tryAgainKeys->addWidget(m_connectBtn, 1);
     tryAgainKeys->addWidget(m_reconnectBtn, 1);
     tryAgain->addLayout(tryAgainKeys);
-    m_area->arrangeRow(tryAgainKeys);
-    m_area->addRow({m_manualBtn, makeMoreKey(), m_backBtn});
+    m_area->arrangeKeys(tryAgainKeys);
+    m_area->addKeys({m_manualBtn, makeMoreKey(), m_backBtn});
     column->addStretch();
 
     // Reconnect overlay

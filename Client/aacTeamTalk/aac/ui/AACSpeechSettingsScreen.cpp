@@ -57,12 +57,15 @@ static void nameControl(AACAccessibilityManager *aac, QWidget *control, const QS
 }
 
 // A control with its name above it. They always stay together on the same screenful.
-static void addNamed(QVBoxLayout *column, AACAccessibilityManager *aac, const QString &name, QWidget *control)
+// besideWhenWide puts the name beside it where there is room for both.
+static void addNamed(QVBoxLayout *column, AACAccessibilityManager *aac, const QString &name, QWidget *control,
+                     bool besideWhenWide = false)
 {
     nameControl(aac, control, name);
     control->setMinimumHeight(qMax(control->minimumHeight(), AACPagedArea::KeyHeight));
-    auto *both = new QVBoxLayout();
+    auto *both = new QBoxLayout(QBoxLayout::TopToBottom);
     both->setProperty("aacTogether", true); // see AACPagedArea
+    both->setProperty("aacBesideWhenWide", besideWhenWide);
     both->setContentsMargins(0, 0, 0, 0);
     both->setSpacing(4);
     auto *label = new QLabel(name, control->parentWidget());
@@ -173,16 +176,12 @@ AACSpeechPresetsBlock::AACSpeechPresetsBlock(AACAccessibilityManager *aac, QWidg
     layout->setContentsMargins(0, 0, 0, 0);
     layout->setSpacing(4);
 
-    auto *title = new QLabel(tr("Presets"), this);
-    title->setProperty("aacBlockTitle", true);
-    layout->addWidget(title);
-
     m_presetCombo = new AACComboBox(m_aac, this);
     m_presetDescription = new QLabel("-", this);
     m_presetDescription->setWordWrap(true);
 
     //: A group of speech settings that can be used together
-    addNamed(layout, m_aac, tr("Preset"), m_presetCombo);
+    addNamed(layout, m_aac, tr("Preset"), m_presetCombo, true);
     layout->addWidget(m_presetDescription);
 
     connect(m_presetCombo, SIGNAL(currentIndexChanged(int)),
@@ -407,11 +406,6 @@ AACSpeechShapingBlock::AACSpeechShapingBlock(AACAccessibilityManager *aac, QWidg
     layout->setContentsMargins(0, 0, 0, 0);
     layout->setSpacing(4);
 
-    //: How the voice sounds: its speed, height and loudness
-    auto *title = new QLabel(tr("Shaping"), this);
-    title->setProperty("aacBlockTitle", true);
-    layout->addWidget(title);
-
     m_rateSlider = new AACSlider(Qt::Horizontal, m_aac, this);
     m_pitchSlider = new AACSlider(Qt::Horizontal, m_aac, this);
     m_volumeSlider = new AACSlider(Qt::Horizontal, m_aac, this);
@@ -421,21 +415,29 @@ AACSpeechShapingBlock::AACSpeechShapingBlock(AACAccessibilityManager *aac, QWidg
     m_volumeSlider->setRange(0, 100);
 
     //: How fast the voice speaks
-    addNamed(layout, m_aac, tr("Rate"), m_rateSlider);
+    addNamed(layout, m_aac, tr("Rate"), m_rateSlider, true);
     //: How high or deep the voice is
-    addNamed(layout, m_aac, tr("Pitch"), m_pitchSlider);
-    addNamed(layout, m_aac, tr("Volume"), m_volumeSlider);
+    addNamed(layout, m_aac, tr("Pitch"), m_pitchSlider, true);
+    addNamed(layout, m_aac, tr("Volume"), m_volumeSlider, true);
 
     //: A key that says something, to hear how the voice sounds
     m_previewButton       = new AACKeyButton(tr("Preview"), m_aac, this);
     m_previewSlowButton   = new AACKeyButton(tr("Preview slow"), m_aac, this);
-    m_previewMediumButton = new AACKeyButton(tr("Preview medium"), m_aac, this);
     m_previewFastButton   = new AACKeyButton(tr("Preview fast"), m_aac, this);
 
-    layout->addWidget(m_previewButton);
-    layout->addWidget(m_previewSlowButton);
-    layout->addWidget(m_previewMediumButton);
-    layout->addWidget(m_previewFastButton);
+    // Beside each other where there is room, see previewRows()
+    for (AACKeyButton *key : {m_previewButton, m_previewSlowButton, m_previewFastButton})
+        key->setProperty("aacSharesRow", true); // big words need the room
+    m_speedsRow = new QBoxLayout(QBoxLayout::LeftToRight);
+    m_speedsRow->setProperty("aacTwoKeys", true); // see AACPagedArea
+    m_speedsRow->setSpacing(8);
+    m_speedsRow->addWidget(m_previewSlowButton, 1);
+    m_speedsRow->addWidget(m_previewFastButton, 1);
+    m_previewRow = new QBoxLayout(QBoxLayout::LeftToRight);
+    m_previewRow->setSpacing(8);
+    m_previewRow->addWidget(m_previewButton, 1);
+    m_previewRow->addLayout(m_speedsRow, 2);
+    layout->addLayout(m_previewRow);
 
     connect(m_rateSlider,  SIGNAL(valueChanged(int)), this, SLOT(onSliderChanged()));
     connect(m_pitchSlider, SIGNAL(valueChanged(int)), this, SLOT(onSliderChanged()));
@@ -443,7 +445,6 @@ AACSpeechShapingBlock::AACSpeechShapingBlock(AACAccessibilityManager *aac, QWidg
 
     connect(m_previewButton,       &AACKeyButton::keyActivated, this, &AACSpeechShapingBlock::onPreviewClicked);
     connect(m_previewSlowButton,   &AACKeyButton::keyActivated, this, &AACSpeechShapingBlock::onPreviewSpeedClicked);
-    connect(m_previewMediumButton, &AACKeyButton::keyActivated, this, &AACSpeechShapingBlock::onPreviewSpeedClicked);
     connect(m_previewFastButton,   &AACKeyButton::keyActivated, this, &AACSpeechShapingBlock::onPreviewSpeedClicked);
 }
 
@@ -467,13 +468,7 @@ void AACSpeechShapingBlock::onPreviewClicked()
 
 void AACSpeechShapingBlock::onPreviewSpeedClicked()
 {
-    QObject *s = sender();
-    int preset = 0;
-    if (s == m_previewSlowButton)      preset = -1;
-    else if (s == m_previewMediumButton) preset = 0;
-    else if (s == m_previewFastButton) preset = +1;
-
-    emit previewRequested(preset);
+    emit previewRequested(sender() == m_previewSlowButton ? -1 : +1);
 }
 
 // ---------------- Typing Block ----------------
@@ -1242,6 +1237,8 @@ void AACSpeechSettingsScreen::setupUi()
                {m_historyBlock});
     addSection(tr("Save and reset"), tr("Save your speech settings in a file, get them back, or put them back to normal."),
                {m_exportBlock, m_resetBlock});
+    for (QBoxLayout *row : m_shapingBlock->previewRows())
+        m_area->arrangeRow(row, AACPagedArea::LongestWord);
     // Two keys beside each other where there is room
     for (int i = 1; i + 1 < m_sections.size(); i += 2)
         m_area->addRow({m_sections.at(i).opener, m_sections.at(i + 1).opener}, -1, AACPagedArea::LongestWord);

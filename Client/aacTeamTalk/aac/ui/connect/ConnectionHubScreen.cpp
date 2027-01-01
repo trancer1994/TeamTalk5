@@ -103,9 +103,9 @@ ConnectionHubScreen::ConnectionHubScreen(AACAccessibilityManager* aac, QWidget* 
         [this]() { goBack(); });
 
     // Two beside each other where there is room. Back is last on every screen.
-    area->addRow({m_reconnectBtn, manualBtn});
-    area->addRow({findBtn, publicBtn});
-    area->addRow({joinBtn, qrBtn});
+    area->addKeys({m_reconnectBtn, manualBtn});
+    area->addKeys({findBtn, publicBtn});
+    area->addKeys({joinBtn, qrBtn});
     area->addRow({menuBtn, backBtn});
     area->column()->addStretch();   // ⭐ keeps layout balanced
     showReconnect();
@@ -131,16 +131,22 @@ void ConnectionHubScreen::showEvent(QShowEvent* event)
 
 QString ConnectionHubScreen::contextualHelp() const
 {
-    return tr(
-        "Connection Hub. "
-        "Choose how you want to connect. "
-        "Reconnect to the last server, connect manually, find servers on the network, "
-        "browse public servers, enter a join code, or scan a QR code. "
-        "Press Escape to go back. "
-        "Press F1 for AAC Settings. "
-        "Press F2 for Speech Settings. "
-        "Press F3 for App Settings. "
-        "Press Shift F12 for help. "
-        "Choose Menu for help and settings without a keyboard."
-    );
+    return tr("Connection Hub. Choose how you want to connect. ")
+        + (m_reconnectBtn->isVisibleTo(this)
+               ? tr("Reconnect to last server goes back to the server you were on. ") : QString())
+        + tr("Connect manually lets you type in an address. "
+             "Find servers on the network looks for servers on your network. "
+             "Browse public servers lists servers anybody can use. "
+             "Enter join code lets you enter a code. "
+             "Scan QR code uses your camera. "
+             "Menu has help and settings.");
+}
+
+QString ConnectionHubScreen::keyboardHelp() const
+{
+    return tr("F1 opens AAC Settings. "
+              "F2 opens Speech Settings. "
+              "F3 opens App Settings. "
+              "Shift+F12 says all the help. "
+              "Escape goes back.");
 }

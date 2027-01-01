@@ -27,7 +27,7 @@ public:
         , m_backend(backend)
     {
         m_row = new QBoxLayout(QBoxLayout::LeftToRight, this);
-        m_row->setContentsMargins(4, 2, 4, 2);
+        m_row->setContentsMargins(4, 0, 4, 0);
         m_row->setSpacing(8);
 
         auto* person = new QHBoxLayout();
@@ -68,6 +68,11 @@ public:
     }
 
     int userId() const { return m_user.id; }
+    // On the narrowest displays: the name, then - and +, then Normal
+    bool isThreeRows() const
+    {
+        return m_volume->direction() == QBoxLayout::TopToBottom && m_row->direction() == QBoxLayout::TopToBottom;
+    }
     AACKeyButton* nameButton() const { return m_nameButton; }
 
     QList<AACKeyButton*> controls() const
@@ -118,6 +123,13 @@ protected:
             };
             m_row->setDirection(direction(m_nameButton->sizeHint().width() + 32 + volume));
             m_volume->setDirection(direction(volume - m_volume->spacing()));
+            // Three rows for one person are closer together, so more people are seen at once.
+            // In high contrast the keys have 4 pixels of their own around them as well.
+            const int gap = isThreeRows() && m_aac && m_aac->highContrastEnabled() ? 4 : 8;
+            if (m_row->spacing() != gap)
+                m_row->setSpacing(gap);
+            if (m_volume->spacing() != gap)
+                m_volume->setSpacing(gap);
         }
         return handled;
     }
@@ -184,6 +196,8 @@ private:
     AACKeyButton* m_resetBtn = nullptr;
 };
 
+static constexpr int BetweenPeople = 12; // two fit above Up and Down on a sideways phone
+
 UserListWidget::UserListWidget(AACAccessibilityManager* aac, BackendAdapter* backend, QWidget* parent)
     : QWidget(parent)
     , m_aac(aac)
@@ -195,7 +209,7 @@ UserListWidget::UserListWidget(AACAccessibilityManager* aac, BackendAdapter* bac
     setAccessibleDescription(tr("People currently in the channel"));
     m_layout = new QVBoxLayout(this);
     m_layout->setContentsMargins(0, 0, 0, 0);
-    m_layout->setSpacing(8);
+    m_layout->setSpacing(BetweenPeople);
 }
 
 void UserListWidget::setUsers(const QList<ChannelUser>& users)
@@ -238,6 +252,20 @@ void UserListWidget::setUsers(const QList<ChannelUser>& users)
         focus->focusOn(m_rows.at(qMin(focusLeftFrom, int(m_rows.size()) - 1))->nameButton());
     else if (focus)
         focus->controlsChanged();
+}
+
+// People are always a little further apart than the keys of one person
+bool UserListWidget::event(QEvent* event)
+{
+    const bool handled = QWidget::event(event);
+    if (event->type() == QEvent::Resize || event->type() == QEvent::LayoutRequest) {
+        const bool closer = m_aac && m_aac->highContrastEnabled()
+            && std::any_of(m_rows.begin(), m_rows.end(), [](const UserRowWidget* row) { return row->isThreeRows(); });
+        const int gap = closer ? 6 : BetweenPeople;
+        if (m_layout->spacing() != gap)
+            m_layout->setSpacing(gap);
+    }
+    return handled;
 }
 
 void UserListWidget::setUserSpeaking(int userId, bool speaking)

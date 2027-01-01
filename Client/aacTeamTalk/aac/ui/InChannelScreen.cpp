@@ -34,7 +34,7 @@ InChannelScreen::InChannelScreen(AACAccessibilityManager* aac,
     outer->setContentsMargins(0, 0, 0, 0);
     m_area = new AACPagedArea(m_aac, this);
     m_rootLayout = m_area->column();
-    m_area->setShortSpacing(12);
+    m_area->setShortSpacing(12, true);
 
     m_channelLabel   = new QLabel(tr("Channel"), this);
 m_channelLabel->setFocusPolicy(Qt::NoFocus);
@@ -235,15 +235,18 @@ connect(m_historyButton, &AACKeyButton::keyActivated,
     m_rootLayout->addWidget(m_userList);
     m_area->addRow({m_transmitModeLabel, m_transmitStatusLabel}, -1, roomForWords);
 m_rootLayout->addWidget(m_newMessageIndicator);
-    m_area->addRow({m_messageBoxButton, m_sendToButton}, -1, 270);
+    // A long message gets the whole row, if it would not be seen whole beside Send to
+    m_area->addRow({m_messageBoxButton, m_sendToButton}, -1, AACPagedArea::RoomForKey);
 m_rootLayout->addWidget(m_sendToPanel);
     m_rootLayout->addWidget(m_messageLog);
     m_area->fillWith(m_messageLog);
     // In the order that AACFocus goes through them
-    m_area->addRow({m_microphone});
-    m_area->addRow({m_volDownButton, m_volUpButton, m_setNormalButton}, -1, 120);
+    // These stay beside each other on the smallest phones too, so big words need the room
+    for (AACKeyButton* key : {m_volDownButton, m_volUpButton, m_setNormalButton, m_accountButton, m_shareButton})
+        key->setProperty("aacSharesRow", true);
+    m_area->addFourKeys(m_microphone, m_volDownButton, m_volUpButton, m_setNormalButton);
     m_area->addRow({m_area->pair(m_historyButton, m_recording, roomForKey),
-                    m_area->pair(m_accountButton, m_shareButton, roomForKey)});
+                    m_area->pair(m_accountButton, m_shareButton, AACPagedArea::LongestWord)});
     m_area->addRow({makeMoreKey(), m_menuButton, m_leaveButton});
 
     updateSendToButtonLabel();

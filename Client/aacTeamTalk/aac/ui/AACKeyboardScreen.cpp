@@ -537,6 +537,7 @@ void AACKeyboardScreen::buildUi()
     auto* outer = new QVBoxLayout(this);
     outer->setContentsMargins(0, 0, 0, 0);
     m_area = new AACPagedArea(m_accessibility, this);
+    m_area->keepMoversBelow(); // the letters need the whole width
     outer->addWidget(m_area);
     m_mainLayout = m_area->column();
     m_mainLayout->parentWidget()->installEventFilter(this);

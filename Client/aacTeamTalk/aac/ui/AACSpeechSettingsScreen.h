@@ -10,6 +10,7 @@
 class AACComboBox;
 class AACSlider;
 class QLabel;
+class QBoxLayout;
 class QVBoxLayout;
 class AACTextField;
 
@@ -217,6 +218,9 @@ public:
     int pitch() const;
     int volume() const;
 
+    // The preview keys, the innermost row first, for AACPagedArea::arrangeRow()
+    QList<QBoxLayout*> previewRows() const { return {m_speedsRow, m_previewRow}; }
+
 signals:
     void shapingChanged();
     void previewRequested(int speedPreset);
@@ -229,8 +233,9 @@ private:
 
     AACKeyButton *m_previewButton = nullptr;
     AACKeyButton *m_previewSlowButton = nullptr;
-    AACKeyButton *m_previewMediumButton = nullptr;
     AACKeyButton *m_previewFastButton = nullptr;
+    QBoxLayout *m_previewRow = nullptr;
+    QBoxLayout *m_speedsRow = nullptr;
 
 private slots:
     void onSliderChanged();

@@ -6109,10 +6109,6 @@ Drücken Sie Escape, um zurückzugehen.</translation>
     <context>
         <name>AACSpeechPresetsBlock</name>
         <message>
-            <source>Presets</source>
-            <translation type="unfinished">Voreinstellungen</translation>
-        </message>
-        <message>
             <source>Preset</source>
             <extracomment>A group of speech settings that can be used together</extracomment>
             <translation type="unfinished">Voreinstellung</translation>
@@ -6371,11 +6367,6 @@ Drücken Sie Escape, um zurückzugehen.</translation>
     <context>
         <name>AACSpeechShapingBlock</name>
         <message>
-            <source>Shaping</source>
-            <extracomment>How the voice sounds: its speed, height and loudness</extracomment>
-            <translation type="unfinished">Klang der Stimme</translation>
-        </message>
-        <message>
             <source>Rate</source>
             <extracomment>How fast the voice speaks</extracomment>
             <translation type="unfinished">Tempo</translation>
@@ -6397,10 +6388,6 @@ Drücken Sie Escape, um zurückzugehen.</translation>
         <message>
             <source>Preview slow</source>
             <translation type="unfinished">Langsam probehören</translation>
-        </message>
-        <message>
-            <source>Preview medium</source>
-            <translation type="unfinished">Mittel probehören</translation>
         </message>
         <message>
             <source>Preview fast</source>
@@ -8071,8 +8058,12 @@ Drücken Sie Escape, um zurückzugehen.</translation>
             <translation type="unfinished">Wird aktualisiert</translation>
         </message>
         <message>
-            <source>Channels. Use the arrow keys to choose a channel. Press Enter to join. Press F5 to refresh. Press Shift+F9, or choose Switch account, to use another of your logins on this server. Choose Menu for help and settings. Press Escape to go back.</source>
-            <translation type="unfinished">Kanäle. Wählen Sie mit den Pfeiltasten einen Kanal. Drücken Sie Eingabe, um ihn zu betreten. Drücken Sie F5, um die Liste zu aktualisieren. Drücken Sie Umschalt+F9 oder wählen Sie Konto wechseln, um eine andere Ihrer Anmeldungen auf diesem Server zu verwenden. Wählen Sie Menü für Hilfe und Einstellungen. Drücken Sie Escape, um zurückzugehen.</translation>
+            <source>Channels. Choose a channel to join it. Refresh gets a new list. Switch account uses another of your logins on this server. Menu has help and settings.</source>
+            <translation type="unfinished">Kanäle. Wählen Sie einen Kanal, um ihn zu betreten. Aktualisieren holt eine neue Liste. Konto wechseln nutzt eine andere Ihrer Anmeldungen auf diesem Server. Menü hat Hilfe und Einstellungen.</translation>
+        </message>
+        <message>
+            <source>The arrow keys go through the channels. Enter joins the channel you are on. F5 gets a new list. Shift+F9 switches account. Shift+F12 says all the help. Escape goes back.</source>
+            <translation type="unfinished">Die Pfeiltasten gehen durch die Kanäle. Eingabe betritt den Kanal, auf dem Sie sind. F5 holt eine neue Liste. Umschalt+F9 wechselt das Konto. Umschalt+F12 sagt die ganze Hilfe. Escape geht zurück.</translation>
         </message>
         <message>
             <source>No channels found</source>
@@ -8463,8 +8454,20 @@ Drücken Sie Escape, um zurückzugehen.</translation>
             <translation type="unfinished">Wählen Sie dies, um zur vorherigen Seite zurückzugehen.</translation>
         </message>
         <message>
-            <source>Connection Hub. Choose how you want to connect. Reconnect to the last server, connect manually, find servers on the network, browse public servers, enter a join code, or scan a QR code. Press Escape to go back. Press F1 for AAC Settings. Press F2 for Speech Settings. Press F3 for App Settings. Press Shift F12 for help. Choose Menu for help and settings without a keyboard.</source>
-            <translation type="unfinished">Verbindungen. Wählen Sie, wie Sie verbinden möchten. Gehen Sie zum letzten Server, verbinden Sie manuell, suchen Sie Server im Netzwerk, sehen Sie öffentliche Server an, geben Sie einen Beitrittscode ein oder scannen Sie einen QR-Code. Drücken Sie Escape, um zurückzugehen. Drücken Sie F1 für UK-Einstellungen. Drücken Sie F2 für Sprachausgabe. Drücken Sie F3 für App-Einstellungen. Drücken Sie Umschalt F12 für Hilfe. Wählen Sie Menü für Hilfe und Einstellungen ohne Tastatur.</translation>
+            <source>Connection Hub. Choose how you want to connect. </source>
+            <translation type="unfinished">Verbindungen. Wählen Sie, wie Sie verbinden möchten. </translation>
+        </message>
+        <message>
+            <source>Reconnect to last server goes back to the server you were on. </source>
+            <translation type="unfinished">Zum letzten Server bringt Sie zu dem Server zurück, auf dem Sie waren. </translation>
+        </message>
+        <message>
+            <source>Connect manually lets you type in an address. Find servers on the network looks for servers on your network. Browse public servers lists servers anybody can use. Enter join code lets you enter a code. Scan QR code uses your camera. Menu has help and settings.</source>
+            <translation type="unfinished">Mit Manuell verbinden tippen Sie eine Adresse ein. Server im Netzwerk suchen findet Server in Ihrem Netzwerk. Öffentliche Server ansehen zeigt Server, die alle nutzen können. Mit Beitrittscode eingeben geben Sie einen Code ein. QR-Code scannen nutzt Ihre Kamera. Menü hat Hilfe und Einstellungen.</translation>
+        </message>
+        <message>
+            <source>F1 opens AAC Settings. F2 opens Speech Settings. F3 opens App Settings. Shift+F12 says all the help. Escape goes back.</source>
+            <translation type="unfinished">F1 öffnet die UK-Einstellungen. F2 öffnet die Sprachausgabe. F3 öffnet die App-Einstellungen. Umschalt+F12 sagt die ganze Hilfe. Escape geht zurück.</translation>
         </message>
     </context>
     <context>

@@ -44,6 +44,12 @@ AACPagedArea::AACPagedArea(AACAccessibilityManager* aac, QWidget* parent)
     if (m_aac && m_aac->focusManager())
         connect(m_aac->focusManager(), &AACFocusManager::focusChanged,
                 this, &AACPagedArea::showControl);
+    if (m_aac) {
+        connect(m_aac, &AACAccessibilityManager::modesChanged, this, [this]() {
+            if (m_beside) // the other hand may be used now
+                arrange();
+        });
+    }
 }
 
 QVBoxLayout* AACPagedArea::fill(AACScreenBase* screen, AACAccessibilityManager* aac)
@@ -87,6 +93,59 @@ QWidget* AACPagedArea::pair(QWidget* first, QWidget* second, int roomEach)
     return holder;
 }
 
+void AACPagedArea::addFourKeys(AACKeyButton* first, AACKeyButton* second, AACKeyButton* third, AACKeyButton* fourth)
+{
+    // They all have the same parent, so AACFocus goes through them in the same order in both layouts
+    m_fourKeys = {first, second, third, fourth};
+    m_fourTop = addRow({first});
+    m_fourBelow = new QBoxLayout(QBoxLayout::LeftToRight);
+    m_fourBelow->setSpacing(m_column->spacing());
+    m_fourPair = new QBoxLayout(QBoxLayout::LeftToRight);
+    m_fourPair->setProperty("aacTwoKeys", true);
+    m_fourPair->setSpacing(m_column->spacing());
+    m_fourBelow->addLayout(m_fourPair, 2);
+    m_column->addLayout(m_fourBelow);
+    m_fourPair->addWidget(second, 1);
+    m_fourPair->addWidget(third, 1);
+    m_fourBelow->addWidget(fourth, 1);
+    arrangeRow(m_fourPair, LongestWord);
+    arrangeRow(m_fourBelow, 120);
+}
+
+QBoxLayout* AACPagedArea::addKeys(const QList<QWidget*>& keys, int at)
+{
+    QBoxLayout* row = addRow(keys, at, RoomForKey);
+    row->setProperty("aacOneLineIsEnough", true);
+    return row;
+}
+
+void AACPagedArea::arrangeKeys(QBoxLayout* row)
+{
+    arrangeRow(row, RoomForKey);
+    row->setProperty("aacOneLineIsEnough", true);
+}
+
+void AACPagedArea::putTwoAndTwo(int room)
+{
+    if (m_fourKeys.isEmpty())
+        return;
+    // Only on a phone on its side
+    bool twoAndTwo = width() > height() && height() < KeyHeight * 6
+        && m_fourKeys.last()->sizeHint().width() > (room - 2 * m_column->spacing()) / 3;
+    for (const AACKeyButton* key : std::as_const(m_fourKeys)) // Ultra-Minimal Mode hides some
+        twoAndTwo = twoAndTwo && !key->isHidden() && key->sizeHint().width() <= (room - m_column->spacing()) / 2;
+
+    AACKeyButton* second = m_fourKeys.at(1);
+    if (twoAndTwo == (m_fourTop->indexOf(second) >= 0))
+        return;
+    (twoAndTwo ? m_fourPair : m_fourTop)->removeWidget(second);
+    if (twoAndTwo)
+        m_fourTop->addWidget(second, 1);
+    else
+        m_fourPair->insertWidget(0, second, 1);
+    m_fourBelow->setStretch(0, twoAndTwo ? 1 : 2);
+}
+
 void AACPagedArea::addWordsAndKeys(const QList<QWidget*>& words, const QList<AACKeyButton*>& keys)
 {
     const auto add = [this](QBoxLayout* box, const auto& widgets) {
@@ -120,7 +179,7 @@ void AACPagedArea::putWordsBeside(bool beside)
         needed += (needed ? m_wordKeys->spacing() : 0) + key->minimumSizeHint().width();
     }
     const QMargins margins = m_column->contentsMargins();
-    const bool tooWide = needed > width() - margins.left() - margins.right();
+    const bool tooWide = needed > roomAcross() - margins.left() - margins.right();
     const bool below = beside || tooWide;
     m_wordKeys->setDirection(below ? QBoxLayout::TopToBottom : QBoxLayout::LeftToRight);
     for (int i = 0; i < keys; ++i)
@@ -134,7 +193,7 @@ void AACPagedArea::useShortSpacing()
     if (!m_shortSpacing)
         return;
     const int now = m_column->spacing();
-    if (height() < KeyHeight * 6) {
+    if (height() < KeyHeight * 6 || (m_shortWhenNarrow && width() < 360)) {
         if (now > m_shortSpacing) {
             m_fullSpacing = now;
             m_column->setSpacing(m_shortSpacing);
@@ -147,12 +206,12 @@ void AACPagedArea::useShortSpacing()
 int AACPagedArea::heightOfPage() const
 {
     m_column->invalidate();
-    return m_column->hasHeightForWidth() ? m_column->totalHeightForWidth(width()) : m_column->totalSizeHint().height();
+    return m_column->hasHeightForWidth() ? m_column->totalHeightForWidth(roomAcross()) : m_column->totalSizeHint().height();
 }
 
 int AACPagedArea::roomForOne() const
 {
-    return height() - heightOfMovers();
+    return m_beside ? height() : height() - heightOfMovers();
 }
 
 int AACPagedArea::heightOfMovers() const
@@ -261,17 +320,88 @@ static void findPlaces(QLayoutItem* item, const QWidget* page, int space, QVecto
         places << item->geometry().translated(owner->mapTo(page, QPoint()));
 }
 
+// A name goes beside its control where the control still gets plenty of room, and above it elsewhere
+void AACPagedArea::putNamesBeside(int room)
+{
+    constexpr int spacing = 12;
+    constexpr int roomForControl = 320;
+    QList<QBoxLayout*> named;
+    int names = 0;
+    for (QBoxLayout* both : m_page->findChildren<QBoxLayout*>()) {
+        if (!both->property("aacBesideWhenWide").toBool() || both->count() != 2)
+            continue;
+        const auto* name = qobject_cast<QLabel*>(both->itemAt(0)->widget());
+        if (!name || name->isHidden())
+            continue;
+        named << both;
+        names = qMax(names, name->fontMetrics().horizontalAdvance(name->text()) + 8);
+    }
+    const bool beside = names + spacing + roomForControl <= room;
+    for (QBoxLayout* both : std::as_const(named)) {
+        both->setDirection(beside ? QBoxLayout::LeftToRight : QBoxLayout::TopToBottom);
+        both->setSpacing(beside ? spacing : 4);
+        QWidget* name = both->itemAt(0)->widget();
+        const int least = beside ? names : 0; // all as wide, so the controls start at the same place
+        const int most = beside ? names : QWIDGETSIZE_MAX;
+        if (name->minimumWidth() != least)
+            name->setMinimumWidth(least);
+        if (name->maximumWidth() != most)
+            name->setMaximumWidth(most);
+    }
+}
+
+// How wide Up and Down would be beside the controls, or 0 where they go below them. A phone
+// on its side is short, and they would take a third of its height.
+int AACPagedArea::widthBeside() const
+{
+    if (m_moversBelow || width() <= height() || height() >= KeyHeight * 7)
+        return 0;
+    return qMax(110, qMax(m_up->minimumSizeHint().width(), m_down->minimumSizeHint().width()));
+}
+
+// On the side of the hand that is used, or where a line of words ends
+bool AACPagedArea::isMoversOnLeft() const
+{
+    const AACModeFlags modes = m_aac ? m_aac->modes() : AACModeFlags();
+    return modes.oneHandLayout ? modes.oneHandSide != AACModeFlags::OneHandRight : isRightToLeft();
+}
+
 void AACPagedArea::arrange()
 {
     if (m_arranging || width() <= 0 || height() <= 0)
         return;
     QScopedValueRollback<bool> arranging(m_arranging, true);
+    const int part = m_part;
 
+    // Everything can only fit without Up and Down if the page is shorter than it has been here.
+    // Trying that every time would never stop, as each try asks for all this to be done again.
+    int lowest = QWIDGETSIZE_MAX;
+    if (m_beside && m_beside == widthBeside() && m_besideSize == size()) {
+        arrangeOnce();
+        if (m_page->height() >= m_besideHeight)
+            return;
+        lowest = m_page->height();
+    }
+
+    m_beside = 0;
+    arrangeOnce();
+    const int beside = m_down->isHidden() ? 0 : widthBeside();
+    if (!beside)
+        return;
+    m_beside = beside;
+    m_part = part; // there can be fewer parts for a moment
+    arrangeOnce();
+    m_besideSize = size();
+    m_besideHeight = qMin(lowest, m_page->height());
+}
+
+void AACPagedArea::arrangeOnce()
+{
     useShortSpacing();
 
     // Long words go onto more lines, never off the side of the display
     const QMargins margins = m_column->contentsMargins();
-    const int room = width() - margins.left() - margins.right();
+    const int room = roomAcross() - margins.left() - margins.right();
     for (AACKeyButton* key : m_page->findChildren<AACKeyButton*>()) {
         key->setWordWrap(true);
         key->setMinimumHeight(qMax(key->minimumHeight(), KeyHeight));
@@ -328,6 +458,8 @@ void AACPagedArea::arrange()
         if (form->rowWrapPolicy() != policy)
             form->setRowWrapPolicy(policy);
     }
+    putNamesBeside(room);
+    putTwoAndTwo(room);
     for (AACTextField* field : m_page->findChildren<AACTextField*>())
         field->setMinimumHeight(qMax(field->minimumHeight(), KeyHeight));
     for (const auto& row : std::as_const(m_rows)) {
@@ -338,11 +470,25 @@ void AACPagedArea::arrange()
         int together = 0;
         int shown = 0;
         int shares = 0;
-        for (int i = 0; i < row->count(); ++i)
-            shares += row->stretch(i);
+        int keys = 0;
+        int widestKey = 0;
+        bool twoAsOne = false;
+        for (int i = 0; i < row->count(); ++i) {
+            const QWidget* control = row->itemAt(i)->widget();
+            if (!control || !control->isHidden()) // such as More, outside Ultra-Minimal Mode
+                shares += row->stretch(i);
+        }
         bool tooTall = false; // a long message beside something would no longer be seen whole
         for (int i = 0; i < row->count(); ++i) {
-            QWidget* control = row->itemAt(i)->widget();
+            QLayoutItem* item = row->itemAt(i);
+            if (QLayout* two = item->layout(); two && two->property("aacTwoKeys").toBool() && !two->isEmpty()) {
+                twoAsOne = true;
+                for (int k = 0; k < two->count(); ++k, ++keys)
+                    widestKey = qMax(widestKey, two->itemAt(k)->widget()->minimumSizeHint().width());
+                ++shown;
+                continue;
+            }
+            QWidget* control = item->widget();
             if (control && control->property("aacPair").toBool()) {
                 const QLayout* two = control->layout();
                 control->setVisible(!two->itemAt(0)->isEmpty() || !two->itemAt(1)->isEmpty());
@@ -351,11 +497,17 @@ void AACPagedArea::arrange()
                 continue;
             widest = qMax(widest, control->sizeHint().width());
             together += qMax(roomEach, control->minimumSizeHint().width());
+            ++keys;
+            widestKey = qMax(widestKey, control->minimumSizeHint().width());
             if (roomEach && shares && control->hasHeightForWidth())
                 tooTall = tooTall || control->heightForWidth((room - row->spacing()) * row->stretch(i) / shares) > roomForOne();
             ++shown;
         }
-        const bool narrow = tooTall || (roomEach ? together : widest * shown) + row->spacing() * (shown - 1) > room;
+        if (twoAsOne) // all the keys are as wide as each other, so each needs room for the widest
+            together = keys * qMax(roomEach, widestKey) + (keys - shown) * row->spacing();
+        const int gaps = row->spacing() * (shown - 1);
+        const bool oneLine = row->property("aacOneLineIsEnough").toBool() && widest * shown + gaps <= room;
+        const bool narrow = !oneLine && (tooTall || (roomEach ? together : widest * shown) + gaps > room);
         row->setDirection(narrow ? QBoxLayout::TopToBottom : QBoxLayout::LeftToRight);
     }
 
@@ -377,8 +529,8 @@ void AACPagedArea::arrange()
             pageHeight = heightOfPage();
         }
     }
-    const bool fits = pageHeight <= height();
-    m_page->resize(width(), fits && m_filler ? height() : pageHeight);
+    const bool fits = !m_beside && pageHeight <= height();
+    m_page->resize(roomAcross(), fits && m_filler ? height() : pageHeight);
     m_column->invalidate();
     m_column->activate();
 
@@ -397,14 +549,20 @@ void AACPagedArea::arrange()
     }
 
     // Up and Down take room too, so they are only there when something does not fit
-    const int keys = fits ? 0 : qMax(KeyHeight, qMax(m_up->sizeHint().height(), m_down->sizeHint().height()));
+    const int keys = fits || m_beside ? 0 : qMax(KeyHeight, qMax(m_up->sizeHint().height(), m_down->sizeHint().height()));
     const int space = qMax(1, height() - keys);
     m_up->setVisible(!fits);
     m_down->setVisible(!fits);
-    const QRect up(0, height() - keys, width() / 2, keys);
-    const QRect down(width() / 2, height() - keys, width() - width() / 2, keys);
-    m_up->setGeometry(QStyle::visualRect(layoutDirection(), rect(), up));
-    m_down->setGeometry(QStyle::visualRect(layoutDirection(), rect(), down));
+    if (m_beside) {
+        const int left = isMoversOnLeft() ? 0 : width() - m_beside;
+        m_up->setGeometry(left, 0, m_beside, height() / 2);
+        m_down->setGeometry(left, height() / 2, m_beside, height() - height() / 2);
+    } else {
+        const QRect up(0, height() - keys, width() / 2, keys);
+        const QRect down(width() / 2, height() - keys, width() - width() / 2, keys);
+        m_up->setGeometry(QStyle::visualRect(layoutDirection(), rect(), up));
+        m_down->setGeometry(QStyle::visualRect(layoutDirection(), rect(), down));
+    }
 
     m_tops = {0};
     if (!fits) {
@@ -452,7 +610,7 @@ void AACPagedArea::showPart(int part)
     m_part = qBound(0, part, parts() - 1);
     const int top = m_tops.at(m_part);
     const int bottom = m_part + 1 < parts() ? m_tops.at(m_part + 1) : m_page->height();
-    m_view->setGeometry(0, 0, width(), qMin(bottom - top, m_view->property("space").toInt()));
+    m_view->setGeometry(m_beside && isMoversOnLeft() ? m_beside : 0, 0, roomAcross(), qMin(bottom - top, m_view->property("space").toInt()));
     m_page->move(0, -top);
 }
 

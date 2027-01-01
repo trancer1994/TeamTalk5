@@ -19,7 +19,7 @@ The rules that every screen follows:
     - Back is the last control. In a channel the last one is Leave.
     - Escape does the same as Back, except in a channel.
     - No screen needs a real keyboard, a mouse or touch.
-    - When something does not fit, the screen moves by a whole screenful, with Up and Down keys. Nothing is made smaller to fit.
+    - When something does not fit, the screen moves by a whole screenful, with Up and Down keys. On a phone on its side they are beside the controls, except on the AAC keyboard. Nothing is made smaller to fit.
 
 ------------------------------------------------------------
 2. KEYS
